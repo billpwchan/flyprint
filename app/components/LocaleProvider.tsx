@@ -2,6 +2,7 @@
 
 import { createContext, type Context, useContext, useEffect, useMemo, useState } from "react";
 import type { Locale } from "../lib/i18n";
+import { localeParam } from "../lib/locale-address";
 
 type LocaleContextValue = {
   locale: Locale;
@@ -28,6 +29,12 @@ export default function LocaleProvider({ children, initialLocale, currentYear }:
     document.documentElement.lang=locale;
     window.localStorage.setItem("flight-atlas-locale",locale);
     document.cookie=`flight-atlas-locale=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    // A reader who picks another language than the address named keeps it on reload.
+    const address=new URL(window.location.href);
+    if(address.searchParams.has("hl")&&localeParam(address.searchParams.get("hl"))!==locale){
+      address.searchParams.delete("hl");
+      window.history.replaceState(window.history.state,"",address);
+    }
   },[locale]);
   const value=useMemo(()=>({locale,setLocale,currentYear}),[locale,currentYear]);
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;

@@ -1,10 +1,15 @@
 import { headers } from "next/headers";
 import { ui } from "./copy";
 import { brandName, type Locale } from "./i18n";
+import { LOCALE_HEADER, localeParam } from "./locale-address";
+
+export { LOCALE_HEADER, LOCALES, PATH_HEADER, localeAddress, localeParam } from "./locale-address";
 
 type Copy = (typeof ui)[Locale];
 
-export function localeFrom(cookieHeader: string, acceptLanguage: string): Locale {
+export function localeFrom(cookieHeader: string, acceptLanguage: string, pinned?: string | null): Locale {
+  const named = localeParam(pinned);
+  if (named) return named;
   const cookie = cookieHeader.match(/(?:^|;\s*)flight-atlas-locale=(zh-Hans|zh-Hant|en)(?:;|$)/)?.[1];
   if (cookie === "zh-Hans" || cookie === "zh-Hant" || cookie === "en") return cookie;
   // The reader's first preference decides: "en-GB, zh-CN;q=0.1" reads English.
@@ -40,7 +45,7 @@ export function zoneFrom(cookieHeader: string) {
 
 export async function requestLocale() {
   const request = await headers();
-  return localeFrom(request.get("cookie") || "", request.get("accept-language") || "");
+  return localeFrom(request.get("cookie") || "", request.get("accept-language") || "", request.get(LOCALE_HEADER));
 }
 
 // Tab titles read in the reader's language and name the thing on screen.

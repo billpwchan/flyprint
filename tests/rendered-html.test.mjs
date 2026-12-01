@@ -127,6 +127,18 @@ test("the first render follows the reader's language and keeps it across section
   assert.match(provider, /document\.cookie/);
 });
 
+test("each language has an address of its own for search engines", async () => {
+  const english = await html("/?hl=en&ref=x", zh);
+  assert.match(english, /<html lang="en"/);
+  assert.match(english, /<link rel="canonical" href="[^"]*\/\?hl=en">/);
+  for (const lang of ["zh-Hans", "zh-Hant", "en", "x-default"]) assert.match(english, new RegExp(`<link rel="alternate" href="[^"]*" hreflang="${lang}">`));
+  assert.match(await html("/privacy?hl=zh-TW", en), /<html lang="zh-Hant"/);
+  assert.match(await html("/", { ...zh, "x-flyprint-locale": "en" }), /<html lang="zh-Hans"/, "only the address names the language");
+  const sitemap = await (await render("/sitemap.xml")).text();
+  assert.match(sitemap, /<loc>[^<]*\/privacy\?hl=en<\/loc>/);
+  assert.match(sitemap, /hreflang="x-default" href="[^"]*\/privacy"/);
+});
+
 test("pages never show where the archive was collected from", async () => {
   for (const flight of archive.flights.slice(0, 6)) {
     const source = await html(`/flights/${encodeURIComponent(flight.id)}`);
