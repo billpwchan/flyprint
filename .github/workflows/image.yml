@@ -2,6 +2,9 @@ name: Image
 
 # A tagged release publishes the self-hosting image to GitHub Container
 # Registry, for x86 servers and ARM boxes (Raspberry Pi, Apple silicon, NAS).
+# Each image carries a signed statement of the commit and run that built it:
+#   gh attestation verify oci://ghcr.io/billpwchan/flyprint:latest --repo billpwchan/flyprint
+# Run by hand, it publishes the current main as `edge` instead.
 on:
   push:
     tags: ["v*"]
@@ -9,7 +12,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -20,6 +22,11 @@ jobs:
     name: Build and push
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,7 +36,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          # what gets published is built from the lockfile alone, never from a shared cache
           package-manager-cache: false
       - name: Install locked dependencies
         run: npm ci
@@ -55,10 +62,12 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=edge,enable=${{ github.event_name == 'workflow_dispatch' }}
           labels: |
             org.opencontainers.image.title=Flyprint
             org.opencontainers.image.description=Every flight you've taken, on one globe. Self-hosted flight journal.
       - name: Build and push
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -67,3 +76,10 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      - name: Attest where the image came from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false # for organizations only

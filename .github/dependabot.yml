@@ -32,5 +32,8 @@ updates:
       time: "04:00"
       timezone: UTC
     open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
     commit-message:
       prefix: "chore(ci)"
