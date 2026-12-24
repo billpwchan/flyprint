@@ -6,6 +6,8 @@ import { lightColor, skyGradient, type Sky } from "../../lib/daylight";
 import CarrierMark from "../CarrierMark";
 import styles from "./common.module.css";
 
+const DayMark = ({ days = 0 }: { days?: number }) => days ? <sup>{days > 0 ? `+${days}` : days}</sup> : null;
+
 // Departure and arrival as on a departures board: codes large, local times
 // beneath. With `sky` the line between them shows day and night along the way;
 // with `progress` (0–1) a mark shows where a flight in the air is now.
@@ -19,6 +21,7 @@ export function LegBoard({ flight, locale, large = false, sky, progress }: { fli
         <strong>{flight.origin}</strong>
         <span>{cityOf(flight.origin, locale)}</span>
         <time>{flight.depart}</time>
+        {large && flight.flown?.off ? <small>{text.flight.actual} {flight.flown.off}<DayMark days={flight.flown.offDay} /></small> : null}
       </div>
       <div className={styles.path} aria-hidden="true">
         <span>{formatDuration(flight.durationMinutes, locale)}</span>
@@ -28,7 +31,8 @@ export function LegBoard({ flight, locale, large = false, sky, progress }: { fli
       <div className={`${styles.end} ${styles.arrive}`}>
         <strong>{flight.destination}</strong>
         <span>{cityOf(flight.destination, locale)}</span>
-        <time>{flight.arrive}{offset ? <sup>{offset > 0 ? `+${offset}` : offset}</sup> : null}</time>
+        <time>{flight.arrive}<DayMark days={offset} /></time>
+        {large && flight.flown?.on ? <small>{text.flight.actual} {flight.flown.on}<DayMark days={flight.flown.onDay} /></small> : null}
       </div>
     </div>
   );

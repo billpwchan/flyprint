@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { digest, userById, type User } from "../auth";
 import { database, now, transaction, whenOpened } from "../db";
+import { sendMail } from "../mail";
 
 // Who may open the admin pages: the account FLYPRINT_ADMIN names (its id or
 // its email), from a browser that has redeemed a one-time link. The password
@@ -22,6 +23,12 @@ export function adminAccount(): string | null {
   return row?.id ?? null;
 }
 export const isAdminAccount = (user: User | null) => !!user && !user.guest && adminAccount() === user.id;
+
+// Someone asked for help with an import. No names or files: those are on the page.
+export async function tellAdmin(key: string) {
+  const id = adminAccount(), admin = id ? userById(id) : null;
+  if (admin) await sendMail({ to: admin.email, subject: "航迹：有人请你看一次导入 · Someone asked you to look at an import", text: `${process.env.FLYPRINT_ORIGIN}/admin?at=${encodeURIComponent(key)}` });
+}
 
 type Cookies = (name: string) => string | null | undefined;
 

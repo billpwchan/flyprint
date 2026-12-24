@@ -47,6 +47,45 @@
   text-align: center;
 }
 
+.went {
+  margin-top: 20px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.profile {
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin-bottom: 12px;
+  overflow: visible;
+}
+
+.profile path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.profile path[data-fill] {
+  fill: rgba(255, 255, 255, 0.05);
+  stroke: none;
+}
+
+.clash {
+  margin-top: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #f0b07a;
+}
+
+.clash .inline {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
 .carrierLink {
   transition: color 160ms var(--ease);
 }

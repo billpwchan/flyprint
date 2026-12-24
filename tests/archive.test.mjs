@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,7 @@ import { startProdServer } from "vinext/server/prod-server";
 // Keeping an archive complete and right, against the production server:
 // reading files without the model, filling a route from a flight number,
 // editing in two places, undoing a deletion, and saying where home was.
-// Every file here is written in the test; none is a fixture.
+// Every file here is written in the test but one, a workbook in the old .xls format.
 let origin = "", server, cookie = "";
 const outDir = fileURLToPath(new URL("../dist", import.meta.url));
 before(async () => {
@@ -96,6 +96,44 @@ test("a table in the reader's own columns is read, and what is missing comes fro
   assert.equal(row("2024-08-12").filled, undefined, "both cities were written, so nothing was filled in");
   assert.deepEqual(row("2025-10-01").among.origin.toSorted(), ["HND", "NRT"]);
   assert.ok(row("2024-08-09").among.origin.includes("PVG") && row("2024-08-09").among.origin.includes("SHA"), "with no number the airport is asked");
+});
+
+test("workbooks of before 2007 are read here, whatever they really are inside", async () => {
+  const legs = (draft) => { assert.equal(draft.status, "ready", JSON.stringify(draft.sources)); return draft.rows.map((row) => [row.fields.date, row.fields.flight, route(row), row.fields.depart, row.fields.arrive].join(" ")).toSorted(); };
+  const expected = ["2024-03-02 MU5101 SHA-PEK 08:00 10:15", "2024-03-09 MU5122 PEK-SHA 19:00 21:20", "2024-05-01 MU5307 SHA-CAN 09:00 11:30"];
+  const book = await readFile(new URL("./fixtures/flights.xls", import.meta.url));
+  assert.deepEqual(legs(await read("flights.xls", book)), expected);
+  const cell = (type, value) => `<Cell><Data ss:Type="${type}">${value}</Data></Cell>`;
+  const line = (date, number, from, to, off, on) => `<Row>${cell("DateTime", `${date}T00:00:00.000`)}${cell("String", number)}${cell("String", from)}${cell("String", to)}${cell("DateTime", `1899-12-31T${off}:00.000`)}${cell("DateTime", `1899-12-31T${on}:00.000`)}</Row>`;
+  const xml = `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="航班"><Table><Row>${["日期", "航班号", "出发地", "目的地", "起飞时间", "到达时间"].map((name) => cell("String", name)).join("")}</Row>${line("2024-03-02", "MU5101", "上海虹桥", "北京首都", "08:00", "10:15")}${line("2024-03-09", "MU5122", "北京首都", "上海虹桥", "19:00", "21:20")}${line("2024-05-01", "MU5307", "上海虹桥", "广州", "09:00", "11:30")}</Table></Worksheet></Workbook>`;
+  assert.deepEqual(legs(await read("export.xls", xml)), expected);
+  // Cut short, it says so instead of failing.
+  for (const length of [600, 2048, 4000]) { const cut = await read("cut.xls", book.subarray(0, length)); assert.ok(["xls", "empty", "damaged"].includes(cut.sources[0].error), JSON.stringify(cut.sources)); }
+});
+
+test("two flights that cannot both be right say so on their owner's pages, and nowhere else", async () => {
+  const mine = await signUp("clash@example.com");
+  const timed = (date, flight, from, to, depart, arrive) => add({ date, flight, origin: from, destination: to, depart, arrive }, mine);
+  await timed("2025-03-03", "MU2408", "TYN", "SHA", "08:30", "10:35");
+  await timed("2025-03-03", "MU2404", "TYN", "SHA", "11:15", "13:25");
+  await timed("2025-04-01", "MU5101", "SHA", "PEK", "08:00", "10:15");
+  await timed("2025-04-01", "CA1301", "PEK", "CAN", "13:00", "16:15");
+  await timed("2025-05-01", "CX759", "HKG", "SIN", "09:00", "13:00");
+  await timed("2025-05-01", "BA246", "GRU", "LHR", "16:20", "06:45");
+  const { data } = await api("/api/app/archive", { as: mine });
+  const flights = data.archive.flights, by = (number) => flights.find((flight) => flight.flight === number);
+  assert.equal(by("MU2408").clash.kind, "repeat");
+  assert.equal(by("MU2408").clash.id, by("MU2404").id);
+  assert.equal(by("MU2404").clash.id, by("MU2408").id);
+  assert.equal(by("MU5101").clash, undefined, "a connection is no clash");
+  assert.equal(by("CX759").clash.kind, "unreachable");
+  const page = async (path, as) => (await (await fetch(`${origin}${path}`, { headers: { cookie: as, "accept-language": "zh-CN" } })).text());
+  assert.match(await page("/log", mine), /时间对不上/);
+  assert.match(await page(`/flights/${by("MU2404").id}`, mine), /同一天还记了 MU2408/);
+  const { data: shared } = await api("/api/account/share", { body: { on: true }, as: mine });
+  const slug = shared?.share;
+  if (slug) assert.doesNotMatch(await page(`/s/${slug}`, ""), /"clash"|clash\\"|时间对不上/);
+  else assert.fail(JSON.stringify(shared));
 });
 
 test("an airport the file gives as a code is never moved to another of its city's", async () => {

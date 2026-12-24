@@ -37,7 +37,7 @@ extension Store {
   func reading(of metro: String) -> CityReading {
     let touching = flown.filter { metroOf($0.origin) == metro || metroOf($0.destination) == metro }
     let tripsHere = trips.filter { trip in
-      metroOf(trip.destination) == metro || trip.stays.contains { metroOf($0) == metro }
+      trip.stays.contains { metroOf($0) == metro }
     }.filter { metroOf($0.home) != metro }.sorted { $0.start > $1.start }
     let nights = trips.flatMap(\.gaps).filter { $0.kind == "stay" && metroOf($0.at) == metro }.reduce(0) { $0 + $1.nights }
     var routes: [String: Int] = [:]

@@ -1,15 +1,19 @@
 import { airport, airportCode, hasCarrierNames, hasPlaceNames, rememberNames, splitFlightNumber } from "../gazetteer";
 import { existingOf, failImport, finishImport, setProgress } from "../imports";
+import { dropOriginal, keepOriginal, renameOriginal } from "../originals";
 import { modelAvailable, nameThings, QuotaError, readFlights, type Part } from "./claude";
 import { holdsPapers, readBorder, readBorderRows, readBorderText, type Border } from "./border";
 import { readBoardingPass, readCalendar, readJson, readTable, type TableRead } from "./formats";
+import { lookUp } from "./lookup";
 import { mergeRows, normalize, type Carriers } from "./normalize";
 import { DESIGNATORS } from "./designators";
 import { pdfWords } from "./pdf";
 import { readSource, tabbedRows, type Source } from "./sources";
-import type { Candidate, SourceReport } from "./types";
+import type { Candidate, DraftRow, SourceReport } from "./types";
 
-export type Upload = { name: string; data: Buffer };
+// position: which of the import's files it is. data: a function for one kept
+// from before, so only the file being read is in memory.
+export type Upload = { name: string; position: number; data: Buffer | (() => Promise<Buffer | null>) };
 
 export const LIMITS = { files: 40, fileBytes: 15 * 1024 * 1024, totalBytes: 80 * 1024 * 1024, modelJobs: 30, pasteChars: 200_000 };
 const IMAGES_PER_CALL = 4;
@@ -35,8 +39,11 @@ function planner() {
   const jobs: Job[] = [];
   const images: { part: Part; report: SourceReport }[] = [];
   // Document numbers beside border crossings never go to the model. People
-  // name such a file after whose it is, so that is not kept either.
-  const unnamed = (report: SourceReport) => { const extension = report.name.match(/\.[a-z0-9]{2,5}$/i)?.[0]; if (extension) report.name = `出入境记录${extension.toLowerCase()}`; };
+  // name such a file after whose it is, so that is not kept either; nor is the
+  // file itself (personal), once it was read here.
+  const personal = new Set<SourceReport>();
+  const rename = (report: SourceReport) => { const extension = report.name.match(/\.[a-z0-9]{2,5}$/i)?.[0]; if (extension) report.name = `出入境记录${extension.toLowerCase()}`; };
+  const unnamed = (report: SourceReport) => { personal.add(report); rename(report); };
   const kept = (text: string, report: SourceReport) => {
     if (!holdsPapers(text)) return false;
     unnamed(report);
@@ -53,7 +60,7 @@ function planner() {
   };
   const add = async (given: Source, report: SourceReport) => {
     const named = !/出入境/.test(report.name);
-    if (!named) unnamed(report);
+    if (!named) rename(report);
     const source = named ? given : { ...given, name: report.name };
     const found = (format: string, list: Candidate[]) => { report.format = format; report.flights += list.length; candidates.push(...list); };
     const border = (record: Border | null) => {
@@ -146,7 +153,7 @@ function planner() {
     }
     return { candidates, jobs };
   };
-  return { add, finish };
+  return { add, finish, personal };
 }
 
 async function inParallel<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
@@ -185,15 +192,25 @@ async function learnNames(userId: string, candidates: Candidate[], carriers: Car
 }
 
 // `parsed` is called once every file has been read and planned, whatever
-// happens: the upload route holds a site-wide slot until then.
-export async function runImport(id: string, userId: string, uploads: Upload[], reports: SourceReport[], parsed?: () => void) {
+// happens: a site-wide slot is held until then. carry: the rows of an earlier
+// read of this import, when only its other files are read again.
+export async function runImport(id: string, userId: string, uploads: Upload[], reports: SourceReport[], { parsed, carry = [] }: { parsed?: () => void; carry?: DraftRow[] } = {}) {
   try {
     const plan = planner();
     try {
-      for (const [index, upload] of uploads.entries()) {
+      // Kept first, all of them: whatever happens to the read, it can be run again.
+      for (const { name, position, data } of uploads) if (typeof data !== "function") await keepOriginal(id, position, name, data);
+      for (const { name, position, data: given } of uploads) {
         // Let other requests in between files.
         await new Promise((resolve) => setImmediate(resolve));
-        await plan.add(readSource(upload.name, upload.data), reports[index]);
+        const report = reports[position], data = typeof given === "function" ? await given() : given;
+        if (!data) { report.error = "gone_file"; continue; }
+        // One file that breaks its reader does not take the others with it.
+        try { await plan.add(readSource(name, data), report); }
+        catch (error) { console.error("file not read:", error instanceof Error ? error.message : error); report.error = "damaged"; }
+        // A border record holds passport numbers and is of no use once read.
+        if (plan.personal.has(report) && (!report.error || report.error === "border_ground")) dropOriginal(id, position);
+        else if (report.name !== name) renameOriginal(id, position, report.name);
       }
     } finally {
       // Images keep their own buffers; every other upload can go now.
@@ -233,8 +250,10 @@ export async function runImport(id: string, userId: string, uploads: Upload[], r
     }
 
     setProgress(id, { stage: "checking", done: 0, total: candidates.length });
+    try { await lookUp(userId, candidates, carriers); }
+    catch (error) { console.error("import lookup failed:", error instanceof Error ? error.message : error); }
     const existing = existingOf(userId);
-    const rows = mergeRows(candidates.map((candidate) => normalize(candidate, existing, carriers)), existing, carriers);
+    const rows = mergeRows(candidates.map((candidate) => normalize(candidate, existing, carriers)), existing, carriers, carry);
     finishImport(id, reports, rows);
   } catch (error) {
     console.error("import failed:", error);

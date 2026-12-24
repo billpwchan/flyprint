@@ -8,6 +8,7 @@ import { useLocale } from "../LocaleProvider";
 import { call } from "../account/api";
 import base from "../account/Account.module.css";
 import AirportInput from "./AirportInput";
+import { useFlownLegs, type FlownLeg } from "./useFlown";
 import { useRoutes, type End, type Suggested } from "./useRoutes";
 import styles from "./FlightForm.module.css";
 
@@ -20,6 +21,10 @@ const FIELD_OF: Record<string, keyof Values> = {
   date: "date", flight: "flight", origin: "origin", destination: "destination", same_airport: "destination", time: "depart",
   origin_ambiguous: "origin", destination_ambiguous: "destination", aircraft: "aircraft", registration: "registration", registration_type: "aircraft",
 };
+
+// What the day's record fills in. The two times, and a type with its
+// registration, belong to one flight and come together or not at all.
+const FROM_RECORD = [["origin"], ["destination"], ["depart", "arrive"], ["aircraft", "registration"]] as const;
 
 // The reader's own calendar day, not the UTC one.
 const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; };
@@ -80,9 +85,37 @@ export default function FlightForm({ flight, prefill, owner, onDone, onCancel, o
       setValues({ ...values, ...next });
     }
   }
+  // Then the day's own record: ends, times and airframe, wherever the reader wrote nothing. What it filled
+  // in goes again with the number it came from.
+  const record = useFlownLegs(flight ? "" : values.flight, values.date);
+  const [auto, setAuto] = useState<Partial<Values>>({});
+  const [read, setRead] = useState(record);
+  // chosen: the reader pressed this leg, so its two ends are what they want.
+  const take = (leg: FlownLeg | null, chosen = false) => {
+    const next = { ...values }, wrote: Partial<Values> = {};
+    const given: Partial<Values> = leg ? { origin: leg.origin.code, destination: leg.destination.code, depart: leg.depart, arrive: leg.arrive, aircraft: leg.aircraft, registration: leg.registration } : {};
+    for (const group of FROM_RECORD) {
+      const mine = (field: keyof Values) => !!values[field] && values[field] === auto[field];
+      const guess = (field: keyof Values) => !!filled && (field === "origin" || field === "destination") && values[field] === filled[field];
+      const free = group.every((field) => !values[field].trim() || mine(field) || guess(field)) || (chosen && group.length === 1);
+      for (const field of group) {
+        if (free && given[field]) { next[field] = given[field]; wrote[field] = given[field]; }
+        else if (mine(field)) next[field] = "";
+      }
+    }
+    setAuto(wrote);
+    setValues(next);
+  };
+  if (record !== read) {
+    setRead(record);
+    const typed = (field: "origin" | "destination") => values[field] && values[field] !== filled?.[field] && values[field] !== auto[field] ? values[field].trim().toUpperCase() : "";
+    const fits = (record ?? []).filter((leg) => (!typed("origin") || leg.origin.code === typed("origin")) && (!typed("destination") || leg.destination.code === typed("destination")));
+    if (fits.length === 1 || Object.keys(auto).length) take(fits.length === 1 ? fits[0] : null);
+  }
   const current = `${values.origin.trim().toUpperCase()}|${values.destination.trim().toUpperCase()}`;
-  const legs = routes?.legs ?? [];
-  const guessed = !!filled && current === `${filled.origin}|${filled.destination}`;
+  const legs = record?.length ? record : routes?.legs ?? [];
+  const recorded = !!record?.some((leg) => `${leg.origin.code}|${leg.destination.code}` === current);
+  const guessed = !recorded && !!filled && current === `${filled.origin}|${filled.destination}`;
   const others = legs.filter((leg) => `${leg.origin.code}|${leg.destination.code}` !== current);
   // Editing a flight whose route is one the number flies needs no list.
   const offered = legs.length && others.length && (!flight || others.length === legs.length) ? legs : [];
@@ -134,15 +167,15 @@ export default function FlightForm({ flight, prefill, owner, onDone, onCancel, o
       <div className={styles.pair}>
         <AirportInput label={copy.labels.origin} hint={copy.hints.airport} value={values.origin} onChange={set("origin")} invalid={wrong === "origin"} locale={locale} />
         <AirportInput label={copy.labels.destination} hint={copy.hints.airport} value={values.destination} onChange={set("destination")} invalid={wrong === "destination"} locale={locale} side="end" />
-        {guessed || offered.length ? (
+        {recorded || guessed || offered.length ? (
           <div className={styles.routes} aria-live="polite">
-            <p>{guessed ? (routes?.sure === false ? copy.route.old(routes.flight) : copy.route.filled(routes?.flight ?? "")) : copy.route.choose(routes?.flight ?? "")}</p>
+            <p>{recorded ? copy.route.flown(values.flight.trim()) : guessed ? (routes?.sure === false ? copy.route.old(routes.flight) : copy.route.filled(routes?.flight ?? "")) : copy.route.choose(routes?.flight ?? "")}</p>
             {offered.length ? <div className={styles.chips}>
               {offered.map((leg) => {
                 const chosen = `${leg.origin.code}|${leg.destination.code}` === current;
                 return (
                   <button key={`${leg.origin.code}${leg.destination.code}`} type="button" aria-pressed={chosen} title={`${leg.origin.name[index]} → ${leg.destination.name[index]}`}
-                    onClick={() => { setValues((now) => ({ ...now, origin: leg.origin.code, destination: leg.destination.code })); setFilled(null); if (problem) setProblem(null); }}>
+                    onClick={() => { if ("depart" in leg) take(leg as FlownLeg, true); else setValues((now) => ({ ...now, origin: leg.origin.code, destination: leg.destination.code })); setFilled(null); if (problem) setProblem(null); }}>
                     {endName(leg.origin, legs, index)} → {endName(leg.destination, legs, index)}
                   </button>
                 );

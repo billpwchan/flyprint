@@ -45,8 +45,9 @@ export function destinationsOf(trips: Trip[]) {
   const counts = new Map<string, { code: string; count: number; first: string }>();
   for (const trip of [...trips].sort((a, b) => a.start.localeCompare(b.start))) {
     if (trip.kind === "return") continue;
-    for (const code of [trip.destination, ...trip.stays]) {
-      const metro = metroOf(code);
+    // Where it stayed, once a trip; on a move, the new home too.
+    for (const metro of new Set([...trip.stays, ...(trip.kind === "move" ? [trip.destination] : [])].map(metroOf))) {
+      const code = [...trip.stays, trip.destination].find((item) => metroOf(item) === metro)!;
       const entry = counts.get(metro) ?? { code, count: 0, first: trip.start };
       entry.count++;
       counts.set(metro, entry);

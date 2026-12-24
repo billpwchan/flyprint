@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import FlightView from "../../components/flight/FlightView";
-import { loadSession } from "../../lib/server/archive";
+import { loadSession, recordsOf } from "../../lib/server/archive";
+import { trackKept } from "../../lib/server/flown";
 import { cityOf } from "../../lib/places";
 import { pageTitle } from "../../lib/request";
 
@@ -13,5 +14,6 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function FlightPage({ params }: { params: Promise<{ id: string }> }) {
   const id = decodeURIComponent((await params).id);
-  return <FlightView key={id} id={id} />;
+  const { user } = await loadSession(), record = user ? recordsOf(user.id).find((item) => item.id === id) : undefined;
+  return <FlightView key={id} id={id} path={record ? trackKept(record) : null} />;
 }

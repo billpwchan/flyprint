@@ -31,6 +31,8 @@ PORT=3000 HOST=127.0.0.1 node dist/standalone/server.js
 | `FLYPRINT_ADMIN` | 可选。能打开后台 `/admin` 的账户，写它的邮箱或账户编号（`u_…`）。不设就没有后台，见[后台](#后台) |
 | `FLYPRINT_CONTACT` | 隐私政策与使用条款末尾给出的联系邮箱；不设时不显示 |
 | `RESEND_API_KEY`、`MAIL_FROM` | 两个都设置（并设置了 `FLYPRINT_ORIGIN`）时开放“忘记密码”，通过 Resend 发信；`MAIL_FROM` 形如 `Flyprint <no-reply@example.com>`，域名需在 Resend 验证 |
+| `VARIFLIGHT_TOKEN` | 可选。[飞常准](https://www.variflight.com/)的接口凭证。设了才会按航班号和日期查实际起降时间、机型、注册号和航迹；不设时相关内容都不出现 |
+| `VARIFLIGHT_DAILY`、`VARIFLIGHT_URL` | 每天最多查几次（默认 300；自动补查用到七成为止，导入用到八成五）；接口地址，由飞常准和 token 一起提供，两个都设了才会查 |
 
 数据目录里是数据库文件（含 WAL），备份时复制整个目录，或用 `sqlite3 waypoint.db "VACUUM INTO '…'"` 取一致的副本；只复制 `waypoint.db` 会漏掉还在 WAL 里的写入。服务每天自己在 `backups/` 里留一份副本，保留 7 天。不要把它放进发布目录或镜像。密钥用权限 600 的环境文件交给容器，不写进 Compose 模板、镜像或仓库。
 
@@ -96,7 +98,7 @@ docker run --rm --name flyprint-demo -p 127.0.0.1:3100:3000 \
 
 Compose 模板把根文件系统设为只读，只有数据卷和 `/tmp` 可写，并限制权限、内存与日志；其中的镜像标签、数据卷名、密钥文件路径和网关名称需按自己的环境配置。
 
-数据卷里除了账户库，还有可以重新生成的缓存：`weather.sqlite`（天气）、`imagery.sqlite` 与 `imagery/`（城市卫星图，每座城市一张方图、一张宽图，每张几十到一百多 KB；全站每天最多新拼 1000 张，同时最多 3 张）。删掉它们只会让图和天气重新取一次。上游可以用 `FLYPRINT_IMAGERY_UPSTREAM`（EOX 瓦片）和 `FLYPRINT_GAZETTEER_UPSTREAM`（Open-Meteo 地名库）换成自己的服务。默认的 Sentinel-2 cloudless 2024 影像按 CC BY-NC-SA 4.0 授权，只允许非商业使用；商业部署要换成自己有权使用的影像。
+数据卷里除了账户库，还有可以重新生成的缓存：`weather.sqlite`（天气）、`imagery.sqlite` 与 `imagery/`（城市卫星图，每座城市一张方图、一张宽图，每张几十到一百多 KB；全站每天最多新拼 1000 张，同时最多 3 张）。删掉它们只会让图和天气重新取一次。`flown.sqlite` 存飞常准查到的起降时间、飞机和航迹，不要当缓存删：航迹只能查到大约一年以内的，删了更早的就没有了。上游可以用 `FLYPRINT_IMAGERY_UPSTREAM`（EOX 瓦片）和 `FLYPRINT_GAZETTEER_UPSTREAM`（Open-Meteo 地名库）换成自己的服务。默认的 Sentinel-2 cloudless 2024 影像按 CC BY-NC-SA 4.0 授权，只允许非商业使用；商业部署要换成自己有权使用的影像。
 
 ## HTTPS 与 CSP
 

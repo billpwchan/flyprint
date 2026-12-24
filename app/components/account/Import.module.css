@@ -399,6 +399,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+.file strong a {
+  text-decoration: underline;
+  text-decoration-color: var(--ink-4);
+  text-underline-offset: 3px;
+}
+
+a.file:hover strong {
+  color: var(--ink-1);
+}
+
+.asking {
+  max-width: 520px;
+  margin-top: 18px;
+}
+
+.keeping {
+  margin-top: 14px;
+}
+
+.keeping button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .tag {
   color: var(--ink-2);
 }

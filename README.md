@@ -91,6 +91,7 @@ Open http://localhost:3000 and create an account. The image runs on amd64 and ar
 
 - **Your data** lives in the `flyprint-data` volume: one SQLite database. The server keeps a daily copy there for 7 days.
 - **Screenshots and PDFs** need `ANTHROPIC_API_KEY` in a `.env` file next to `compose.yaml`. Every other format imports without it. An optional `ANTHROPIC_API_KEY_BACKUP` takes over when the first key runs out of credit.
+- **How each flight really went** (actual times, the airframe, the path it flew) needs `VARIFLIGHT_TOKEN` and `VARIFLIGHT_URL` for VariFlight's paid API. Without them these simply do not appear.
 - **Public pages and link previews** need `FLYPRINT_ORIGIN` set to the address people use.
 - **Password reset by email** turns on with `RESEND_API_KEY` and `MAIL_FROM`.
 
@@ -113,7 +114,7 @@ The deeper guides in [`docs/`](docs/README.md) are in Chinese: [deployment](docs
   - Opus reads screenshots and itineraries against a JSON schema, and Sonnet names airports and airlines in all three languages.
   - System prompts are cached.
   - Model calls are capped per user and per site each day.
-  - Raw files are read in memory and dropped.
+  - Uploaded files stay in the data directory, so a read that failed can be run again; readers can delete them at any time, and a border record is dropped once it is read.
 - **Cards drawn on the device.** A d3-geo vertical-perspective camera matches the iOS app's field of view, and the arcs are ported from its Metal shader. Everything is drawn on a Canvas, with no server rendering.
 - **Tests against the real server.** The product suite starts the production build and checks:
   - sign-up, import, review, export, undo and account linking;
@@ -129,7 +130,7 @@ Bill Chan built Flyprint with AI coding agents, mostly Claude Code. He set the d
 
 ## Privacy and limits
 
-Screenshots, PDFs and any table Flyprint cannot parse itself go to Anthropic to be read; the import page says so before you upload. Files Flyprint reads itself (Flighty exports, spreadsheets with any column names, calendars, boarding passes, Chinese border records) stay on the server, except that the codes of airports and airlines it has no names for yet, with their English names from the built-in tables, go to Claude for names in three languages. No dates, flight numbers or names of people go with them. Aircraft photos load in the browser straight from Planespotters. For weather, the server asks Open-Meteo for an airport and a date, never a person. City pictures are fetched by the server from EOX once per city and kept, so EOX never sees a reader. Details are in [docs/PRIVACY.md](docs/PRIVACY.md).
+Screenshots, PDFs and any table Flyprint cannot parse itself go to Anthropic to be read; the import page says so before you upload. Files Flyprint reads itself (Flighty exports, spreadsheets with any column names, calendars, boarding passes, Chinese border records) stay on the server, except that the codes of airports and airlines it has no names for yet, with their English names from the built-in tables, go to Claude for names in three languages. No dates, flight numbers or names of people go with them. Uploaded files are kept on the server, so a read that failed can be tried again, until their owner deletes them; the text of a border record is not kept once it has been read. With `VARIFLIGHT_TOKEN` set, the server asks VariFlight about a flight number on a date, never for whom, and shows the answer only to the flight's owner. Aircraft photos load in the browser straight from Planespotters. For weather, the server asks Open-Meteo for an airport and a date, never a person. City pictures are fetched by the server from EOX once per city and kept, so EOX never sees a reader. Details are in [docs/PRIVACY.md](docs/PRIVACY.md).
 
 Flyprint is not a live flight tracker: it has no delay alerts or gate changes. A linked page covers two people at a time. Airport and aircraft reference data are local snapshots. The globe needs a browser with WebGL.
 

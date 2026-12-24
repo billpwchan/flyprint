@@ -1573,6 +1573,10 @@ a.boardRow:hover {
   background: #cfe0f5;
 }
 
+[data-part="originals"] {
+  background: #8fb8a8;
+}
+
 [data-part="backups"] {
   background: #87aedd;
 }
@@ -1583,6 +1587,10 @@ a.boardRow:hover {
 
 [data-part="weather"] {
   background: #3f5a7c;
+}
+
+[data-part="flown"] {
+  background: #c9a77a;
 }
 
 [data-part="old"] {

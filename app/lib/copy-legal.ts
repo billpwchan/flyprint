@@ -19,9 +19,10 @@ const hans: Legal = {
         "关系：你和谁联动、各自选择的共享范围，以及公开主页是否打开。",
       ] },
       { heading: "导入时发生什么", body: [
-        "上传的文件只在内存里读取，读完即丢弃，不保存原件。",
+        "你上传的文件和粘贴的文字会原样存下来，只有两个用途：没读出来时不用你再传一次就能重读，以及查出问题在哪、帮你把航班补上或改对。你可以随时在导入页或账户设置里删掉；放弃一次导入、删除账户或结束试用，原件也立即删除。",
+        "维护者只在排查问题、帮你处理导入时打开原件，每次打开都有记录。",
         "截图、PDF 和无法直接解析的内容会发送给 Anthropic 的 Claude 识别航班，按 Anthropic 的商业服务条款处理。Flighty 等 App 的导出、表格、登机牌、日历和条码在我们的服务器上解析；其中本站还不认识的机场和航司，只把它们的代码（机场连同本站机场表里的英文城市、机场和国家名）交给 Claude 取三种语言的名字，不带日期、航班号或你是谁。",
-        "出入境记录的 PDF、表格和粘贴的文字只在我们的服务器上读，不发给 Claude。只取日期、口岸和航班号；姓名和证件号码不保存。它的截图和扫描件跟别的图片一样，会发给 Claude 识别。",
+        "出入境记录的 PDF、表格和粘贴的文字只在我们的服务器上读，不发给 Claude。读出来以后不留原件，只取日期、口岸和航班号；姓名和证件号码不保存。没读出来的会存下来，方便查出原因。它的截图和扫描件跟别的图片一样，会发给 Claude 识别，也会存下来。",
         "识别结果先作为草稿给你核对，你确认后才保存；放弃导入时草稿一并删除。",
       ] },
       { heading: "谁能看到你的航班", body: [
@@ -32,9 +33,10 @@ const hans: Legal = {
       ] },
       { heading: "第三方", body: [
         "机型照片由你的浏览器直接从 Planespotters 加载，对方会看到你的 IP 和所查的飞机注册号。",
+        "实际起降时间、机型、注册号和飞行航迹由本站的服务器向飞常准（飞友科技）查询，只发出航班号、日期和起降机场，不带你的 IP、账户或是谁飞的。查到的只在你自己的页面上补空着的地方，不改你填的内容，也不出现在公开主页和联动的人那里。",
         "航班和停留的天气由本站的服务器向 Open-Meteo 查询（数据以 CC BY 4.0 授权），只发出机场的位置和日期，不带你的 IP、账户或航班。",
         "城市的卫星影像由本站的服务器向 EOX 取 Sentinel-2 cloudless 2024 拼成（含经修改的 Copernicus Sentinel 2024 数据，CC BY-NC-SA 4.0），城市中心的位置向 Open-Meteo 的地名库查询；每座城市只取一次、存在本站，只发出城市的名字和位置，不带你的 IP、账户或航班。地球的昼夜照片是 NASA 的 Blue Marble 和 Black Marble（公有领域）。",
-        "申请重设密码时，邮件通过 Resend 发送，对方会处理你的邮箱地址和邮件内容。",
+        "申请重设密码时，以及没读出来的导入后来读好时，邮件通过 Resend 发送，对方会处理你的邮箱地址和邮件内容。",
         "地图和航空公司标志都由本站提供，字体用你设备自带的，不加载其他第三方脚本。",
       ] },
       { heading: "Cookie", body: [
@@ -43,7 +45,7 @@ const hans: Legal = {
       { heading: "存放和保留", body: [
         "数据存放在 AWS 东京区域的服务器上，传输全程加密。",
         "每个登录会记下最近一次使用的时间（精确到小时），用来清理长期没用的登录。",
-        "数据库每天备份一次，保留 7 天。删除账户会立即删除你的航班、导入、会话和联动；备份里的副本最迟 7 天后随备份轮换消失。你删掉的单段航班会留 30 天，方便恢复，之后清除。如果是维护者替你删除的，会另留一份可以还原的副本，7 天后清除。",
+        "数据库每天备份一次，保留 7 天。删除账户会立即删除你的航班、导入、会话和联动；备份里的副本最迟 7 天后随备份轮换消失。为防服务器损坏，维护者另在自己的硬盘上存有离线副本：每天一份，留 30 天；每月一份，长期保留，只用来恢复数据。删除账户后，如果想把离线副本里的也删掉，写信告诉我们。你删掉的单段航班会留 30 天，方便恢复，之后清除。如果是维护者替你删除的，会另留一份可以还原的副本，7 天后清除。",
       ] },
       { heading: "你可以做什么", body: [
         "在账户设置里随时导出全部航班、修改资料、改密码、关闭公开主页或删除账户。",
@@ -87,9 +89,10 @@ const hant: Legal = {
         "關係：你和誰聯動、各自選擇的共享範圍，以及公開主頁是否開啟。",
       ] },
       { heading: "匯入時發生甚麼", body: [
-        "上載的檔案只在記憶體裡讀取，讀完即丟棄，不保存原件。",
+        "你上載的檔案和貼上的文字會原樣存下來，只有兩個用途：沒讀出來時不用你再傳一次就能重讀，以及查出問題在哪、幫你把航班補上或改對。你可以隨時在匯入頁或帳戶設定裡刪掉；放棄一次匯入、刪除帳戶或結束試用，原檔也立即刪除。",
+        "維護者只在排查問題、幫你處理匯入時打開原檔，每次打開都有記錄。",
         "截圖、PDF 和無法直接解析的內容會傳送給 Anthropic 的 Claude 識別航班，按 Anthropic 的商業服務條款處理。Flighty 等 App 的匯出、表格、登機證、日曆和條碼在我們的伺服器上解析；其中本站還不認識的機場和航空公司，只把它們的代碼（機場連同本站機場表裡的英文城市、機場和國家名）交給 Claude 取三種語言的名稱，不帶日期、航班號或你是誰。",
-        "出入境記錄的 PDF、表格和貼上的文字只在我們的伺服器上讀，不傳給 Claude。只取日期、口岸和航班號；姓名和證件號碼不保存。它的截圖和掃描件跟其他圖片一樣，會傳給 Claude 識別。",
+        "出入境記錄的 PDF、表格和貼上的文字只在我們的伺服器上讀，不傳給 Claude。讀出來以後不留原檔，只取日期、口岸和航班號；姓名和證件號碼不保存。沒讀出來的會存下來，方便查出原因。它的截圖和掃描件跟其他圖片一樣，會傳給 Claude 識別，也會存下來。",
         "識別結果先作為草稿給你核對，你確認後才保存；放棄匯入時草稿一併刪除。",
       ] },
       { heading: "誰能看到你的航班", body: [
@@ -100,9 +103,10 @@ const hant: Legal = {
       ] },
       { heading: "第三方", body: [
         "機型照片由你的瀏覽器直接從 Planespotters 載入，對方會看到你的 IP 和所查的飛機註冊編號。",
+        "實際起降時間、機型、註冊號和飛行航跡由本站的伺服器向飛常準（飛友科技）查詢，只送出航班號、日期和起降機場，不帶你的 IP、帳戶或是誰飛的。查到的只在你自己的頁面上補空著的地方，不改你填的內容，也不出現在公開主頁和聯動的人那裡。",
         "航班和停留的天氣由本站的伺服器向 Open-Meteo 查詢（資料以 CC BY 4.0 授權），只送出機場的位置和日期，不帶你的 IP、帳戶或航班。",
         "城市的衛星影像由本站的伺服器向 EOX 取 Sentinel-2 cloudless 2024 拼成（含經修改的 Copernicus Sentinel 2024 資料，CC BY-NC-SA 4.0），城市中心的位置向 Open-Meteo 的地名庫查詢；每座城市只取一次、存在本站，只送出城市的名字和位置，不帶你的 IP、帳戶或航班。地球的晝夜照片是 NASA 的 Blue Marble 和 Black Marble（公有領域）。",
-        "申請重設密碼時，郵件透過 Resend 發送，對方會處理你的電郵地址和郵件內容。",
+        "申請重設密碼時，以及沒讀出來的匯入後來讀好時，郵件透過 Resend 發送，對方會處理你的電郵地址和郵件內容。",
         "地圖和航空公司標誌都由本站提供，字體用你裝置內建的，不載入其他第三方腳本。",
       ] },
       { heading: "Cookie", body: [
@@ -111,7 +115,7 @@ const hant: Legal = {
       { heading: "存放和保留", body: [
         "資料存放在 AWS 東京區域的伺服器上，傳輸全程加密。",
         "每個登入會記下最近一次使用的時間（精確到小時），用來清理長期沒用的登入。",
-        "資料庫每天備份一次，保留 7 天。刪除帳戶會立即刪除你的航班、匯入、工作階段和聯動；備份裡的副本最遲 7 天後隨備份輪換消失。你刪掉的單段航班會留 30 天，方便恢復，之後清除。如果是維護者替你刪除的，會另留一份可以還原的副本，7 天後清除。",
+        "資料庫每天備份一次，保留 7 天。刪除帳戶會立即刪除你的航班、匯入、工作階段和聯動；備份裡的副本最遲 7 天後隨備份輪換消失。為防伺服器損壞，維護者另在自己的硬碟上存有離線副本：每天一份，留 30 天；每月一份，長期保留，只用來恢復資料。刪除帳戶後，如果想把離線副本裡的也刪掉，寫信告訴我們。你刪掉的單段航班會留 30 天，方便恢復，之後清除。如果是維護者替你刪除的，會另留一份可以還原的副本，7 天後清除。",
       ] },
       { heading: "你可以做甚麼", body: [
         "在帳戶設定裡隨時匯出全部航班、修改資料、改密碼、關閉公開主頁或刪除帳戶。",
@@ -155,9 +159,10 @@ const en: Legal = {
         "Your connections: who you are linked with, what each of you chose to share, and whether your public page is on.",
       ] },
       { heading: "What happens when you import", body: [
-        "Uploaded files are read in memory and then dropped; the originals are never stored.",
+        "The files you upload and the text you paste are kept as they are, for two purposes: a read that failed can be run again without you uploading anything, and we can find out what went wrong and get your flights in or put them right. You can delete them at any time on the import page or in account settings; discarding an import, deleting your account or ending a trial deletes them at once.",
+        "The person who runs this site opens a file only to look into a problem or help with your import, and each opening is recorded.",
         "Screenshots, PDFs and anything that can't be parsed directly are sent to Anthropic's Claude to read the flights, under Anthropic's commercial terms. Exports from apps like Flighty, spreadsheets, boarding passes, calendars and barcodes are parsed on our server; for airports and airlines the site doesn't know yet, only their codes (for an airport, with the English city, airport and country names from the site's own airport table) go to Claude for their names in three languages, with no dates, flight numbers or anything about you.",
-        "The PDF, spreadsheet or pasted text of a Chinese border record is read only on our server and never sent to Claude. We take the dates, ports and flight numbers; names and document numbers are not kept. A screenshot or scan of one goes to Claude like any other picture.",
+        "The PDF, spreadsheet or pasted text of a Chinese border record is read only on our server and never sent to Claude. Once it has been read the original is not kept: we take the dates, ports and flight numbers, never names or document numbers. One that could not be read is kept, to find out why. A screenshot or scan of one goes to Claude like any other picture, and is kept like one.",
         "What was read comes back as a draft for you to check, and is saved only when you confirm. Discarding an import deletes the draft.",
       ] },
       { heading: "Who can see your flights", body: [
@@ -168,9 +173,10 @@ const en: Legal = {
       ] },
       { heading: "Other services", body: [
         "Aircraft photos load in your browser straight from Planespotters, which sees your IP address and the registration looked up.",
+        "Actual times, aircraft types, registrations and flown paths are asked of VariFlight (Feeyo Technology) by this site's server, sending only a flight number, a date and the two airports, never your IP address, account or who flew. What comes back only fills in what is empty, on your own pages; it never changes what you entered, and is not on public pages or shown to people you are linked with.",
         "Weather for flights and stays is asked of Open-Meteo by this site's server (data under CC BY 4.0), sending only an airport's position and the dates, never your IP address, account or flights.",
         "City imagery is put together by this site's server from EOX's Sentinel-2 cloudless 2024 (contains modified Copernicus Sentinel data 2024, CC BY-NC-SA 4.0), with each city's centre looked up in Open-Meteo's gazetteer; each city is fetched once and kept here, sending only the city's name and position, never your IP address, account or flights. The Earth by day and night is NASA's Blue Marble and Black Marble (public domain).",
-        "If you ask to reset your password, the email is sent through Resend, which handles your address and the message.",
+        "If you ask to reset your password, or an import that failed is read later, the email is sent through Resend, which handles your address and the message.",
         "The map and airline marks are served by this site, text uses your device's own fonts, and no other third-party scripts load.",
       ] },
       { heading: "Cookies", body: [
@@ -179,7 +185,7 @@ const en: Legal = {
       { heading: "Where it lives and for how long", body: [
         "Data is stored on servers in AWS's Tokyo region and encrypted in transit.",
         "Each sign-in keeps the time it was last used, to the hour, so that ones nobody uses can be ended.",
-        "The database is backed up daily and backups are kept for 7 days. Deleting your account removes your flights, imports, sessions and links at once; copies in backups are gone within 7 days as the backups roll over. A single flight you delete is kept for 30 days so it can be put back, then cleared. If the person who runs the site deletes it for you, a copy that can be put back is kept for 7 days.",
+        "The database is backed up daily and backups are kept for 7 days. Deleting your account removes your flights, imports, sessions and links at once; copies in backups are gone within 7 days as the backups roll over. In case the server is lost, the person who runs the site also keeps offline copies on their own drive: one a day for 30 days, and one a month for the long term, used only to restore data. If you delete your account and want it gone from the offline copies too, write to us. A single flight you delete is kept for 30 days so it can be put back, then cleared. If the person who runs the site deletes it for you, a copy that can be put back is kept for 7 days.",
       ] },
       { heading: "What you can do", body: [
         "In account settings you can export all your flights, edit your details, change your password, turn off your public page or delete your account at any time.",

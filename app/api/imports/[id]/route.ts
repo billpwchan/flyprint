@@ -1,8 +1,14 @@
 import { airport, atlasFor } from "../../../lib/server/gazetteer";
-import { commitImport, draftOf, existingOf, importOf, withdrawImport, type Edit } from "../../../lib/server/imports";
+import { askAbout, commitImport, draftOf, existingOf, importOf, saveDraft, withdrawImport, type Edit } from "../../../lib/server/imports";
+import { allowAttempt } from "../../../lib/server/auth";
+import { readAgain } from "../../../lib/server/import/desk";
+import { tell } from "../../../lib/server/import/retry";
+import { tellAdmin } from "../../../lib/server/admin/access";
+import { noted } from "../../../lib/server/admin/record";
+import { dropOriginals } from "../../../lib/server/originals";
 import { EDITABLE, type DraftRow } from "../../../lib/server/import/types";
 import { measure, place, recordOf, settle, type Existing } from "../../../lib/server/import/normalize";
-import { body, fail, json, signedIn } from "../../../lib/server/http";
+import { body, fail, json, signedIn, text } from "../../../lib/server/http";
 import type { Flight } from "../../../lib/data";
 import { DESIGNATORS } from "../../../lib/server/import/designators";
 
@@ -56,20 +62,49 @@ function applyEdits(rows: DraftRow[], byKey: Map<string, Edit>, existing: Existi
   return rows;
 }
 
-// check: recompute edited rows · save: write the included rows to the log
-export const POST = signedIn(async (request, user, { params }, { change }) => {
+// again: read what failed once more, from the files kept · ask: have someone
+// look into it · forget: delete the files kept · check: recompute edited rows ·
+// save: write the included rows to the log
+export const POST = signedIn(async (request, user, { params }, { change, byAdmin }) => {
   const id = (await params).id;
-  const input = await body<{ action: string; edits: Edit[] }>(request);
+  const input = await body<{ action: string; edits: Edit[]; note: string }>(request);
   const rows = draftOf(user.id, id);
-  if (!rows) return fail("not_ready", 409);
   const edits = Array.isArray(input.edits) ? input.edits.slice(0, 5000) : [];
   const byKey = new Map(edits.map((edit) => [edit.key, edit]));
+  if (input.action === "again") {
+    // What the reader has changed and ticked so far is kept before the rest is read.
+    if (rows?.length && edits.length) saveDraft(user.id, id, applyEdits(rows, byKey, existingOf(user.id)));
+    const read = readAgain(user.id, id, { byAdmin });
+    if (typeof read === "string") return fail(read, read === "site_busy" ? 503 : read === "busy" ? 409 : 404);
+    if (byAdmin) noted(user.id, "import.again");
+    // Read again by the admin, its owner is told once there is something to check.
+    void read.finished.then(() => byAdmin ? tell(user.id, read.id) : false);
+    return json({ id: read.id }, 202);
+  }
+  if (input.action === "ask") {
+    if (user.guest) return fail("guest", 403);
+    if (!importOf(user.id, id)) return fail("not_found", 404);
+    if (!allowAttempt([[`ask:${user.id}`, 5]], 24 * 60 * 60_000)) return fail("throttled", 429);
+    const at = askAbout(user.id, id, text(input.note, 600).trim());
+    if (!at) return fail("no_originals", 404);
+    void tellAdmin(`ask:${id}:${at}`);
+    return json({ ok: true });
+  }
+  if (input.action === "forget") {
+    if (!importOf(user.id, id)) return fail("not_found", 404);
+    dropOriginals(id);
+    if (byAdmin) noted(user.id, "import.forget");
+    return json({ ok: true });
+  }
+  if (!rows) return fail("not_ready", 409);
   const next = applyEdits(rows, byKey, existingOf(user.id));
   if (input.action === "check") return json({ rows: next, atlas: atlasOfRows(next) });
   if (input.action !== "save") return fail("action");
   // The save does only what the reader saw: if another import or the clock
-  // changed what a row would do, the rows go back to them first.
-  const moved = next.some((row) => { const seen = byKey.get(row.key)?.seen; return !!seen && seen !== row.state && (row.include || !!byKey.get(row.key)?.include); });
+  // changed what a row would do, or the files were read again elsewhere and
+  // there are rows this page never showed, the rows go back to them first.
+  const known = new Set(next.map((row) => row.key));
+  const moved = (edits.length > 0 && (next.some((row) => row.include && !byKey.has(row.key)) || edits.some((edit) => !known.has(edit.key)))) || next.some((row) => { const seen = byKey.get(row.key)?.seen; return !!seen && seen !== row.state && (row.include || !!byKey.get(row.key)?.include); });
   if (moved) return json({ changed: true, rows: next, atlas: atlasOfRows(next) });
   // A sure duplicate is never written, whatever is ticked. A changed or
   // cancelled booking acts on the flight it matched, once.

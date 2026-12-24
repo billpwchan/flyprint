@@ -67,6 +67,9 @@ export type DraftRow = {
   twin?: string;
 };
 
+// Went wrong on this side, not in the file: it is worth reading again as it is.
+export const OURS = new Set(["model_failed", "model_unavailable", "quota", "trial_quota", "interrupted", "server"]);
+
 // open: a date as written that could be read two ways. cut: rows left unread
 // because the file is longer than one import takes.
 export type SourceReport = { name: string; size: number; format: string; flights: number; error: string | null; open?: string; cut?: number; skipped?: number; unread?: number };

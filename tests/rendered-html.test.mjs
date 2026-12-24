@@ -192,3 +192,12 @@ test("ships a transparent mark for every airline it lists", async () => {
   const page = await html("/places");
   assert.match(page, /\/airlines\/[A-Z0-9]{2}\.webp/, "pages draw the marks");
 });
+
+test("only what is meant to be a page answers as one", async () => {
+  // The router takes any page or route file under app/, wherever it lies.
+  for (const folder of ["lib", "components"]) {
+    const files = await readdir(new URL(`../app/${folder}`, import.meta.url), { recursive: true });
+    assert.deepEqual(files.filter((name) => /(^|\/)(page|route|layout|default|template)\.[jt]sx?$/.test(name)), [], folder);
+  }
+  assert.equal((await fetch(new URL("/lib/server/admin", origin))).status, 404);
+});

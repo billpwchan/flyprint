@@ -20,7 +20,7 @@ import styles from "./Account.module.css";
 import InviteLink from "../pair/InviteLink";
 
 type Person = { id: string; name: string; label: string; email: string };
-type ImportSummary = { id: string; createdAt: number; status: "reading" | "ready" | "failed" | "saved" | "undone" | "discarded"; sources: { name: string }[]; added: number; updated?: number; removed?: number };
+type ImportSummary = { id: string; createdAt: number; status: "reading" | "ready" | "failed" | "saved" | "undone" | "discarded"; sources: { name: string }[]; added: number; updated?: number; removed?: number; found: number; kept: number; asked: boolean };
 type Linked = Person & { tone: number; mine: Sharing; theirs: Sharing };
 type Account = { user: Person & { flights: number; tone: number }; links: Linked[]; sent: Person[]; received: Person[]; imports: ImportSummary[] };
 
@@ -260,6 +260,15 @@ function Links({ text, locale, account, onChanged }: { text: AccountCopy; locale
 
 function Imports({ text, locale, imports, onChanged }: { text: AccountCopy; locale: Locale; imports: ImportSummary[]; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+  const forgetAll = async () => {
+    if (!sure) { setSure(true); return; }
+    setBusy("all");
+    await call("/api/imports", { method: "DELETE" });
+    setBusy(null);
+    setSure(false);
+    onChanged();
+  };
   const undo = async (id: string) => {
     setBusy(id);
     await call(`/api/imports/${id}`, { method: "DELETE" });
@@ -275,14 +284,20 @@ function Imports({ text, locale, imports, onChanged }: { text: AccountCopy; loca
             <div key={item.id} className={styles.row}>
               <div>
                 <strong>{item.sources.map((source) => source.name).join("、")}</strong>
-                <span>{formatDate(new Date(item.createdAt).toISOString().slice(0, 10), locale)} · {text.settings.importStatus[item.status]}{item.status === "saved" ? ` · ${[item.added || !(item.updated || item.removed) ? text.settings.added(formatNumber(item.added, locale)) : "", item.updated ? text.settings.updated(formatNumber(item.updated, locale)) : "", item.removed ? text.settings.removed(formatNumber(item.removed, locale)) : ""].filter(Boolean).join(" · ")}` : ""}</span>
+                <span>{formatDate(new Date(item.createdAt).toISOString().slice(0, 10), locale)} · {item.status === "ready" && !item.found ? text.import.waitingState[item.asked ? "asked" : "failed"] : text.settings.importStatus[item.status]}{item.status === "saved" ? ` · ${[item.added || !(item.updated || item.removed) ? text.settings.added(formatNumber(item.added, locale)) : "", item.updated ? text.settings.updated(formatNumber(item.updated, locale)) : "", item.removed ? text.settings.removed(formatNumber(item.removed, locale)) : ""].filter(Boolean).join(" · ")}` : ""}{item.kept ? ` · ${text.settings.kept(formatNumber(item.kept, locale))}` : ""}</span>
               </div>
               {item.status === "saved" ? <button type="button" disabled={busy === item.id} onClick={() => undo(item.id)}>{text.settings.undo}</button>
-                : item.status === "ready" || item.status === "reading" ? <Link href={`/import?id=${item.id}`}>{text.settings.review}</Link> : null}
+                : item.status === "undone" ? null : <Link href={`/import?id=${item.id}`}>{item.found || item.status === "reading" ? text.settings.review : text.settings.look}</Link>}
             </div>
           ))}
         </div>
       ) : <p className={styles.note}>{text.settings.noImports}</p>}
+      {imports.some((item) => item.kept) ? (
+        <div style={{ marginTop: 16 }}>
+          <p className={styles.fine}>{text.settings.forgetAllLead}</p>
+          <button type="button" className={styles.quiet} style={{ marginTop: 10 }} disabled={busy === "all"} onBlur={() => setSure(false)} onClick={forgetAll}>{sure ? text.import.forgetSure : text.settings.forgetAll}</button>
+        </div>
+      ) : null}
     </section>
   );
 }

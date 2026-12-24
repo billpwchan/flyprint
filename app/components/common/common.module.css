@@ -560,6 +560,12 @@ a.owner:hover {
   font-size: 19px;
 }
 
+.end small {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
 .end sup {
   margin-left: 2px;
   font-size: 11px;

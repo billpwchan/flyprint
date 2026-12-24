@@ -6,6 +6,12 @@ import { toneBeside } from "../palette";
 import { storyOf } from "../between";
 import { hasLanded } from "../plan";
 import { buildTrips } from "../trips";
+import { clashesOf } from "./clash";
+import { draftWaiting } from "./imports";
+// Loaded with the pages, so that failed reads are taken up again whether or not anyone imports.
+import "./import/retry";
+import "./flown-fill";
+import { withFlown, type Joined } from "./flown";
 import { atlasFor } from "./gazetteer";
 import { departureOf, landingOf } from "./landing";
 import { legacyRecord, sameFlight, travellersOf, type FlightRecord, type LegacyArchive } from "./records";
@@ -61,15 +67,17 @@ export function sharedFlights(mine: FlightRecord[], theirs: FlightRecord[]): Map
 // Only flights near now carry their landing time; the rest have long landed.
 const RECENT = 3 * 86_400_000;
 
-const toFlight = (record: FlightRecord, asOf: number, extra: Partial<Flight> = {}): Flight => {
-  const departAt = departureOf(record);
-  const arriveAt = landingOf(record, departAt);
+// actual: the instants it really left and landed, where they are known.
+const toFlight = (record: FlightRecord, asOf: number, extra: Partial<Flight> = {}, actual: { departAt?: number; arriveAt?: number } = {}): Flight => {
+  const departAt = actual.departAt ?? departureOf(record);
+  const arriveAt = actual.arriveAt ?? landingOf(record, departAt);
   const flight: Flight = { ...record, year: Number(record.date.slice(0, 4)), departAt, arriveAt: arriveAt > asOf - RECENT ? arriveAt : undefined, ...extra };
   if (flight.departAt === undefined) delete flight.departAt;
   if (flight.arriveAt === undefined) delete flight.arriveAt;
   if (!record.seat) delete flight.seat;
   if (!record.cabin) delete flight.cabin;
   if (!flight.with?.length) delete flight.with;
+  if (!flight.clash) delete flight.clash;
   return flight;
 };
 
@@ -114,14 +122,19 @@ function linkOf(owner: Person, linked: Linked, together: number): Link {
 }
 
 // The reader's own flights, each marked with the links who logged it too.
-function archiveFor(owner: Person, mine: FlightRecord[], links: { linked: Linked; records: FlightRecord[] }[], asOf: number, homes: StatedHome[] = []): Archive {
+// join: adds to each what is known of how it went, on the pages of the one who logged it.
+function archiveFor(owner: Person, mine: FlightRecord[], links: { linked: Linked; records: FlightRecord[] }[], asOf: number, homes: StatedHome[] = [], join: (record: FlightRecord) => Joined = (record) => ({ record })): Archive {
   const marks = new Map<string, string[]>();
   const paired = links.map(({ linked, records }) => {
     const pairs = sharedFlights(mine, records);
     for (const id of pairs.keys()) marks.set(id, [...(marks.get(id) ?? []), linked.id]);
     return { linked, pairs };
   });
-  const flights = atHome(mine.map((record) => toFlight(record, asOf, { with: marks.get(record.id) })).sort(newestFirst), homes);
+  const clashes = clashesOf(mine);
+  const flights = atHome(mine.map((logged) => {
+    const { record, flown, departAt, arriveAt } = join(logged);
+    return toFlight(record, asOf, { with: marks.get(record.id), clash: clashes.get(record.id), ...(flown ? { flown } : {}) }, { departAt, arriveAt });
+  }).sort(newestFirst), homes);
   const summaries = paired.map(({ linked, pairs }) => linkOf(owner, linked, landedPairs(pairs, flights, asOf)));
   return withAtlas({ owner, links: summaries, flights, asOf, ...(homes.length ? { homes } : {}) });
 }
@@ -207,7 +220,7 @@ function portraitOf(flights: Flight[]): Portrait {
 export const loadShared = cache(async (slug: string) => sharedArchive(slug));
 
 export function userArchive(user: User): Archive {
-  return archiveFor(personOf(user), recordsOf(user.id), linksOf(user.id).map((linked) => ({ linked, records: recordsOf(linked.id) })), Date.now(), statedHomes(user.id));
+  return archiveFor(personOf(user), recordsOf(user.id), linksOf(user.id).map((linked) => ({ linked, records: recordsOf(linked.id) })), Date.now(), statedHomes(user.id), withFlown);
 }
 
 export function pairOf(user: User | null, otherId: string): Pair | null {
@@ -221,7 +234,7 @@ export function pairOf(user: User | null, otherId: string): Pair | null {
 }
 
 export function viewerOf(user: User): Viewer {
-  return { id: user.id, name: user.name, email: user.email, label: user.label, invites: waitingFor(user.id), trial: user.guest ? guestDaysLeft(user) : null };
+  return { id: user.id, name: user.name, email: user.email, label: user.label, invites: waitingFor(user.id), draft: draftWaiting(user.id), trial: user.guest ? guestDaysLeft(user) : null };
 }
 
 // What this request renders: the signed-in reader's archive, or the sample.

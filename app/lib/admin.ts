@@ -1,4 +1,4 @@
-import type { Atlas, Flight, Person } from "./data";
+import type { Atlas, ClashKind, Flight, Person } from "./data";
 
 // What the admin pages draw from. Shared by the server that gathers it and
 // the pages that show it.
@@ -7,14 +7,15 @@ import type { Atlas, Flight, Person } from "./data";
 export type Held = Flight & { owner: string; lands: number; importId: string | null; createdAt: number; updatedAt: number };
 export type Owner = Person & { email: string; guest: boolean };
 
+// kept: which of its files are still here. asked: when its owner asked for a look, with what they wrote.
 export type Outcome = "saved" | "failed" | "draft" | "dropped" | "undone" | "reading";
 export type Source = { name: string; size: number; format: string; flights: number; error: string | null };
-export type Run = { id: string; owner: string; at: number; byAdmin: boolean; outcome: Outcome; sources: Source[]; found: number; added: number; updated: number; removed: number };
+export type Run = { id: string; owner: string; at: number; byAdmin: boolean; outcome: Outcome; sources: Source[]; found: number; added: number; updated: number; removed: number; kept: number[]; asked: number | null; note: string };
 
 // Two flights of one person that cannot both be right, and why: one route
 // twice in a day, one flight on two days running, two at once, or no time to
 // get from one to the other.
-export type Join = { a: string; b: string; kind: "repeat" | "again" | "overlap" | "unreachable"; minutes: number; km: number };
+export type Join = { a: string; b: string; kind: ClashKind; minutes: number; km: number };
 export type KeyState = { name: string; set: boolean; okAt: number | null; faultAt: number | null; fault: string | null };
 export type OldFile = { name: string; bytes: number };
 
@@ -22,6 +23,7 @@ export type Finding = { key: string } & (
   | { kind: "key"; state: KeyState; covered: boolean }
   | { kind: "backup"; at: number | null }
   | { kind: "disk"; free: number }
+  | { kind: "ask"; owner: string; run: Run }
   | { kind: "stuck"; owner: string; runs: Run[] }
   | { kind: "clash"; owner: string; flights: Held[]; joins: Join[]; before: Held | null; after: Held | null }
   | { kind: "speed"; owner: string; flights: Held[] }
@@ -34,7 +36,7 @@ export type Finding = { key: string } & (
 );
 export type Group = "service" | "people" | "flights" | "tidy";
 export const groupOf: Record<Finding["kind"], Group> = {
-  key: "service", backup: "service", disk: "service", stuck: "people", clash: "flights", speed: "flights", twins: "flights", km: "flights",
+  key: "service", backup: "service", disk: "service", ask: "people", stuck: "people", clash: "flights", speed: "flights", twins: "flights", km: "flights",
   drafts: "tidy", probes: "tidy", files: "tidy", sessions: "tidy",
 };
 // The service speaks until it is put right; the rest can be marked as fine.
@@ -56,12 +58,14 @@ export type Device = { id: string; name: string; createdAt: number; seenAt: numb
 export type TableInfo = { name: string; rows: number; bytes: number | null };
 export type Storage = {
   disk: { free: number; total: number };
-  parts: { key: "db" | "backups" | "imagery" | "weather" | "old"; bytes: number; files: number }[];
+  parts: { key: "db" | "originals" | "backups" | "imagery" | "weather" | "flown" | "old"; bytes: number; files: number }[];
   tables: TableInfo[];
   backups: { day: string; bytes: number }[];
   keys: KeyState[];
   usage: { day: string; calls: number }[];
   quota: number;
+  // Lookups of what really flew: how many a day, and what is held.
+  flown: { set: boolean; daily: number; days: { day: string; legs: number; tracks: number; failed: number }[]; flights: number; tracks: number };
   devices: Device[];
   old: OldFile[];
   today: string;

@@ -152,9 +152,9 @@ private struct InputForm: View {
 
       Formats()
 
-      Text(lang.t("截图、PDF 和认不出格式的文件会交给 Anthropic 的 Claude 识别；原文件读完不保存。",
-                  "截圖、PDF 和認不出格式的檔案會交給 Anthropic 的 Claude 辨識；原檔案讀完不保存。",
-                  "Screenshots, PDFs and files in an unknown format are read by Anthropic's Claude. Originals are not kept once read."))
+      Text(lang.t("截图、PDF 和认不出格式的文件会交给 Anthropic 的 Claude 识别；原件会存下来，没读出来的可以接着读，你可以随时删掉。",
+                  "截圖、PDF 和認不出格式的檔案會交給 Anthropic 的 Claude 辨識；原檔會存下來，沒讀出來的可以接著讀，你可以隨時刪掉。",
+                  "Screenshots, PDFs and files in an unknown format are read by Anthropic's Claude. Originals are kept, so one that failed can be read again; you can delete them at any time."))
         .font(.caption)
         .foregroundStyle(Ink.tertiary)
     }

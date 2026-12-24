@@ -176,6 +176,25 @@ const MIGRATIONS = [
   // and who did: until it expires a used link still leads the two of them to their page.
   `ALTER TABLE invites ADD COLUMN shares TEXT NOT NULL DEFAULT 'together';
    ALTER TABLE invites ADD COLUMN used_by TEXT REFERENCES users(id) ON DELETE CASCADE;`,
+  // The files an import was read from, kept until its owner deletes them (see originals.ts); the
+  // row names a file in the data directory. imports.tries: how often it was
+  // read again by itself. asked_at, note: its owner asked for someone to look.
+  // told_at: when they were written to about it, in the language of locale.
+  `CREATE TABLE originals (
+     id TEXT PRIMARY KEY,
+     import_id TEXT NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
+     position INTEGER NOT NULL,
+     name TEXT NOT NULL,
+     size INTEGER NOT NULL,
+     at INTEGER NOT NULL
+   );
+   CREATE INDEX originals_import ON originals(import_id, position);
+   ALTER TABLE imports ADD COLUMN locale TEXT NOT NULL DEFAULT 'zh-Hans';
+   ALTER TABLE imports ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE imports ADD COLUMN tried_at INTEGER;
+   ALTER TABLE imports ADD COLUMN asked_at INTEGER;
+   ALTER TABLE imports ADD COLUMN note TEXT;
+   ALTER TABLE imports ADD COLUMN told_at INTEGER;`,
 ];
 
 let handle: DatabaseSync | null = null;

@@ -1,4 +1,5 @@
 import type { Locale } from "./i18n";
+import type { ClashKind } from "./data";
 import type { Sky } from "./daylight";
 
 type Copy = {
@@ -118,6 +119,12 @@ type Copy = {
     ordinal: (count: string) => string;
     milestone: (count: string) => string;
     time: { recorded: string; historical_schedule: string; estimated: string };
+    // Two of their flights that cannot both be right; `other` is the flight number or the route.
+    clash: string;
+    clashes: Record<ClashKind, (other: string) => string>;
+    // How it really went. late: minutes after the plan at each end, before it when negative.
+    actual: string;
+    flown: { late: (out: string | null, home: string | null, early: boolean) => string; path: (km: string, longer: string | null, high: string) => string; profile: string; source: string };
     previous: string;
     next: string;
     with: string;
@@ -288,6 +295,19 @@ const hans: Copy = {
     tripLeg: (index, total) => `第 ${index} 段，共 ${total} 段`,
     ordinal: (count) => `第 ${count} 次飞行`,
     milestone: (count) => `第 ${count} 次飞行`,
+    clash: "时间对不上",
+    clashes: {
+      repeat: (other) => `同一天还记了 ${other}，飞的是同一条航线。改签过的话，可能有一班没飞。`,
+      again: (other) => `前后两天都记了 ${other}。改签过的话，可能有一班没飞。`,
+      overlap: (other) => `和 ${other} 的时间重叠，可能有一班没飞。`,
+      unreachable: (other) => `和 ${other} 之间来不及赶到，可能有一班没飞，或者日期记错了。`,
+    },
+    actual: "实际",
+    flown: {
+      late: (out, home, early) => `${[out && `晚 ${out}起飞`, home && (early ? `早到 ${home}` : `晚到 ${home}`)].filter(Boolean).join("，")}。`,
+      path: (km, longer, high) => `实际飞了 ${km} 公里，${longer ? `比最短的航线多 ${longer} 公里，` : ""}最高 ${high} 米。`,
+      profile: "飞行高度", source: "实际起降时间、飞机和航迹来自飞常准",
+    },
     time: { recorded: "时刻为原始记录", historical_schedule: "时刻按当时的航班时刻表", estimated: "记录里没有起降时刻，飞行时长按距离估算" },
     previous: "上一次飞行",
     next: "下一次飞行",
@@ -448,6 +468,19 @@ const hant: Copy = {
     tripLeg: (index, total) => `第 ${index} 段，共 ${total} 段`,
     ordinal: (count) => `第 ${count} 次飛行`,
     milestone: (count) => `第 ${count} 次飛行`,
+    clash: "時間對不上",
+    clashes: {
+      repeat: (other) => `同一天還記了 ${other}，飛的是同一條航線。改簽過的話，可能有一班沒飛。`,
+      again: (other) => `前後兩天都記了 ${other}。改簽過的話，可能有一班沒飛。`,
+      overlap: (other) => `和 ${other} 的時間重疊，可能有一班沒飛。`,
+      unreachable: (other) => `和 ${other} 之間來不及趕到，可能有一班沒飛，或者日期記錯了。`,
+    },
+    actual: "實際",
+    flown: {
+      late: (out, home, early) => `${[out && `晚 ${out}起飛`, home && (early ? `早到 ${home}` : `晚到 ${home}`)].filter(Boolean).join("，")}。`,
+      path: (km, longer, high) => `實際飛了 ${km} 公里，${longer ? `比最短的航線多 ${longer} 公里，` : ""}最高 ${high} 米。`,
+      profile: "飛行高度", source: "實際起降時間、飛機和航跡來自飛常準",
+    },
     time: { recorded: "時刻為原始記錄", historical_schedule: "時刻按當時的航班時刻表", estimated: "記錄裡沒有起降時刻，飛行時長按距離估算" },
     previous: "上一次飛行",
     next: "下一次飛行",
@@ -617,6 +650,19 @@ const en: Copy = {
     tripLeg: (index, total) => `Flight ${index} of ${total}`,
     ordinal: (count) => `${ordinalEn(count)} flight`,
     milestone: (count) => `${ordinalEn(count)} flight`,
+    clash: "Times clash",
+    clashes: {
+      repeat: (other) => `${other} is logged on the same day and route. If you changed the ticket, one of them may not have been flown.`,
+      again: (other) => `${other} is logged on two days running. If you changed the ticket, one of them may not have been flown.`,
+      overlap: (other) => `This overlaps with ${other}, so one of them may not have been flown.`,
+      unreachable: (other) => `There isn't time to get between this and ${other}. One may not have been flown, or a date is wrong.`,
+    },
+    actual: "Actual",
+    flown: {
+      late: (out, home, early) => { const line = [out && `took off ${out} late`, home && `landed ${home} ${early ? "early" : "late"}`].filter(Boolean).join(", "); return `${line[0].toUpperCase()}${line.slice(1)}.`; },
+      path: (km, longer, high) => `Flew ${km} km${longer ? `, ${longer} km more than the shortest way` : ""}, and climbed to ${high} m.`,
+      profile: "Altitude", source: "Actual times, aircraft and path from VariFlight",
+    },
     time: { recorded: "Times as recorded", historical_schedule: "Times from the schedule in force", estimated: "No times recorded; flight time estimated from distance" },
     previous: "Previous flight",
     next: "Next flight",
@@ -743,11 +789,14 @@ export function formatDuration(minutes: number, locale: Locale) {
   return rest ? `${hours} ${h} ${rest} ${m}` : `${hours} ${h}`;
 }
 
+// The same inside a sentence, where a few minutes are written out.
+export const formatMinutes = (minutes: number, locale: Locale) => minutes < 60 ? ui[locale].flight.sky.minutes(minutes) : formatDuration(minutes, locale);
+
 // Sunrise and sunset on the way, with the window to watch from; a flight in
 // the dark from end to end says so.
 export function describeSky(sky: Sky, locale: Locale) {
   const text = ui[locale].flight.sky;
-  const after = (minute: number) => minute < 60 ? text.minutes(minute) : formatDuration(minute, locale);
+  const after = (minute: number) => formatMinutes(minute, locale);
   const lines = sky.events.map((event, index) => {
     const line = text[event.kind](after(event.minute), event.side === "left");
     return index && locale === "en" ? line[0].toLowerCase() + line.slice(1) : line;

@@ -12,10 +12,11 @@ const entry = join(scratch, "entry.ts");
 await import("node:fs/promises").then(({ writeFile }) => writeFile(entry, `
 export { registerAtlas } from ${JSON.stringify(join(root, "app/lib/atlas.ts"))};
 export { buildTrips } from ${JSON.stringify(join(root, "app/lib/trips.ts"))};
+export { visitsOf, changesOf } from ${JSON.stringify(join(root, "app/lib/footprint.ts"))};
 export { residenceOf, homeOn, mainHome } from ${JSON.stringify(join(root, "app/lib/residence.ts"))};
 `));
 await build({ input: entry, platform: "node", output: { file: join(scratch, "trips.mjs"), format: "esm" }, logLevel: "silent" });
-const { registerAtlas, buildTrips, residenceOf, homeOn, mainHome } = await import(pathToFileURL(join(scratch, "trips.mjs")).href);
+const { registerAtlas, buildTrips, visitsOf, changesOf, residenceOf, homeOn, mainHome } = await import(pathToFileURL(join(scratch, "trips.mjs")).href);
 test.after(() => rm(scratch, { recursive: true, force: true }));
 
 const at = { VIE: [16.570, 48.110], BTS: [17.213, 48.170], LIS: [-9.136, 38.774], OPO: [-8.681, 41.248], ATH: [23.944, 37.936], DUB: [-6.270, 53.421], TFS: [-16.573, 28.044], YVR: [-123.184, 49.195], SEA: [-122.309, 47.449], YUL: [-73.741, 45.468], YHZ: [-63.509, 44.881] };
@@ -139,4 +140,17 @@ test("a change of planes without a landing time is still a change", () => {
     { ...leg("2024-05-08", "TFS", "VIE", "13:00", ""), departAt: at("2024-05-08", "13:00") },
   ];
   assert.deepEqual(buildTrips(archive)[0].gaps.map((gap) => gap.kind), ["connection", "stay"]);
+});
+
+test("changing planes in a city is not a visit, even on a trip that stopped nowhere else", () => {
+  const trips = buildTrips([
+    leg("2025-01-10", "VIE", "DUB"), leg("2025-01-15", "DUB", "VIE"),
+    // Away through Athens, and home through Athens with the way out not on record.
+    leg("2025-03-01", "VIE", "ATH", "08:00", "11:00"), leg("2025-03-01", "ATH", "LIS", "13:00", "16:00"), leg("2025-03-08", "LIS", "VIE"),
+    leg("2025-06-02", "OPO", "ATH", "08:00", "12:00"), leg("2025-06-02", "ATH", "VIE", "14:00", "16:00"),
+    leg("2025-09-01", "VIE", "DUB"), leg("2025-09-05", "DUB", "VIE"),
+  ]);
+  assert.deepEqual([visitsOf(trips).get("ATH"), changesOf(trips).get("ATH")], [undefined, 2]);
+  assert.deepEqual([visitsOf(trips).get("DUB"), changesOf(trips).get("DUB")], [2, undefined]);
+  assert.equal(visitsOf(trips).get("LIS"), 1);
 });

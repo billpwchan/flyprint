@@ -100,7 +100,7 @@ export function aircraftFor(text: string, registration = "", operated = true): A
   const value = written.toLowerCase().replace(/boeing|airbus|空客|空中客车|波音|商飞|comac|embraer|巴航工业/g, (word) => /波音|boeing/.test(word) ? " " : " a").replace(/\s+/g, " ").replace(/\ba a(?=\d)/, "a").trim();
   if (!value) return undefined;
   const tail = registration.trim().toUpperCase();
-  const details = { source: operated ? "operated" as const : "scheduled" as const, ...(/^[A-Z0-9]{1,2}-?[A-Z0-9]{2,5}$/.test(tail) ? { registration: tail } : {}) };
+  const details = { source: operated ? "operated" as const : "scheduled" as const, ...(/^(?:[A-Z0-9]{1,2}-?|[A-Z0-9]{3}-)[A-Z0-9]{2,5}$/.test(tail) ? { registration: tail } : {}) };
   for (const [pattern, model, icao, body] of TYPES) if (pattern.test(value)) return { model, icao, body, ...details };
   const family = value.match(FAMILY)?.[1].replace(" ", "");
   if (family) return { model: family.startsWith("a") ? `Airbus ${family.toUpperCase()}` : `Boeing ${family}`, icao: family.toUpperCase(), body: WIDE.test(family) ? W : N, ...details };

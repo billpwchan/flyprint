@@ -1,7 +1,7 @@
 import StorageView from "../../components/admin/StorageView";
 import { now } from "../../lib/server/db";
 import { ADMIN_COOKIE, pageCookies } from "../../lib/server/admin/access";
-import { adminHere } from "../../lib/server/admin/page";
+import { adminHere } from "../../lib/server/admin/here";
 import { storage } from "../../lib/server/admin/store";
 
 type Props = { searchParams: Promise<{ table?: string }> };

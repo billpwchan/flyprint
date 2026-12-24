@@ -16,7 +16,7 @@ export function GET(request: Request) {
   const date = (query.get("date") ?? "").slice(0, 10);
   database();
   const user = userForToken(sessionToken(request));
-  const { legs, lead, sure } = suggest(flight, isDay(date) ? date : "", user ? existingOf(user.id) : []);
+  const { legs, lead, sure } = suggest(flight, isDay(date) ? date : "", user ? existingOf(user.id) : [], [], [], !!user && !user.guest);
   const end = (code: string) => { const place = placeFor(code, false)!; return { code, city: place.city, name: place.name }; };
   return json({ flight, legs: legs.map((leg) => ({ origin: end(leg.origin), destination: end(leg.destination) })), lead, sure });
 }

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { GeoJSONSource, LngLat as MapLngLat, Map as MapLibreMap, PointLike, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Minus, Plus, Globe2 } from "lucide-react";
-import { useStage, type Body, type Camera, type Inset, type Moment } from "./StageContext";
+import { useStage, type Body, type Camera, type Inset, type Moment, type Scene } from "./StageContext";
 import { swap } from "../shell/navigation";
 import { ArcLayer, liftOf, type Arc } from "./arcs";
 import { EarthLayer } from "./earth";
@@ -140,7 +140,7 @@ function lighten(hex: string) {
 }
 
 // A trip or a flight: each leg in its own direction, drawn in travel order.
-function legArcs(list: Flight[], colorOf: (flight: Flight) => string, planOf?: PlanOf, width = 2.3): Arc[] {
+function legArcs(list: Flight[], colorOf: (flight: Flight) => string, planOf?: PlanOf, tracks?: Scene["tracks"], width = 2.3): Arc[] {
   const ordered = [...list].sort(chronological);
   const bows = bowsOf(ordered);
   return ordered.map((flight, index) => ({
@@ -154,6 +154,7 @@ function legArcs(list: Flight[], colorOf: (flight: Flight) => string, planOf?: P
     delay: index / ordered.length,
     span: 1 / ordered.length,
     plan: planOf?.(flight),
+    track: tracks?.[flight.id],
   }));
 }
 
@@ -255,6 +256,7 @@ export default function MapStage() {
     return sceneColors?.[side] ?? (side === "both" ? palette.together : toneColor(owner.tone));
   }, [sceneColors, owner.tone]);
   // In a directed scene (a trip) a previewed leg is lit inside the whole trip, not alone.
+  const tracks = scene?.tracks;
   const focus = directed && scene?.focus ? scene.focus : preview ?? scene?.focus ?? null;
   const highlight = directed && preview ? preview : null;
   // Earlier pinned codes win label space: a trip lists its destination first.
@@ -366,7 +368,7 @@ export default function MapStage() {
   useEffect(() => {
     const map = mapRef.current, arcs = arcsRef.current;
     if (!ready || !map || !arcs) return;
-    if (focus && directed) arcs.set("focus", legArcs(focus, colorOf, planOf), { directed: true, comet: true, reveal: Math.min(2000, 450 + 300 * focus.length) });
+    if (focus && directed) arcs.set("focus", legArcs(focus, colorOf, planOf, tracks), { directed: true, comet: true, reveal: Math.min(2000, 450 + 300 * focus.length) });
     // Lit flights brighten toward where they landed, so each side of a route's fan shows its direction.
     else if (focus) arcs.set("focus", flightArcs(focus, true, colorOf, planOf), { directed: true, reveal: 620 });
     else arcs.set("focus", []);
@@ -376,7 +378,7 @@ export default function MapStage() {
     map.setPaintProperty("airports", "circle-opacity", focus || paired ? 0.3 : 0.92);
     map.setPaintProperty("airports-glow", "circle-opacity", focus || paired ? 0.03 : 0.1);
     map.setPaintProperty("airports", "circle-stroke-opacity", focus || paired ? 0.3 : 0.92);
-  }, [ready, focus, directed, colorOf, planOf, paired]);
+  }, [ready, focus, directed, colorOf, planOf, paired, tracks]);
 
   // One leg of a trip previewed from the list, or the flight under the
   // pointer: drawn wider over its own arc, in its direction of travel.

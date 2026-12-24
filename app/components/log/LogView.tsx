@@ -175,7 +175,7 @@ function Row({ flight, ordinal, when, locale, companion, onPreview }: { flight: 
       >
         <span className={styles.date}>
           {formatDayRange(flight.date, flight.date, locale)}
-          {when ? <small data-soon="true" style={{ "--tone": toneColor(owner.tone) } as React.CSSProperties}>{when}</small> : isMilestone(ordinal) ? <small>{text.flight.milestone(formatNumber(ordinal, locale))}</small> : null}
+          {when ? <small data-soon="true" style={{ "--tone": toneColor(owner.tone) } as React.CSSProperties}>{when}</small> : flight.clash ? <small data-clash="true">{text.flight.clash}</small> : isMilestone(ordinal) ? <small>{text.flight.milestone(formatNumber(ordinal, locale))}</small> : null}
         </span>
         <span className={styles.route}>
           <span className={styles.codes}><b>{flight.origin}</b><i aria-hidden="true">→</i><b>{flight.destination}</b></span>

@@ -1,6 +1,7 @@
 import table from "./routes.json";
 import { airport, carrierDesignators, splitFlightNumber } from "./gazetteer";
 import { metroOf } from "../places";
+import { legsKept } from "./flown";
 
 // What a flight number flies between. The table (scripts/build-routes.mjs,
 // CC0) holds one line per number: its route now, then the ones it had before,
@@ -95,7 +96,9 @@ export function fitting(legs: Leg[], origin: string[], destination: string[]) {
 export type Suggestion = { legs: Leg[]; lead: boolean; sure: boolean; old: boolean };
 type Own = { date: string; flight: string; origin: string; destination: string };
 const DAY = 86_400_000;
-export function suggest(flight: string, date: string, own: Own[], origin: string[] = [], destination: string[] = []): Suggestion {
+// recorded: whether the day's own record may settle it. Not for a stranger,
+// who could tell from it which flights the site has looked up.
+export function suggest(flight: string, date: string, own: Own[], origin: string[] = [], destination: string[] = [], recorded = true): Suggestion {
   if (!flight) return { legs: [], lead: false, sure: false, old: false };
   const at = Date.parse(date) || Date.now();
   const away = (other: Own) => Math.abs(Date.parse(other.date) - at);
@@ -105,6 +108,9 @@ export function suggest(flight: string, date: string, own: Own[], origin: string
     const fits = fitting(all, origin, destination).filter((leg) => openOn(leg.origin, date) && openOn(leg.destination, date)) as T[], exact = fits.filter(agrees);
     return exact.length ? exact : fits;
   };
+  // The day's own record, where it was looked up, settles it.
+  const known = fit((date && recorded ? legsKept(flight, date) ?? [] : []).map(({ origin, destination }) => ({ origin, destination }))).filter((leg, index, all) => agrees(leg) && all.findIndex((other) => same(other, leg)) === index);
+  if (known.length) return { legs: known.slice(0, 8), lead: known.length === 1, sure: true, old: false };
   const flown = fit(own.filter((other) => other.flight === flight && airport(other.origin) && airport(other.destination)).sort((a, b) => away(a) - away(b)).map((other) => ({ origin: other.origin, destination: other.destination, days: away(other) / DAY })));
   const table = routesOf(flight, date);
   const nearest = fit(table.nearest);

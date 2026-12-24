@@ -17,11 +17,19 @@ export type City = {
 
 export type Country = { iso: string; cities: City[]; arrivals: number; flights: Flight[]; first: string };
 
-// How many trips stayed in each city. Changing planes there is not a visit.
+// How many trips stayed in each city. Changing planes there is not a visit,
+// even on a trip that is named after it for want of anywhere it stayed.
 export function visitsOf(trips: Trip[]) {
   const visits = new Map<string, number>();
-  for (const trip of trips) for (const metro of new Set([trip.destination, ...trip.stays].map(metroOf))) visits.set(metro, (visits.get(metro) ?? 0) + 1);
+  for (const trip of trips) for (const metro of new Set(trip.stays.map(metroOf))) visits.set(metro, (visits.get(metro) ?? 0) + 1);
   return visits;
+}
+
+// How many times planes were changed in each city.
+export function changesOf(trips: Trip[]) {
+  const changes = new Map<string, number>();
+  for (const trip of trips) for (const gap of trip.gaps) if (gap.kind === "connection") changes.set(metroOf(gap.at), (changes.get(metroOf(gap.at)) ?? 0) + 1);
+  return changes;
 }
 
 export type Connection = { metro: string; code: string; count: number; flights: Flight[] };

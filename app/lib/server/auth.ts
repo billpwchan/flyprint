@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { database, newId, now, transaction, whenOpened } from "./db";
 import { matchOf } from "./import/normalize";
 import { moveLinks } from "./links";
+import { tidyOriginals } from "./originals";
 import { TONES } from "../palette";
 
 // Email and password accounts. Passwords are scrypt hashes; a session is a
@@ -158,6 +159,8 @@ export function absorbGuest(guestId: string, userId: string) {
   transaction((db) => {
     const logged = db.prepare("SELECT date, flight, origin, destination FROM flights WHERE user_id = ?").all(userId) as { date: string; flight: string; origin: string; destination: string }[];
     const tried = db.prepare("SELECT id, date, flight, origin, destination FROM flights WHERE user_id = ?").all(guestId) as { id: string; date: string; flight: string; origin: string; destination: string }[];
+    // Imports come along with their files: one still being read or checked goes on in the account.
+    db.prepare("UPDATE imports SET user_id = ? WHERE user_id = ?").run(userId, guestId);
     // A flight whose id the account already uses stays behind and goes with the trial.
     const move = db.prepare("UPDATE OR IGNORE flights SET user_id = ? WHERE user_id = ? AND id = ?");
     for (const flight of tried) {
@@ -169,10 +172,13 @@ export function absorbGuest(guestId: string, userId: string) {
   });
 }
 
-export const removeGuest = (guestId: string) => database().prepare("DELETE FROM users WHERE id = ? AND guest = 1").run(guestId);
+export function removeGuest(guestId: string) {
+  database().prepare("DELETE FROM users WHERE id = ? AND guest = 1").run(guestId);
+  tidyOriginals();
+}
 
 export function sweepGuests() {
-  database().prepare("DELETE FROM users WHERE guest = 1 AND created_at < ?").run(now() - GUEST_DAYS * 86_400_000);
+  if (database().prepare("DELETE FROM users WHERE guest = 1 AND created_at < ?").run(now() - GUEST_DAYS * 86_400_000).changes) tidyOriginals();
 }
 whenOpened(() => {
   sweepGuests();

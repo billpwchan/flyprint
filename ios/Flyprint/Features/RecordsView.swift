@@ -100,7 +100,7 @@ private struct Cities: View {
     let homes = Set(store.response.homes.map { metroOf($0.code) })
     var count: [String: (Int, String)] = [:]
     for trip in store.trips(in: year) {
-      let here = Set(([trip.destination] + trip.stays).map(metroOf)).subtracting(homes)
+      let here = Set(trip.stays.map(metroOf)).subtracting(homes)
       for metro in here {
         let seen = count[metro] ?? (0, "")
         count[metro] = (seen.0 + 1, max(seen.1, trip.start))
@@ -408,14 +408,17 @@ private struct Homes: View {
           ForEach(Array(homes.enumerated()), id: \.offset) { index, home in
             let from = Format.day(home.from)?.timeIntervalSince1970 ?? start
             let to = Format.day(home.to ?? today)?.timeIntervalSince1970 ?? end
+            let share: Double = (to - from) / max(1, end - start)
+            let room: Double = geometry.size.width - Double(homes.count - 1) * 2
             RoundedRectangle(cornerRadius: 3).fill(tones[index % tones.count].opacity(0.8))
-              .frame(width: max(4, (geometry.size.width - Double(homes.count - 1) * 2) * (to - from) / max(1, end - start)))
+              .frame(width: max(4, room * share))
           }
         }
       }
       .frame(height: 10)
       VStack(alignment: .leading, spacing: 10) {
         ForEach(Array(homes.enumerated().reversed()), id: \.offset) { index, home in
+          let until: String = home.to.map { String($0.prefix(4)) } ?? lang.t("至今", "至今", "now")
           Button { open(.place(metroOf(home.code))) } label: {
             HStack(spacing: 12) {
               CityImage(code: home.code, size: CGSize(width: 36, height: 36))
@@ -427,7 +430,7 @@ private struct Homes: View {
                 }
               Text(store.city(home.code)).font(.body)
               Spacer()
-              Text("\(home.from.prefix(4)) – \(home.to.map { String($0.prefix(4)) } ?? lang.t("至今", "至今", "now"))")
+              Text("\(home.from.prefix(4)) – \(until)")
                 .font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
             }
             .frame(minHeight: 40)

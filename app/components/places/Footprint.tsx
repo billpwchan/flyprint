@@ -9,7 +9,7 @@ import { lightRGBA, skyAlong } from "../../lib/daylight";
 import { cityOf, coordinatesOf, countryName, metroOf } from "../../lib/places";
 import { formatNumber } from "../../lib/copy";
 import { accountUi } from "../../lib/copy-account";
-import { visitsOf, type City, type Country } from "../../lib/footprint";
+import { changesOf, visitsOf, type City, type Country } from "../../lib/footprint";
 import type { Home } from "../../lib/residence";
 import type { Trip } from "../../lib/trips";
 import CityImage from "../common/CityImage";
@@ -184,13 +184,12 @@ export function Cities({ trips, homes, cities, locale, onPreview, linked = true 
   linked?: boolean;
 }) {
   const places = useMemo(() => {
-    if (!linked) return [...cities.values()].map((city) => ({ city, home: undefined, trips: 0, change: false, rank: 0 })).sort((a, b) => b.city.flights.length - a.city.flights.length || b.city.last.localeCompare(a.city.last));
-    const stays = visitsOf(trips), changes = new Set<string>();
-    for (const trip of trips) for (const gap of trip.gaps) if (gap.kind === "connection") changes.add(metroOf(gap.at));
+    if (!linked) return [...cities.values()].map((city) => ({ city, home: undefined, trips: 0, changes: 0, rank: 0 })).sort((a, b) => b.city.flights.length - a.city.flights.length || b.city.last.localeCompare(a.city.last));
+    const stays = visitsOf(trips), changes = changesOf(trips);
     const lived = new Map<string, "now" | "past">();
     for (const home of homes) { const metro = metroOf(home.code); if (lived.get(metro) !== "now") lived.set(metro, home.to ? "past" : "now"); }
     const rank = (metro: string) => lived.get(metro) === "now" ? 0 : lived.has(metro) ? 1 : stays.has(metro) ? 2 : 3;
-    return [...cities.values()].map((city) => ({ city, home: lived.get(city.metro), trips: stays.get(city.metro) ?? 0, change: changes.has(city.metro), rank: rank(city.metro) }))
+    return [...cities.values()].map((city) => ({ city, home: lived.get(city.metro), trips: stays.get(city.metro) ?? 0, changes: changes.get(city.metro) ?? 0, rank: rank(city.metro) }))
       .sort((a, b) => a.rank - b.rank || b.trips - a.trips || b.city.last.localeCompare(a.city.last));
   }, [cities, trips, homes, linked]);
   if (!places.length) return null;
@@ -198,8 +197,9 @@ export function Cities({ trips, homes, cities, locale, onPreview, linked = true 
   const note = (place: (typeof places)[number]) => {
     const flights = place.city.flights.length;
     if (place.home) return place.home === "now" ? words.now : words.past;
-    if (place.trips) return t(locale, `到访 ${place.trips} 次`, `到訪 ${place.trips} 次`, place.trips === 1 ? "1 visit" : `${place.trips} visits`);
-    if (place.change) return t(locale, "转机", "轉機", "Changed planes");
+    const stayed = place.trips ? t(locale, `到访 ${place.trips} 次`, `到訪 ${place.trips} 次`, place.trips === 1 ? "1 visit" : `${place.trips} visits`) : "";
+    const changed = place.changes ? t(locale, `转机 ${place.changes} 次`, `轉機 ${place.changes} 次`, place.changes === 1 ? "1 connection" : `${place.changes} connections`) : "";
+    if (stayed || changed) return [stayed, changed].filter(Boolean).join(" · ");
     return t(locale, `${flights} 段航班`, `${flights} 段航班`, flights === 1 ? "1 flight" : `${flights} flights`);
   };
   return (

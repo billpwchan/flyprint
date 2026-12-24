@@ -1,5 +1,6 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from "maplibre-gl";
-import { bowedTrack, type LngLat, type Vec3 } from "../../lib/geo";
+import { bowedTrack, toVector, type LngLat, type Vec3 } from "../../lib/geo";
+import type { Track } from "../../lib/data";
 
 // Flights drawn as arcs that bow sideways over the ground and rise off the
 // globe, in their own WebGL pass on MapLibre's globe matrix (which maps a
@@ -26,6 +27,8 @@ export type Arc = {
   // Where the flight is along its arc (0–1): behind it the arc is solid, ahead
   // dashed, as a plan. Flown flights leave it out; 0 is a flight not yet taken off.
   plan?: number;
+  // The path really flown, drawn instead of the bowed arc.
+  track?: Track;
 };
 
 export type GroupName = "base" | "focus" | "hover";
@@ -269,8 +272,37 @@ export function arcPath(from: LngLat, to: LngLat, bow: number): Vec3[] {
   });
 }
 
+// A path as it was flown, evenly spaced along the ground, so what runs along
+// it keeps its pace. Its rise is its own climb, cruise and descent, scaled to
+// stay well under the arcs. Gaps over water are bridged the shortest way.
+export function trackPath(track: Track, from: LngLat, to: LngLat): Vec3[] {
+  const line: { at: Vec3; height: number }[] = [{ at: toVector(from), height: 0 }, ...track.points.map(([, lng, lat, height]) => ({ at: toVector([lng, lat]), height })), { at: toVector(to), height: 0 }];
+  const between = (a: Vec3, b: Vec3) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
+  const along = [0];
+  for (let index = 1; index < line.length; index++) along.push(along[index - 1] + between(line[index - 1].at, line[index].at));
+  const total = along.at(-1)!, steps = Math.min(420, Math.max(96, line.length));
+  const lift = liftOf(between(line[0].at, line.at(-1)!.at)) * 0.3, top = Math.max(1, track.high);
+  const path: Vec3[] = [];
+  for (let step = 0, index = 1; step <= steps; step++) {
+    const where = (step / steps) * total;
+    while (index < line.length - 1 && along[index] < where) index++;
+    const [a, b] = [line[index - 1], line[index]], width = along[index] - along[index - 1];
+    const t = width > 1e-12 ? Math.min(1, Math.max(0, (where - along[index - 1]) / width)) : 0;
+    const sin = Math.sin(width), wa = sin < 1e-6 ? 1 - t : Math.sin((1 - t) * width) / sin, wb = sin < 1e-6 ? t : Math.sin(t * width) / sin;
+    const scale = 1 + lift * ((a.height * (1 - t) + b.height * t) / top);
+    path.push([(a.at[0] * wa + b.at[0] * wb) * scale, (a.at[1] * wa + b.at[1] * wb) * scale, (a.at[2] * wa + b.at[2] * wb) * scale]);
+  }
+  return path;
+}
+
 const pathCache = new Map<string, Vec3[]>();
+const trackCache = new WeakMap<Track, Vec3[]>();
 function cachedPath(arc: Arc) {
+  if (arc.track) {
+    const drawn = trackCache.get(arc.track) ?? trackPath(arc.track, arc.from, arc.to);
+    trackCache.set(arc.track, drawn);
+    return drawn;
+  }
   const key = `${arc.from[0]},${arc.from[1]}>${arc.to[0]},${arc.to[1]}~${arc.bow.toFixed(4)}`;
   let path = pathCache.get(key);
   if (!path) { path = arcPath(arc.from, arc.to, arc.bow); pathCache.set(key, path); }

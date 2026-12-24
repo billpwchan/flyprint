@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import PersonView from "../../../components/admin/PersonView";
 import { zoneHere } from "../../../lib/request";
-import { adminHere } from "../../../lib/server/admin/page";
+import { adminHere } from "../../../lib/server/admin/here";
 import { profile } from "../../../lib/server/admin/store";
 import { now } from "../../../lib/server/db";
 

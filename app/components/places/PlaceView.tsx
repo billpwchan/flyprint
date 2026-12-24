@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { citiesIn, connectionsOf } from "../../lib/footprint";
+import { changesOf, citiesIn, connectionsOf, visitsOf } from "../../lib/footprint";
 import { airportName, type Locale } from "../../lib/i18n";
 import { airportLabel, cityOf, coordinatesOf, countryName, metroOf } from "../../lib/places";
 import { pathPoints } from "../../lib/network";
@@ -41,6 +41,9 @@ export default function PlaceView({ metro, runways }: { metro: string; runways: 
   const connections = useMemo(() => connectionsOf(flights, metro), [flights, metro]);
   const trips = useMemo(() => buildTrips(all)
     .filter((trip) => isAway(trip) && [trip.destination, ...trip.stays].some((code) => metroOf(code) === metro)), [all, metro]);
+  // Counted as the list of cities counts them, over what has been flown.
+  const flown = useMemo(() => buildTrips(flights), [flights]);
+  const visits = visitsOf(flown).get(metro) ?? 0, changes = changesOf(flown).get(metro) ?? 0;
   const [expanded, setExpanded] = useState(false);
   // Nights spent here away from home, and the spans this was home.
   const nights = useMemo(() => trips.reduce((sum, trip) => sum + trip.gaps.filter((gap) => gap.kind === "stay" && metroOf(gap.at) === metro).reduce((total, gap) => total + gap.nights, 0), 0), [trips, metro]);
@@ -91,7 +94,8 @@ export default function PlaceView({ metro, runways }: { metro: string; runways: 
         {city ? (
           <Figures items={[
             { value: n(city.flights.length), label: placeWords[locale].flights },
-            { value: n(trips.filter((trip) => trip.flights.some((flight) => !ahead.includes(flight))).length), label: placeWords[locale].visits },
+            ...(visits || !changes ? [{ value: n(visits), label: placeWords[locale].visits }] : []),
+            ...(changes ? [{ value: n(changes), label: placeWords[locale].changes }] : []),
             ...(nights ? [{ value: n(nights), label: placeWords[locale].nights }] : []),
             { value: city.first.slice(0, 4), label: placeWords[locale].first },
           ]} />
@@ -165,10 +169,10 @@ export default function PlaceView({ metro, runways }: { metro: string; runways: 
   );
 }
 
-const placeWords: Record<Locale, { flights: string; visits: string; nights: string; first: string }> = {
-  "zh-Hans": { flights: "班", visits: "次到访", nights: "晚", first: "第一次" },
-  "zh-Hant": { flights: "班", visits: "次到訪", nights: "晚", first: "第一次" },
-  en: { flights: "flights", visits: "visits", nights: "nights", first: "first" },
+const placeWords: Record<Locale, { flights: string; visits: string; changes: string; nights: string; first: string }> = {
+  "zh-Hans": { flights: "班", visits: "次到访", changes: "次转机", nights: "晚", first: "第一次" },
+  "zh-Hant": { flights: "班", visits: "次到訪", changes: "次轉機", nights: "晚", first: "第一次" },
+  en: { flights: "flights", visits: "visits", changes: "connections", nights: "nights", first: "first" },
 };
 
 // "2019 年起住在这里", or the spans it was home: "2016–2019 住在这里".

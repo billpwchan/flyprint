@@ -1,3 +1,4 @@
+import { flownUse } from "../flown";
 import { readdirSync, statSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import type { Account, Accounts, Day, Device, Held, LogEntry, LogLine, Profile, Referrer, Run, Sheet, State, Storage } from "../../admin";
@@ -140,7 +141,7 @@ function weigh(path: string): { bytes: number; files: number } {
 // A change to an account keeps its row, password hash and all; the log page
 // shows what moved.
 const SECRET = new Set(["password", "token", "changes"]);
-const TABLES = ["users", "sessions", "flights", "imports", "companions", "invites", "resets", "names", "usage", "arrivals", "admin_devices", "admin_links", "admin_log", "admin_checked", "key_health", "removed", "facts"];
+const TABLES = ["users", "sessions", "flights", "imports", "companions", "invites", "resets", "names", "usage", "arrivals", "admin_devices", "admin_links", "admin_log", "admin_checked", "key_health", "removed", "facts", "originals"];
 
 export function storage(deviceToken: string | null | undefined, adminId: string): Storage {
   const db = database(), dir = dataDir();
@@ -159,9 +160,11 @@ export function storage(deviceToken: string | null | undefined, adminId: string)
     disk,
     parts: [
       { key: "db", ...files(/^waypoint/) },
+      { key: "originals", ...weigh(join(dir, "originals")) },
       { key: "backups", ...weigh(join(dir, "backups")) },
       { key: "imagery", bytes: imagery.bytes + imageryDb.bytes, files: imagery.files + imageryDb.files },
       { key: "weather", ...files(/^weather/) },
+      { key: "flown", ...files(/^flown/) },
       { key: "old", bytes: old.reduce((sum, file) => sum + file.bytes, 0), files: old.length },
     ],
     tables: TABLES.map((name) => ({ name, rows: (db.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get() as { n: number }).n, bytes: sizes.get(name) ?? null })),
@@ -169,6 +172,7 @@ export function storage(deviceToken: string | null | undefined, adminId: string)
     keys: keyStates(),
     usage: usage(),
     quota: DAILY_TOTAL,
+    flown: flownUse(),
     devices, old, today: dayIn(now(), "UTC"),
   };
 }

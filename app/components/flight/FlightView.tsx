@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import type { Flight } from "../../lib/data";
+import type { Flight, Flown, Track } from "../../lib/data";
 import { carrierName } from "../../lib/i18n";
 import { cityOf, coordinatesOf } from "../../lib/places";
 import { skyAlong, type Sky } from "../../lib/daylight";
 import { pathPoints } from "../../lib/network";
 import { tripOf } from "../../lib/trips";
-import { describeSky, formatDay, formatDayRange, formatLegDate, formatNumber, ui } from "../../lib/copy";
+import { describeSky, formatDay, formatDayRange, formatLegDate, formatMinutes, formatNumber, ui } from "../../lib/copy";
 import { tripTitle } from "../../lib/titles";
 import { toneColor } from "../../lib/palette";
 import CarrierMark from "../CarrierMark";
@@ -26,6 +26,7 @@ import { countdownText, planUi } from "../../lib/copy-plan";
 import { accountUi, errorText } from "../../lib/copy-account";
 import { call } from "../account/api";
 import FlightForm from "./FlightForm";
+import { useTrack } from "./useFlown";
 import { flightRemoved } from "../shell/removed";
 import { useScene, type Scene } from "../stage/StageContext";
 import { LegBoard } from "../common/LegBoard";
@@ -40,12 +41,14 @@ import styles from "./FlightView.module.css";
 
 const oldestFirst = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart) || a.id.localeCompare(b.id);
 
-export default function FlightView({ id }: { id: string }) {
+// path: the way it was flown, when the server had it at hand.
+export default function FlightView({ id, path = null }: { id: string; path?: Track | null }) {
   const { locale } = useLocale();
   const text = ui[locale];
   const { flights, all, owner } = useArchive();
   const links = useLinks();
   const clock = useClock();
+  const viewer = useViewer();
   const flight = useMemo(() => all.find((item) => item.id === id) ?? null, [all, id]);
   // Browsing runs through every flight, booked ones included; counts are of flights flown.
   const context = useMemo(() => all.slice().sort(oldestFirst), [all]);
@@ -55,15 +58,17 @@ export default function FlightView({ id }: { id: string }) {
     ? skyAlong(coordinatesOf(flight.origin), coordinatesOf(flight.destination), flight.departAt, flight.durationMinutes)
     : null, [flight]);
 
+  const track = useTrack(flight, path, !!viewer);
   const scene = useMemo<Scene>(() => ({
     flights,
     focus: flight ? [flight] : null,
+    ...(flight && track ? { tracks: { [flight.id]: track } } : {}),
     directed: true,
     pinned: flight ? [flight.destination, flight.origin] : [],
-    camera: flight ? { kind: "fit", points: pathPoints([flight]), maxZoom: 6 } : { kind: "world" },
+    camera: flight ? { kind: "fit", points: track ? [coordinatesOf(flight.origin), ...track.points.filter((_, index) => index % Math.ceil(track.points.length / 24) === 0).map(([, lng, lat]): [number, number] => [lng, lat]), coordinatesOf(flight.destination)] : pathPoints([flight]), maxZoom: 6 } : { kind: "world" },
     sunAt: flight?.departAt ?? undefined,
-    cameraKey: `flight:${id}`,
-  }), [flights, flight, id]);
+    cameraKey: `flight:${id}${track ? ":flown" : ""}`,
+  }), [flights, flight, id, track]);
   useScene(scene);
   useTitle(flight ? flight.flight : text.meta.flight);
 
@@ -87,6 +92,7 @@ export default function FlightView({ id }: { id: string }) {
   const order = landed ? flown.findIndex((item) => item.id === flight.id) + 1 : flown.length + context.slice(0, index + 1).filter((item) => !hasLanded(item, clock.now)).length;
   const flownAirline = !!flight.airline && flights.some((item) => item.airline === flight.airline);
   const companions = (flight.with ?? []).map((linkId) => links.get(linkId)).filter((link) => !!link);
+  const clashing = flight.clash ? all.find((item) => item.id === flight.clash!.id) ?? null : null;
   const neighbour = (offset: number) => {
     const other = context[index + offset];
     return other ? { href: `/flights/${encodeURIComponent(other.id)}`, label: offset < 0 ? text.flight.previous : text.flight.next, title: `${other.flight} · ${cityOf(other.origin, locale)} → ${cityOf(other.destination, locale)} · ${formatDayRange(other.date, other.date, locale)}` } : null;
@@ -112,8 +118,11 @@ export default function FlightView({ id }: { id: string }) {
       <div className={styles.board}>
         <LegBoard flight={flight} locale={locale} large sky={sky} progress={countdown.kind === "airborne" ? countdown.progress : undefined} />
         <FlightWeather flight={flight} locale={locale} />
+        {flight.flown || track ? <Went flown={flight.flown} track={track} flight={flight} locale={locale} /> : null}
         {skyLine ? <p className={styles.sky}>{skyLine}{seatLine ? <><br />{seatLine}</> : null}</p> : null}
       </div>
+
+      {clashing ? <p className={styles.clash}>{text.flight.clashes[flight.clash!.kind](clashing.flight || `${cityOf(clashing.origin, locale)}–${cityOf(clashing.destination, locale)}`)} <Link href={`/flights/${encodeURIComponent(clashing.id)}`} className={styles.inline}>{formatDay(clashing.date, locale)}</Link></p> : null}
 
       {flight.aircraft ? <AircraftSection flight={flight} flown={flown} landed={landed} /> : null}
 
@@ -166,9 +175,42 @@ export default function FlightView({ id }: { id: string }) {
         ) : null}
       </dl>
 
-      <p className={styles.provenance}>{countdown.kind === "airborne" ? `${text.flight.time[flight.timeSource]} · ${planUi[locale].estimated}` : text.flight.time[flight.timeSource]}</p>
+      <p className={styles.provenance}>{countdown.kind === "airborne" ? `${text.flight.time[flight.timeSource]} · ${planUi[locale].estimated}` : text.flight.time[flight.timeSource]}{flight.flown || track ? <><br />{text.flight.flown.source}</> : null}</p>
       <FlightActions flight={flight} />
     </div>
+  );
+}
+
+// How it went beside the plan: only what is worth saying, and the climb,
+// cruise and descent it really flew.
+function Went({ flown, track, flight, locale }: { flown?: Flown; track: Track | null; flight: Flight; locale: Locale }) {
+  const text = ui[locale].flight.flown;
+  const n = (value: number) => formatNumber(value, locale);
+  const late = (flown?.late ?? 0) >= LATE ? formatMinutes(flown!.late!, locale) : null;
+  const home = Math.abs(flown?.lateIn ?? 0) >= LATE ? formatMinutes(Math.abs(flown!.lateIn!), locale) : null;
+  const longer = track && flight.km > 500 && track.km - flight.km >= flight.km * 0.08 ? track.km - flight.km : 0;
+  const lines = [late || home ? text.late(late, home, (flown?.lateIn ?? 0) < 0) : "", track ? text.path(n(track.km), longer ? n(longer) : null, n(track.high)) : ""].filter(Boolean);
+  if (!lines.length) return null;
+  return (
+    <div className={styles.went}>
+      {track ? <Profile track={track} label={text.profile} /> : null}
+      <p>{lines.join(locale === "en" ? " " : "")}</p>
+    </div>
+  );
+}
+const LATE = 15;
+
+// Height over time, take-off at the left edge and landing at the right.
+function Profile({ track, label }: { track: Track; label: string }) {
+  const { points, high } = track, W = 320, H = 40;
+  const first = Math.max(0, points.findIndex((point) => point[3] > 0) - 1), last = points.length - 1 - Math.max(0, [...points].reverse().findIndex((point) => point[3] > 0) - 1);
+  const shown = points.slice(first, last + 1), start = shown[0][0], span = Math.max(1, shown.at(-1)![0] - start);
+  const line = shown.map(([at, , , height]) => `${((at - start) / span * W).toFixed(1)} ${(H - height / Math.max(1, high) * (H - 2)).toFixed(1)}`).join("L");
+  return (
+    <svg className={styles.profile} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={label}>
+      <path d={`M0 ${H}L${line}L${W} ${H}Z`} data-fill="true" />
+      <path d={`M${line}`} />
+    </svg>
   );
 }
 

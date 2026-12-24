@@ -252,7 +252,7 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
       {viewer ? null : <Link href={`/login${here !== "/" ? `?next=${encodeURIComponent(here)}` : ""}`} className={styles.signIn}>{text.menu.signIn}</Link>}
       <button type="button" className={styles.avatar} aria-haspopup="menu" aria-expanded={open} aria-label={viewer ? `${text.menu.account}: ${viewer.name}` : text.menu.account} onClick={() => setOpen(!open)}>
         {initial ? <span>{initial}</span> : <UserRound aria-hidden="true" />}
-        {viewer?.invites ? <b className={styles.badge} aria-hidden="true" /> : null}
+        {viewer?.invites || viewer?.draft ? <b className={styles.badge} aria-hidden="true" /> : null}
       </button>
       {open ? (
         <div className={styles.menu} role="menu" aria-label={text.menu.account}>
@@ -272,6 +272,7 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
               {links.length ? null : <Link role="menuitem" href="/with">{pairUi[locale].index.menu}</Link>}
               {viewer.admin !== undefined ? <Link role="menuitem" href="/admin" className={styles.admin}>{text.menu.admin}{viewer.admin ? <small>{formatNumber(viewer.admin, locale)}</small> : null}</Link> : null}
               {viewer.invites ? <Link role="menuitem" href="/settings#links" className={styles.invites}>{text.menu.invites(formatNumber(viewer.invites, locale))}</Link> : null}
+              {viewer.draft ? <Link role="menuitem" href={`/import?id=${viewer.draft}`} className={styles.invites}>{text.menu.draft}</Link> : null}
               <Link role="menuitem" href="/import">{text.menu.import}</Link>
               {viewer.acting ? null : <>
                 <Link role="menuitem" href="/settings#share">{publicUi[locale].share.entry}</Link>

@@ -4,16 +4,16 @@ import { canSetAside } from "../../admin";
 import { digest } from "../auth";
 import { backUpNow, dataDir, database, now } from "../db";
 import { airport, distanceKm } from "../gazetteer";
+import { readAgain } from "../import/desk";
+import { tell } from "../import/retry";
 import { withdrawImport } from "../imports";
+import { tidyOriginals } from "../originals";
 import { dropStaleSessions, emptyDrafts, findings, held, oldFiles, probes, runs } from "./audit";
-import { recorded, undo } from "./record";
+import { noted, recorded, undo } from "./record";
 
 // What the admin pages can do besides adding and editing flights (those go
 // through the reader's own routes, see signedIn). Each is recorded with the
 // rows it changed. Returns an error code, or null when done.
-
-const noteOnly = (userId: string | null, action: string, detail: Record<string, unknown>) =>
-  database().prepare("INSERT INTO admin_log (at, user_id, action, detail) VALUES (?, ?, ?, ?)").run(now(), userId, action, JSON.stringify(detail));
 
 const nameOf = (id: string) => (database().prepare("SELECT name FROM users WHERE id = ?").get(id) as { name: string } | undefined)?.name ?? null;
 const ownerOfImport = (id: string) => (database().prepare("SELECT user_id FROM imports WHERE id = ?").get(id) as { user_id: string } | undefined)?.user_id ?? null;
@@ -65,6 +65,14 @@ const ACTIONS: Record<string, (input: Input, context: Context) => string | null>
     for (const owner of new Set(list.map((run) => run.owner))) recorded({ userId: owner, action: "import.empty" }, ["imports"], () => { for (const run of list) if (run.owner === owner) drop.run(run.id); });
     return null;
   },
+  // Reads the files an import kept once more; its owner is written to if that finds something.
+  again: ({ id }) => {
+    const owner = ownerOfImport(word(id)), read = owner ? readAgain(owner, word(id), { byAdmin: true }) : "not_found";
+    if (typeof read === "string") return read;
+    noted(owner, "import.again", {});
+    void read.finished.then(() => tell(owner!, read.id));
+    return null;
+  },
   withdraw: ({ id }) => {
     const owner = ownerOfImport(word(id));
     if (!owner) return "not_found";
@@ -80,21 +88,21 @@ const ACTIONS: Record<string, (input: Input, context: Context) => string | null>
     const file = oldFiles().find((item) => item.name === word(name));
     if (!file) return "not_found";
     rmSync(join(dataDir(), file.name));
-    noteOnly(null, "file.delete", { file: file.name });
+    noted(null, "file.delete", { file: file.name });
     return null;
   },
-  backup: () => { backUpNow(); noteOnly(null, "backup", {}); return null; },
+  backup: () => { backUpNow(); noted(null, "backup", {}); return null; },
 
   staleSessions: ({ owner }) => {
     const id = word(owner), count = dropStaleSessions(id);
-    if (count) noteOnly(id, "sessions.end", { count });
+    if (count) noted(id, "sessions.end", { count });
     return null;
   },
   // Every sign-in of an account, but for the one asking.
   sessions: ({ owner }, { session }) => {
     const id = word(owner);
     const count = Number(database().prepare("DELETE FROM sessions WHERE user_id = ? AND token != ?").run(id, digest(session)).changes);
-    if (count) noteOnly(id, "sessions.end", { count });
+    if (count) noted(id, "sessions.end", { count });
     return null;
   },
   unshare: ({ owner }) => {
@@ -105,6 +113,7 @@ const ACTIONS: Record<string, (input: Input, context: Context) => string | null>
     const id = word(owner), name = nameOf(id);
     if (name === null || id === adminId) return "not_found";
     recorded({ userId: id, action: "account.delete", detail: { name } }, ["users", "sessions", "imports", "flights", "companions"], () => database().prepare("DELETE FROM users WHERE id = ?").run(id));
+    tidyOriginals();
     return null;
   },
 

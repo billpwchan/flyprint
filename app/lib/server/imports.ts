@@ -1,5 +1,6 @@
 import { database, newId, now, transaction, whenOpened } from "./db";
 import { insertRecords } from "./flights";
+import { dropOriginals, originalsOf, type Original } from "./originals";
 import { matchOf, type Existing } from "./import/normalize";
 import type { Change, DraftRow, Fields, SourceReport } from "./import/types";
 
@@ -8,7 +9,8 @@ import type { Change, DraftRow, Fields, SourceReport } from "./import/types";
 
 export type ImportStatus = "reading" | "ready" | "failed" | "saved" | "undone" | "discarded";
 export type Progress = { stage: "reading" | "extracting" | "naming" | "checking"; done: number; total: number };
-export type ImportSummary = { id: string; createdAt: number; status: ImportStatus; sources: SourceReport[]; added: number; updated: number; removed: number; error: string | null };
+// found: flights waiting in the draft. kept: how many of its files are still here.
+export type ImportSummary = { id: string; createdAt: number; status: ImportStatus; sources: SourceReport[]; found: number; added: number; updated: number; removed: number; error: string | null; kept: number; asked: boolean };
 
 // A saved import keeps the flights it changed or removed as they were, so taking it back restores them.
 type FlightRow = { id: string; date: string; flight: string; origin: string; destination: string; import_id: string | null; depart: string; arrive: string; arrival_day_offset: number; duration_minutes: number; time_source: string; seat: string; cabin: string } & Record<string, unknown>;
@@ -27,23 +29,48 @@ type Meta = { sources: SourceReport[]; error?: string | null; undo?: Undo };
 const progress = new Map<string, Progress>();
 export const setProgress = (id: string, value: Progress) => progress.set(id, value);
 
-type Row = { id: string; user_id: string; created_at: number; status: ImportStatus; sources: string; draft: string | null; added: number };
+type Row = { id: string; user_id: string; created_at: number; status: ImportStatus; sources: string; draft: string | null; added: number; locale: string; asked_at: number | null };
 const summaryOf = (row: Row): ImportSummary => {
   const meta = JSON.parse(row.sources) as Meta;
-  return { id: row.id, createdAt: row.created_at, status: row.status, sources: meta.sources, added: row.added, updated: meta.undo?.updated.length ?? 0, removed: meta.undo?.removed.length ?? 0, error: meta.error ?? null };
+  const kept = originalsOf(row.id).length;
+  const found = row.status === "ready" && row.draft ? (JSON.parse(row.draft) as unknown[]).length : 0;
+  return { id: row.id, createdAt: row.created_at, status: row.status, sources: meta.sources, found, kept, asked: row.asked_at !== null, added: row.added, updated: meta.undo?.updated.length ?? 0, removed: meta.undo?.removed.length ?? 0, error: meta.error ?? null };
 };
 
-// An import the server was reading when it stopped will never finish.
+// An import the server was reading when it stopped will never finish; one that
+// was being read again goes back to what it had. The files it had not got to
+// say so, and whether they are still here.
+const FELL = "status = CASE WHEN draft IS NULL OR draft = '[]' THEN 'failed' ELSE 'ready' END";
 whenOpened(() => {
-  database().prepare("UPDATE imports SET status = 'failed', sources = json_set(sources, '$.error', 'interrupted') WHERE status = 'reading'").run();
+  const db = database(), fell = db.prepare(`UPDATE imports SET ${FELL}, sources = ? WHERE id = ?`);
+  for (const { id, sources } of db.prepare("SELECT id, sources FROM imports WHERE status = 'reading'").all() as { id: string; sources: string }[]) {
+    const meta = JSON.parse(sources) as Meta, kept = new Set(originalsOf(id).map((original) => original.position));
+    meta.sources.forEach((source, position) => { if (!source.format && !source.error) source.error = kept.has(position) ? "interrupted" : "gone_file"; });
+    fell.run(JSON.stringify({ ...meta, error: "interrupted" }), id);
+  }
 });
 
-export function startImport(userId: string, sources: SourceReport[], byAdmin = false) {
+export function startImport(userId: string, sources: SourceReport[], { byAdmin = false, locale }: { byAdmin?: boolean; locale: string }) {
   const id = newId("i_");
-  database().prepare("INSERT INTO imports (id, user_id, created_at, status, sources, draft, added, by_admin) VALUES (?, ?, ?, 'reading', ?, NULL, 0, ?)").run(id, userId, now(), JSON.stringify({ sources }), byAdmin ? 1 : 0);
+  database().prepare("INSERT INTO imports (id, user_id, created_at, status, sources, draft, added, by_admin, locale) VALUES (?, ?, ?, 'reading', ?, NULL, 0, ?, ?)").run(id, userId, now(), JSON.stringify({ sources }), byAdmin ? 1 : 0, locale);
   progress.set(id, { stage: "reading", done: 0, total: sources.length });
   return id;
 }
+
+// Reading again: what was found stays in the draft until the new read is done.
+export function reopenImport(id: string, sources: SourceReport[]) {
+  database().prepare("UPDATE imports SET status = 'reading', sources = ? WHERE id = ?").run(JSON.stringify({ sources }), id);
+  progress.set(id, { stage: "reading", done: 0, total: sources.length });
+}
+
+export function askAbout(userId: string, id: string, note: string): number | null {
+  const at = now();
+  return database().prepare("UPDATE imports SET asked_at = ?, note = ?, told_at = NULL WHERE id = ? AND user_id = ? AND status IN ('ready', 'failed', 'saved') AND EXISTS (SELECT 1 FROM originals WHERE import_id = imports.id)").run(at, note || null, id, userId).changes ? at : null;
+}
+
+// The latest draft of the last month that holds flights nobody has saved.
+export const draftWaiting = (userId: string) =>
+  (database().prepare("SELECT id FROM imports WHERE user_id = ? AND status = 'ready' AND draft IS NOT NULL AND draft != '[]' AND created_at > ? ORDER BY created_at DESC LIMIT 1").get(userId, now() - 30 * 86_400_000) as { id: string } | undefined)?.id ?? null;
 
 export const busy = (userId: string) => !!database().prepare("SELECT 1 FROM imports WHERE user_id = ? AND status = 'reading'").get(userId);
 
@@ -53,7 +80,7 @@ export function finishImport(id: string, sources: SourceReport[], rows: DraftRow
 }
 
 export function failImport(id: string, sources: SourceReport[], error: string) {
-  database().prepare("UPDATE imports SET status = 'failed', sources = ? WHERE id = ?").run(JSON.stringify({ sources, error }), id);
+  database().prepare(`UPDATE imports SET ${FELL}, sources = ? WHERE id = ?`).run(JSON.stringify({ sources, error }), id);
   progress.delete(id);
 }
 
@@ -64,7 +91,7 @@ function rowOf(userId: string, id: string) {
 export function importOf(userId: string, id: string) {
   const row = rowOf(userId, id);
   if (!row) return null;
-  return { ...summaryOf(row), rows: row.draft ? JSON.parse(row.draft) as DraftRow[] : [], progress: progress.get(id) ?? null };
+  return { ...summaryOf(row), locale: row.locale, originals: originalsOf(id) as Original[], rows: row.draft ? JSON.parse(row.draft) as DraftRow[] : [], progress: progress.get(id) ?? null };
 }
 
 export function importsOf(userId: string, limit = 20): ImportSummary[] {
@@ -189,6 +216,7 @@ export function withdrawImport(userId: string, id: string) {
     }
     if (row.status === "ready" || row.status === "failed") {
       db.prepare("UPDATE imports SET status = 'discarded', draft = NULL WHERE id = ?").run(id);
+      dropOriginals(id);
       return { status: "discarded" as const, removed: 0 };
     }
     return null;

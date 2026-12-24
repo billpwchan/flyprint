@@ -1,4 +1,5 @@
 import type { Sheet } from "./table";
+import { xlsSheets } from "./xls";
 import { readZip } from "./zip";
 
 // An uploaded file, read into the form the next step needs: rows of a table,
@@ -83,6 +84,29 @@ export function* elements(xml: string, name: string) {
     yield { attributes, inner: xml.slice(tagEnd + 1, end) };
     from = end + close.length;
   }
+}
+
+// A workbook written out as one page of XML, which some sites hand out as .xls.
+function xmlSheets(xml: string): Sheet[] {
+  const sheets: Sheet[] = [];
+  let total = 0, cells = 0;
+  for (const { attributes, inner } of elements(xml, "Worksheet")) {
+    const rows: string[][] = [];
+    for (const { inner: line } of elements(inner, "Row")) {
+      if (total >= MAX_ROWS || cells >= MAX_CELLS) break;
+      const row: string[] = [];
+      for (const cell of elements(line, "Cell")) {
+        // A place is written only after empty cells.
+        const place = Number(cell.attributes.match(/ss:Index="(\d{1,5})"/)?.[1] ?? row.length + 1) - 1;
+        if (place < 0 || place >= MAX_COLUMNS) continue;
+        row[place] = entities((elements(cell.inner, "Data").next().value?.inner ?? "").replace(/<[^>]{0,300}>/g, "")).trim().replace(/^(\d{4}-\d\d-\d\d)T00:00:00(\.0+)?$/, "$1").replace(/^1899-12-3[01]T(\d\d:\d\d):.*$/, "$1");
+      }
+      const filled = Array.from(row, (value) => value ?? "");
+      if (filled.some(Boolean)) { rows.push(filled); cells += filled.length; total++; }
+    }
+    if (rows.length) sheets.push({ title: entities(attributes.match(/ss:Name="([^"]{0,300})"/)?.[1] ?? ""), rows });
+  }
+  return sheets;
 }
 
 const BREAKS = new Set(["br", "/p", "/div", "/tr", "/li", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6"]);
@@ -236,14 +260,21 @@ function sourceOf(name: string, data: Buffer): Source {
     const text = names.some((entry) => /Content\.xml$/i.test(entry)) ? ofdText(data) : null;
     return text ? { kind: "text", name, text } : { kind: "unsupported", name, reason: "format" };
   }
-  // The Excel format from before 2007.
-  if (startsWith(data, [0xd0, 0xcf, 0x11, 0xe0])) return { kind: "unsupported", name, reason: "xls" };
+  // The Excel format from before 2007; one locked with a password or older than Excel 97 stays closed.
+  if (startsWith(data, [0xd0, 0xcf, 0x11, 0xe0])) {
+    const book = xlsSheets(data, { rows: MAX_ROWS, columns: MAX_COLUMNS, cells: MAX_CELLS });
+    return book?.sheets.length ? { kind: "table", name, sheets: book.sheets, format: "Excel", cut: book.cut } : { kind: "unsupported", name, reason: book ? "empty" : "xls" };
+  }
   if (data.includes(0) && !(data[0] === 0xff || data[0] === 0xfe)) return { kind: "unsupported", name, reason: "format" };
   const text = decodeText(data);
   if (text.length <= MAX_JSON && (extension === "json" || /^\s*[[{]/.test(text))) {
     try { return { kind: "json", name, value: JSON.parse(text) }; } catch { /* read as text below */ }
   }
-  // Many sites hand out a web page or a CSV under an Excel name.
+  // Many sites hand out XML, a web page or a CSV under an Excel name.
+  if (/^\s*<\?xml/i.test(text) && text.slice(0, 4000).includes("urn:schemas-microsoft-com:office:spreadsheet")) {
+    const sheets = xmlSheets(text);
+    return sheets.length ? { kind: "table", name, sheets, format: "Excel" } : { kind: "unsupported", name, reason: "empty" };
+  }
   const page = extension === "html" || extension === "htm" || /^\s*<(!doctype|html|table|meta)/i.test(text);
   if (extension === "csv" || extension === "tsv" || (extension === "xls" && !page)) { const rows = parseDelimited(text); return { kind: "table", name, sheets: [{ title: name, rows }], format: "CSV", cut: rows.length >= MAX_ROWS }; }
   if (extension === "eml" || /^(received|from|mime-version|return-path):/im.test(text.slice(0, 2000))) return { kind: "text", name, text: mailText(text) };

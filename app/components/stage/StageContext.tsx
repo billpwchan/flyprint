@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type Context } from "react";
-import type { Flight, Side } from "../../lib/data";
+import type { Flight, Side, Track } from "../../lib/data";
 import type { LngLat } from "../../lib/geo";
 
 export type Camera =
@@ -15,6 +15,8 @@ export type Scene = {
   flights: Flight[];
   // Flights drawn bright above a dimmed base; null shows the base at full strength.
   focus: Flight[] | null;
+  // The paths really flown, by flight, for a directed focus.
+  tracks?: Record<string, Track>;
   // Airports whose labels must show while this scene is active.
   pinned?: string[];
   // Draw focus flights one by one in travel order, each in its own direction.

@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Owner, Run } from "../../lib/admin";
-import { bytes } from "../../lib/copy-admin";
-import { accountUi, errorText } from "../../lib/copy-account";
 import { formatNumber } from "../../lib/copy";
 import { useAddressParam } from "../shell/address";
 import { useDesk, useWhen } from "./AdminFrame";
 import { OwnerSelect } from "./FlightsView";
+import { Files, Help } from "./InboxView";
 import { OutcomeMark, Who, nameOfSource, useArrows, useNameOf } from "./parts";
 import styles from "./Admin.module.css";
 
@@ -21,7 +20,6 @@ export default function ImportsView({ runs, owners, asked }: { runs: Run[]; owne
   const { text, locale } = useDesk();
   const when = useWhen();
   const people = useNameOf(owners);
-  const accounts = accountUi[locale];
   const number = (value: number) => formatNumber(value, locale);
   const [who, setWho] = useAddressParam("who", PATH, asked.who);
   const [state, setState] = useAddressParam("state", PATH, asked.state);
@@ -62,15 +60,9 @@ export default function ImportsView({ runs, owners, asked }: { runs: Run[]; owne
             <h2 className={styles.fileTitle}><span className={styles.flightTitle}><OutcomeMark kind={run.outcome} /><b>{result(run)}</b></span><small>{when.moment(run.at)}</small></h2>
             {run.byAdmin ? <p className={styles.note}>{text.byAdmin}</p> : null}
             {run.updated || run.removed ? <p className={styles.note}>{text.changedToo(number(run.updated), number(run.removed))}</p> : null}
-            <ul className={styles.sources}>
-              {run.sources.map((source, position) => (
-                <li key={position}>
-                  <strong>{nameOfSource(source, text)}</strong>
-                  <span>{[bytes(source.size), source.format ? `${text.readAs} ${source.format}` : "", text.ofFlights(number(source.flights))].filter(Boolean).join(" · ")}</span>
-                  {source.error ? <em>{errorText(accounts, source.error)}</em> : null}
-                </li>
-              ))}
-            </ul>
+            {run.asked !== null ? <p className={styles.note}>{text.helpTitle(people.name(run.owner))}{run.note ? `：${run.note}` : ""}</p> : null}
+            <Files run={run} />
+            <Help run={run} owner={people.owner(run.owner)} />
             <Contents key={run.id} run={run} />
           </div>
         ) : null}

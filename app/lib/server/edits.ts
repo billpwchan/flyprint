@@ -9,6 +9,8 @@ import { blank, type DraftRow } from "./import/types";
 import { text } from "./http";
 import { resolveAirport } from "./airportSearch";
 import type { Aircraft } from "../data";
+import { withFlown } from "./flown";
+import type { FlightRecord } from "./records";
 
 // A flight typed in by hand, or a logged one put right. Both are read the way
 // an import reads a row, so codes, times and distance come out the same.
@@ -70,7 +72,7 @@ const clashOf = (row: DraftRow): { error: string; id: string } | null => row.dup
 // The form shows the aircraft as logged, so what comes back is the whole
 // truth: empty removes it, the logged model keeps its source, a new model is
 // read like an import reads one. A registration needs a type to ride on.
-const TAIL = /^[A-Z0-9]{1,2}-?[A-Z0-9]{2,5}$/;
+const TAIL = /^(?:[A-Z0-9]{1,2}-?|[A-Z0-9]{3}-)[A-Z0-9]{2,5}$/;
 
 function aircraftOf(input: FlightInput, known: Aircraft | null): { aircraft: Aircraft | null } | { error: string } {
   const type = text(input.aircraft, 40).trim();
@@ -105,15 +107,31 @@ const FIELDS = ["date", "flight", "origin", "destination", "depart", "arrive", "
 
 // Two screens can hold one flight open at once. What this one did not touch
 // keeps the value it has now; what both changed, differently, is refused.
-function merged(input: FlightInput, stored: Stored, known: Aircraft | null): FlightInput | null {
-  if (!input.was || typeof input.was !== "object") return input;
+// seen: what the page adds to the flight from the day's own record, and so what
+// the form showed; left untouched it is not written into the log.
+function merged(input: FlightInput, stored: Stored, known: Aircraft | null, seen: Record<string, string>): FlightInput | null {
+  if (!input.was || typeof input.was !== "object") return unwritten(input, { depart: stored.depart, arrive: stored.arrive, aircraft: known?.model ?? "", registration: known?.registration ?? "" }, seen);
   const was = input.was as Record<string, unknown>;
   const current: Record<string, string> = { ...stored, aircraft: known?.model ?? "", registration: known?.registration ?? "" } as unknown as Record<string, string>;
   const next: FlightInput = { ...input };
+  const touched = (field: (typeof FIELDS)[number]) => typeof was[field] === "string" && input[field] !== was[field];
+  // A type and its registration, or the two times, stand together: changing one keeps the other as shown.
+  const partner: Partial<Record<(typeof FIELDS)[number], (typeof FIELDS)[number]>> = { aircraft: "registration", registration: "aircraft", depart: "arrive", arrive: "depart" };
   for (const field of FIELDS) {
     if (typeof was[field] !== "string") continue;
-    if (input[field] === was[field]) next[field] = current[field];
-    else if (was[field] !== current[field] && input[field] !== current[field]) return null;
+    const other = partner[field];
+    if (!touched(field)) next[field] = other && touched(other) && was[field] === seen[field] ? seen[field] : current[field];
+    else if (was[field] !== current[field] && was[field] !== seen[field] && input[field] !== current[field]) return null;
+  }
+  return next;
+}
+
+// An app that does not say what it started from sends back everything it
+// showed. A pair still as shown is not the reader's writing.
+function unwritten(input: FlightInput, own: Record<string, string>, seen: Record<string, string>): FlightInput {
+  const next = { ...input };
+  for (const pair of [["depart", "arrive"], ["aircraft", "registration"]] as const) {
+    if (pair.every((field) => (input[field] ?? "") === seen[field])) for (const field of pair) next[field] = own[field];
   }
   return next;
 }
@@ -123,7 +141,8 @@ export function updateFlight(userId: string, id: string, given: FlightInput): Ou
   if (!stored) return { error: "not_found" };
   let known: Aircraft | null = null;
   try { known = stored.aircraft ? JSON.parse(stored.aircraft) as Aircraft : null; } catch { known = null; }
-  const input = merged(given, stored, known);
+  const { record: page } = withFlown({ ...stored, id, airline: "", arrivalDayOffset: stored.arrival_day_offset, durationMinutes: stored.duration_minutes, timeSource: stored.time_source, aircraft: known ?? undefined } as unknown as FlightRecord);
+  const input = merged(given, stored, known, { depart: page.depart, arrive: page.arrive, aircraft: page.aircraft?.model ?? "", registration: page.aircraft?.registration ?? "" });
   if (!input) return { error: "conflict" };
   const row = draftOf(userId, input, id);
   if ("error" in row) return row;

@@ -4,6 +4,7 @@ import { body, cookieValue, fail, isSecure, json, sameOrigin, sessionToken, text
 import { actingCookie, adminCookie, adminOf, browserName, isAdminAccount, makeLink, openDevice, printLink } from "../../lib/server/admin/access";
 import { act, type Input } from "../../lib/server/admin/actions";
 import { LOG_HEADER, entriesSince, lastEntry } from "../../lib/server/admin/record";
+import { openOriginal } from "../../lib/server/admin/originals";
 import { runDetail, sameFlights, sheet, tableRows } from "../../lib/server/admin/store";
 import { STATES, type State } from "../../lib/admin";
 
@@ -11,8 +12,9 @@ import { STATES, type State } from "../../lib/admin";
 const readerOf = (request: Request) => { database(); return userForToken(sessionToken(request)); };
 const adminHere = (request: Request, user: User | null) => adminOf(user, (name) => cookieValue(request, name));
 
-export function GET(request: Request) {
-  if (!adminHere(request, readerOf(request))) return fail("not_found", 404);
+export async function GET(request: Request) {
+  const admin = adminHere(request, readerOf(request));
+  if (!admin) return fail("not_found", 404);
   const query = new URL(request.url).searchParams;
   const ask = (name: string, max = 80) => text(query.get(name), max);
   const offset = Math.max(0, Math.floor(Number(query.get("offset")) || 0));
@@ -23,6 +25,7 @@ export function GET(request: Request) {
     }
     case "same": return json({ flights: sameFlights(ask("owner"), ask("id")) });
     case "import": { const detail = runDetail(ask("id")); return detail ? json(detail) : fail("not_found", 404); }
+    case "original": return await openOriginal(ask("id"), Number(ask("n")), admin.id) ?? fail("not_found", 404);
     case "table": { const rows = tableRows(ask("name"), ask("q"), offset); return rows ? json(rows) : fail("not_found", 404); }
     default: return fail("not_found", 404);
   }

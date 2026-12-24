@@ -20,6 +20,7 @@ export default function StorageView({ storage, table, asOf }: { storage: Storage
   const parts = storage.parts.filter((part) => part.bytes);
   const total = parts.reduce((sum, part) => sum + part.bytes, 0);
   const most = Math.max(...storage.tables.map((item) => item.bytes ?? 0), 1);
+  const failed = storage.flown.days.slice(-7).reduce((sum, day) => sum + day.failed, 0);
   const picked = storage.tables.find((item) => item.name === name);
   return (
     <div className={styles.sheetPage} data-open={picked ? "true" : undefined} data-wide="true">
@@ -49,6 +50,16 @@ export default function StorageView({ storage, table, asOf }: { storage: Storage
             <ul className={styles.plain}>{storage.keys.map((state, index) => <KeyLine key={state.name} state={state} first={index === 0} asOf={asOf} />)}</ul>
             <DayColumns days={storage.usage.map(({ day, calls }) => ({ day, count: calls }))} today={storage.today} length={36} tip={(day, count) => text.usageOn(day, number(count))} />
             <p className={styles.caption}>{text.usageTitle}，{text.usageQuota(number(storage.quota))}</p>
+          </section>
+          <section>
+            <h2 className={styles.sectionTitle}>{text.flownTitle}</h2>
+            {storage.flown.set ? (
+              <>
+                <ul className={styles.plain}><li><span>{text.flownHeld(number(storage.flown.flights), number(storage.flown.tracks))}</span></li>{failed ? <li data-down="true"><span>{text.flownFailed(number(failed))}</span></li> : null}</ul>
+                <DayColumns days={storage.flown.days.map(({ day, legs, tracks }) => ({ day, count: legs + tracks }))} today={storage.today} length={36} tip={(day, count) => text.usageOn(day, number(count))} />
+                <p className={styles.caption}>{text.flownCaption(number(storage.flown.daily))}</p>
+              </>
+            ) : <p className={styles.note}>{text.flownOff}</p>}
           </section>
           <section>
             <h2 className={styles.sectionTitle}>{text.backupsTitle}</h2>

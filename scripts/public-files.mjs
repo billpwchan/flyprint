@@ -9,7 +9,7 @@ const excluded = new Set([
   "deploy/lightsail/README.md", "deploy/lightsail/compose.yml",
 ]);
 
-const SYNTHETIC_FIXTURES = new Set(["tests/fixtures/flighty.csv"]);
+const SYNTHETIC_FIXTURES = new Set(["tests/fixtures/flighty.csv", "tests/fixtures/flights.xls"]);
 
 export function isSensitivePath(path) {
   const name = basename(path);

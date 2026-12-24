@@ -170,6 +170,10 @@
   color: var(--tone);
 }
 
+.date small[data-clash="true"] {
+  color: #f0b07a;
+}
+
 /* Codes on one line and city names under them, like the time column beside
    it: the names stay whole or ellipsize as one line, never clip mid-word. */
 .route {

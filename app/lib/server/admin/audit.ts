@@ -3,10 +3,10 @@ import { join } from "node:path";
 import type { Finding, Held, Inbox, Join, KeyState, OldFile, Outcome, Owner, Run, Source } from "../../admin";
 import type { Aircraft, Flight, FlightOperation, TimeSource } from "../../data";
 import { dataDir, database, now, plainRows } from "../db";
-import { airport, atlasFor, distanceKm } from "../gazetteer";
+import { clashBetween, isTimed, kmBetween } from "../clash";
+import { atlasFor } from "../gazetteer";
 import { KEY_NAMES } from "../import/claude";
 import { departureOf, landingOf } from "../landing";
-import { isClock } from "../time";
 
 // What needs the site's owner, worked out from what is stored: the service
 // itself, people who could not get their flights in, flights that cannot be
@@ -41,16 +41,18 @@ export function owners(): Owner[] {
   return (database().prepare("SELECT id, name, label, tone, email, guest FROM users ORDER BY created_at, id").all() as (Omit<Owner, "guest"> & { guest: number })[]).map((row) => ({ ...row, guest: !!row.guest, email: row.guest ? "" : row.email }));
 }
 
-type RunRow = { id: string; user_id: string; created_at: number; status: string; sources: string; added: number; by_admin: number; waiting: number | null };
+type RunRow = { id: string; user_id: string; created_at: number; status: string; sources: string; added: number; by_admin: number; asked_at: number | null; note: string | null; waiting: number | null };
 export function runs(where = "", ...values: string[]): Run[] {
-  const rows = database().prepare(`SELECT id, user_id, created_at, status, sources, added, by_admin, CASE WHEN status = 'ready' AND json_valid(draft) THEN json_array_length(draft) END AS waiting FROM imports ${where} ORDER BY created_at DESC`).all(...values) as RunRow[];
+  const rows = database().prepare(`SELECT id, user_id, created_at, status, sources, added, by_admin, asked_at, note, CASE WHEN status = 'ready' AND json_valid(draft) THEN json_array_length(draft) END AS waiting FROM imports ${where} ORDER BY created_at DESC`).all(...values) as RunRow[];
+  const kept = new Map<string, number[]>();
+  for (const { id, position } of database().prepare("SELECT import_id AS id, position FROM originals ORDER BY position").all() as { id: string; position: number }[]) kept.set(id, [...(kept.get(id) ?? []), position]);
   return rows.map((row) => {
     const meta = parse<{ sources?: Source[]; undo?: { updated: unknown[]; removed: unknown[] } }>(row.sources) ?? {};
     const sources = meta.sources ?? [];
     const found = row.waiting ?? sources.reduce((sum, source) => sum + source.flights, 0);
     // A read that brought nothing back failed, whatever the reader did with it after.
     const outcome: Outcome = row.status === "saved" ? "saved" : row.status === "undone" ? "undone" : row.status === "reading" ? "reading" : !found ? "failed" : row.status === "ready" ? "draft" : "dropped";
-    return { id: row.id, owner: row.user_id, at: row.created_at, byAdmin: !!row.by_admin, outcome, sources, found, added: row.added, updated: meta.undo?.updated.length ?? 0, removed: meta.undo?.removed.length ?? 0 };
+    return { id: row.id, owner: row.user_id, at: row.created_at, byAdmin: !!row.by_admin, outcome, sources, found, added: row.added, updated: meta.undo?.updated.length ?? 0, removed: meta.undo?.removed.length ?? 0, kept: kept.get(row.id) ?? [], asked: row.asked_at, note: row.note ?? "" };
   });
 }
 
@@ -70,30 +72,15 @@ export function backups() {
 
 // What the first-run seed leaves in the data directory: archives in plain
 // text that the database has held ever since.
-const KNOWN = /^(waypoint|weather|imagery)(\.db|\.sqlite)?(-wal|-shm)?$|^(backups|imagery)$|^seed\.json$/;
+const KNOWN = /^(waypoint|weather|flown|imagery)(\.db|\.sqlite)?(-wal|-shm)?$|^(backups|imagery)$|^seed\.json$/;
 export function oldFiles(): OldFile[] {
   try {
     return readdirSync(dataDir(), { withFileTypes: true }).filter((entry) => entry.isFile() && !KNOWN.test(entry.name)).map((entry) => ({ name: entry.name, bytes: statSync(join(dataDir(), entry.name)).size }));
   } catch { return []; }
 }
 
-const coordinates = (code: string) => airport(code)?.coordinates;
-const kmBetween = (a: string, b: string) => { const from = coordinates(a), to = coordinates(b); return from && to ? distanceKm(from, to) : null; };
-const timed = (flight: Held) => flight.timeSource !== "estimated" && isClock(flight.depart) && isClock(flight.arrive) && flight.departAt !== undefined;
-
-// The least time, in hours, between landing in one place and taking off from
-// another: by road close by, by air (which the log then misses) further off.
-const hoursBetween = (km: number) => km < 60 ? 1 : km < 400 ? km / 90 + 0.5 : km / 800 + 3;
-
-function joinOf(a: Held, b: Held): Join | null {
-  const minutes = Math.round((b.departAt! - a.lands) / 60_000);
-  const km = a.destination === b.origin ? 0 : Math.round(kmBetween(a.destination, b.origin) ?? 0);
-  if (a.date === b.date && a.origin === b.origin && a.destination === b.destination) return { a: a.id, b: b.id, kind: "repeat", minutes, km };
-  const days = (Date.parse(b.date) - Date.parse(a.date)) / DAY;
-  if (a.flight && a.flight === b.flight && a.origin === b.origin && a.destination === b.destination && days === 1) return { a: a.id, b: b.id, kind: "again", minutes, km };
-  if (minutes < 0) return { a: a.id, b: b.id, kind: "overlap", minutes: -minutes, km };
-  return km && minutes / 60 < hoursBetween(km) ? { a: a.id, b: b.id, kind: "unreachable", minutes, km } : null;
-}
+const timed = (flight: Held) => isTimed(flight);
+const joinOf = (a: Held, b: Held): Join | null => { const clash = clashBetween(a, b); return clash ? { a: a.id, b: b.id, ...clash } : null; };
 
 // One person's flights in order of take-off; neighbours that cannot both be
 // right join into one group, so a rebooking across three flights is one thing
@@ -149,8 +136,8 @@ function flightFindings(all: Held[], guests: Set<string>): Finding[] {
 const isProbe = /^probe(-|$)/;
 export const probes = () => plainRows<{ ref: string; visits: number }>(database().prepare("SELECT ref, SUM(visits) AS visits FROM arrivals GROUP BY ref ORDER BY ref").all()).filter((row) => isProbe.test(row.ref));
 
-// Reads left behind with nothing in them: the reader gave up on them days ago.
-export const emptyDrafts = (list: Run[]) => list.filter((run) => run.outcome === "failed" && run.at < now() - DAY);
+// Reads left behind with nothing in them and no file to read again.
+export const emptyDrafts = (list: Run[]) => list.filter((run) => run.outcome === "failed" && !run.kept.length && run.at < now() - DAY);
 const UNUSED_DAYS = 45;
 export const staleSessions = () => database().prepare("SELECT user_id AS owner, COUNT(*) AS count FROM sessions WHERE seen_at < ? GROUP BY user_id").all(now() - UNUSED_DAYS * DAY) as { owner: string; count: number }[];
 export const dropStaleSessions = (owner: string) => Number(database().prepare("DELETE FROM sessions WHERE user_id = ? AND seen_at < ?").run(owner, now() - UNUSED_DAYS * DAY).changes);
@@ -178,11 +165,13 @@ function everything(): Finding[] {
     const tried = list.filter((run) => run.owner === person.id && !run.byAdmin);
     return tried.some((run) => run.outcome === "failed") ? [{ key: `stuck:${person.id}`, kind: "stuck", owner: person.id, runs: tried }] : [];
   });
+  // Someone waiting for an answer, until the import is saved or marked as dealt with.
+  const asks = list.filter((run) => run.asked !== null && run.outcome !== "undone" && run.outcome !== "dropped").map((run): Finding => ({ key: `ask:${run.id}:${run.asked}`, kind: "ask", owner: run.owner, run }));
   const ready = new Set((database().prepare("SELECT id FROM imports WHERE status IN ('ready', 'failed')").all() as { id: string }[]).map((row) => row.id));
   const drafts = emptyDrafts(list).filter((run) => ready.has(run.id));
   const refs = probes(), files = oldFiles();
   return [
-    ...serviceFindings(), ...stuck, ...flightFindings(all, guests),
+    ...serviceFindings(), ...asks, ...stuck, ...flightFindings(all, guests),
     ...(drafts.length ? [{ key: "drafts", kind: "drafts" as const, runs: drafts }] : []),
     ...(refs.length ? [{ key: "probes", kind: "probes" as const, refs }] : []),
     ...(files.length ? [{ key: "files", kind: "files" as const, files }] : []),
@@ -198,8 +187,10 @@ export function findings(): { open: Finding[]; checked: number } {
   const stamp = `${changes}:${Math.floor(now() / 600_000)}`;
   if (last?.stamp !== stamp) last = { stamp, findings: everything() };
   const aside = new Set((db.prepare("SELECT key FROM admin_checked").all() as { key: string }[]).map((row) => row.key));
-  const open = last.findings.filter((finding) => !aside.has(finding.key));
-  return { open, checked: last.findings.length - open.length };
+  const left = last.findings.filter((finding) => !aside.has(finding.key));
+  // Someone who asked for help is one thing to settle, not also someone who got nowhere.
+  const asking = new Set(left.map((finding) => finding.kind === "ask" ? finding.owner : ""));
+  return { open: left.filter((finding) => finding.kind !== "stuck" || !asking.has(finding.owner)), checked: last.findings.length - left.length };
 }
 
 export const flightsIn = (list: Finding[]): Flight[] => list.flatMap((finding) => "flights" in finding ? [...finding.flights] : []);

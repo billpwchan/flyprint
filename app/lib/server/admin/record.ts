@@ -54,6 +54,10 @@ function writeDown(entry: { userId: string | null; action: string; detail?: Reco
     .run(now(), entry.userId, entry.action, JSON.stringify(entry.detail ?? {}), JSON.stringify(changes));
 }
 
+// Something done that leaves nothing to put back.
+export const noted = (userId: string | null, action: string, detail: Record<string, unknown> = {}) =>
+  database().prepare("INSERT INTO admin_log (at, user_id, action, detail) VALUES (?, ?, ?, ?)").run(now(), userId, action, JSON.stringify(detail));
+
 // The entries written since a point, so the page can offer to undo what it just did.
 export const lastEntry = () => (database().prepare("SELECT COALESCE(MAX(id), 0) AS id FROM admin_log").get() as { id: number }).id;
 export const entriesSince = (id: number) => (database().prepare("SELECT id FROM admin_log WHERE id > ? AND changes IS NOT NULL ORDER BY id").all(id) as { id: number }[]).map((row) => row.id).join(",");

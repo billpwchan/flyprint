@@ -25,7 +25,15 @@ export type TimeSource = "recorded" | "historical_schedule" | "estimated";
 // `departAt`: the take-off instant (ms since the epoch), when the departure time is known.
 // `arriveAt`: the landing instant, set only on flights still ahead or landed in
 // the last few days; a flight without it landed long ago.
-export type Flight = { id: string; date: string; year: number; airline: string; flight: string; origin: string; destination: string; depart: string; arrive: string; arrivalDayOffset: number; durationMinutes: number; timeSource: TimeSource; km: number; departAt?: number; arriveAt?: number; aircraft?:Aircraft; operation?:FlightOperation; seat?: string; cabin?: string; with?: string[]; side?: Side; homes?: [before: string, after: string] };
+export type Flight = { id: string; date: string; year: number; airline: string; flight: string; origin: string; destination: string; depart: string; arrive: string; arrivalDayOffset: number; durationMinutes: number; timeSource: TimeSource; km: number; departAt?: number; arriveAt?: number; aircraft?:Aircraft; operation?:FlightOperation; seat?: string; cabin?: string; with?: string[]; side?: Side; homes?: [before: string, after: string]; clash?: { kind: ClashKind; id: string }; flown?: Flown };
+// flown: on the owner's own pages, how it really went (server/flown.ts): the clock at take-off and
+// landing, the days those are after the flight's date, and the minutes after the plan (before it, negative).
+export type Flown = { off?: string; offDay?: number; late?: number; on?: string; onDay?: number; lateIn?: number };
+// The path it took: [seconds since the first point, longitude, latitude, height in metres, km/h].
+export type Track = { points: [number, number, number, number, number][]; km: number; high: number; fast: number };
+// clash: on the owner's own pages, another of their flights that cannot be right beside this one: one
+// route twice in a day, one flight on two days running, two at once, or no time to get there.
+export type ClashKind = "repeat" | "again" | "overlap" | "unreachable";
 
 // Names in the three interface languages: Simplified, Traditional, English.
 export type Names = [hans: string, hant: string, en: string];
@@ -44,10 +52,11 @@ export type Portrait = { trips: (Pick<Trip, "id" | "origin" | "stays" | "destina
 export type Archive = Atlas & { owner: Person; links: Link[]; flights: Flight[]; asOf: number; homes?: StatedHome[]; portrait?: Portrait };
 
 // invites: link invitations waiting for this reader's answer.
+// draft: an import read but not saved yet.
 // trial: days left before an unkept trial account is deleted; null for an account.
 // admin: set only where the admin pages open: how many things wait there.
 // acting: the admin has this person's archive open as if it were their own.
-export type Viewer = { id: string; name: string; email: string; label: string; invites: number; trial: number | null; admin?: number; acting?: boolean };
+export type Viewer = { id: string; name: string; email: string; label: string; invites: number; draft: string | null; trial: number | null; admin?: number; acting?: boolean };
 
 // The page two linked people share: the flights both logged, and each one's
 // own routes when both chose to share them.

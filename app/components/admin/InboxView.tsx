@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DatabaseBackup, HardDrive, KeyRound } from "lucide-react";
 import { GROUPS, canSetAside, groupOf, type Finding, type Held, type Inbox, type Owner, type Run } from "../../lib/admin";
@@ -10,6 +11,7 @@ import { accountUi, errorText } from "../../lib/copy-account";
 import { formatDuration, formatLegDate, formatNumber } from "../../lib/copy";
 import { cityOf } from "../../lib/places";
 import { useAddressParam } from "../shell/address";
+import { OURS } from "../../lib/server/import/types";
 import { call, reload } from "../account/api";
 import FlightForm from "../flight/FlightForm";
 import { useDesk, useWhen } from "./AdminFrame";
@@ -109,6 +111,7 @@ function useDescribe(inbox: Inbox) {
       case "key": return { title: text.keyTitle(finding.state.name === "ANTHROPIC_API_KEY"), line: `${text.keyFault(finding.state.fault ?? "")} · ${when.ago(finding.state.faultAt, inbox.asOf)}` };
       case "backup": return { title: text.backupTitle, line: finding.at === null ? text.backupNone : text.backupLast(when.ago(finding.at, inbox.asOf)) };
       case "disk": return { title: text.diskTitle, line: text.diskLeft(bytes(finding.free)) };
+      case "ask": return { title: text.helpTitle(name(finding.owner)), line: text.helpLine(when.ago(finding.run.asked, inbox.asOf), number(finding.run.found)) };
       case "stuck": return { title: text.stuckTitle(name(finding.owner)), line: text.stuckLine(number(finding.runs.length)) };
       case "clash": {
         // The most telling of what is wrong names the group.
@@ -144,6 +147,14 @@ function Case({ finding, inbox, usage }: { finding: Finding; inbox: Inbox; usage
     );
     case "backup": return <div className={styles.actions}><button type="button" className={styles.primary} disabled={busy} onClick={() => act({ do: "backup" }, text.backedUp)}>{text.backupNow}</button></div>;
     case "disk": return <div className={styles.actions}><Link className={styles.primary} href="/admin/storage">{text.storage}</Link></div>;
+    case "ask": return (
+      <>
+        {finding.run.note ? <p className={styles.prose}>{finding.run.note}</p> : null}
+        <Help run={finding.run} owner={people.owner(finding.owner)} primary />
+        <p className={styles.note}>{text.askHint}</p>
+        <Files run={finding.run} />
+      </>
+    );
     case "stuck": return <Stuck owner={people.owner(finding.owner)} runs={finding.runs} />;
     case "clash":
     case "speed": return (
@@ -243,23 +254,63 @@ function Editable({ flights, children }: { flights: Held[]; children: (actions: 
   );
 }
 
+// Reading an import's files again, checking it as its owner would, and writing to them.
+export function Help({ run, owner, primary = false }: { run: Run; owner: Owner | undefined; primary?: boolean }) {
+  const { text, act, busy } = useDesk();
+  if (!owner) return null;
+  const enter = async () => { if ((await call("/api/admin", { method: "POST", body: { do: "enter", owner: owner.id } })).ok) reload(`/import?id=${run.id}`); };
+  return (
+    <div className={styles.actions}>
+      {run.kept.length && (!run.found || run.sources.some((source) => source.error)) ? <button type="button" className={primary ? styles.primary : styles.secondary} disabled={busy} onClick={() => act({ do: "again", id: run.id }, text.againDone)}>{text.readAgain}</button> : null}
+      {run.outcome === "draft" ? <button type="button" className={styles.secondary} disabled={busy} onClick={enter}>{text.checkFor}</button> : null}
+      {owner.email && primary ? <a className={styles.quiet} href={`mailto:${owner.email}`}>{text.stuckWrite}</a> : null}
+    </div>
+  );
+}
+
+// An import's files: what each was, what came of it, and the file itself.
+export function Files({ run }: { run: Run }) {
+  const { text, locale } = useDesk();
+  const router = useRouter();
+  const reading = run.outcome === "reading";
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(timer);
+  }, [reading, router]);
+  return (
+    <>
+      <ul className={styles.sources}>
+        {run.sources.map((source, position) => (
+          <li key={position}>
+            <strong>{nameOfSource(source, text)}</strong>
+            <span>{[bytes(source.size), source.format ? `${text.readAs} ${accountUi[locale].import.kinds[source.format] ?? source.format}` : "", text.ofFlights(formatNumber(source.flights, locale))].filter(Boolean).join(" · ")}</span>
+            {source.error ? <em>{errorText(accountUi[locale], source.error)}</em> : null}
+            {run.kept.includes(position) ? <a className={styles.quiet} href={`/api/admin?view=original&id=${encodeURIComponent(run.id)}&n=${position}`} target="_blank" rel="noreferrer">{text.openFile}</a> : null}
+          </li>
+        ))}
+      </ul>
+      {run.kept.length ? <p className={styles.note}>{text.openNote}</p> : null}
+    </>
+  );
+}
+
 // The reading service being down is the site's fault and is owned up to; a
 // file nobody could read is asked for instead.
-const OURS = new Set(["model_failed", "model_unavailable", "quota", "trial_quota", "interrupted"]);
 function Stuck({ owner, runs }: { owner: Owner | undefined; runs: Run[] }) {
-  const { text, busy } = useDesk();
-  const when = useWhen();
+  const { text, busy, act } = useDesk();
   if (!owner) return null;
   const ours = runs.some((run) => run.sources.some((source) => source.error && OURS.has(source.error)));
+  const kept = runs.find((run) => run.kept.length && run.outcome === "failed");
   const write = () => {
-    const url = `${window.location.origin}/import`, day = when.day(runs[0].at);
-    const body = ours ? text.stuckBody(owner.name, day, url) : text.stuckAsk(owner.name, day);
+    const body = ours ? text.stuckBody(window.location.origin) : text.stuckAsk;
     window.location.href = `mailto:${owner.email}?subject=${encodeURIComponent(ours ? text.stuckSubject : text.stuckAskSubject)}&body=${encodeURIComponent(body)}`;
   };
   return (
     <>
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={write}>{text.stuckWrite}</button>
+        {kept ? <button type="button" className={styles.primary} disabled={busy} onClick={() => act({ do: "again", id: kept.id }, text.againDone)}>{text.readAgain}</button> : null}
+        <button type="button" className={kept ? styles.secondary : styles.primary} onClick={write}>{text.stuckWrite}</button>
         <button type="button" className={styles.secondary} disabled={busy} onClick={async () => { if ((await call("/api/admin", { method: "POST", body: { do: "enter", owner: owner.id } })).ok) reload("/import"); }}>{text.importFor}</button>
         <Link href={`/admin/people/${owner.id}`} className={styles.quiet}>{text.stuckOpen}</Link>
       </div>

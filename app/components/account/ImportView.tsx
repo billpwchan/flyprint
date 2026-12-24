@@ -13,7 +13,8 @@ import { airportLabel, cityOf } from "../../lib/places";
 import { pathPoints } from "../../lib/network";
 import type { Archive, Flight } from "../../lib/data";
 import { brandName, type Locale } from "../../lib/i18n";
-import type { DraftRow, Fields, SourceReport } from "../../lib/server/import/types";
+import { OURS, type DraftRow, type Fields, type SourceReport } from "../../lib/server/import/types";
+import type { ImportSummary } from "../../lib/server/imports";
 import { useLocale } from "../LocaleProvider";
 import { useArchive, useViewer } from "../ArchiveProvider";
 import { useScene, useStage, type Scene } from "../stage/StageContext";
@@ -28,7 +29,7 @@ import styles from "./Import.module.css";
 
 type Status = "reading" | "ready" | "failed" | "saved" | "undone" | "discarded";
 type Progress = { stage: "reading" | "extracting" | "naming" | "checking"; done: number; total: number };
-type Draft = { id: string; status: Status; sources: SourceReport[]; added: number; updated?: number; removed?: number; error: string | null; rows: DraftRow[]; progress: Progress | null; atlas?: Pick<Archive, "places" | "carriers" | "countries"> };
+type Draft = { id: string; status: Status; sources: SourceReport[]; added: number; updated?: number; removed?: number; error: string | null; rows: DraftRow[]; progress: Progress | null; originals: { position: number; name: string; size: number }[]; asked: boolean; atlas?: Pick<Archive, "places" | "carriers" | "countries"> };
 type Edit = { include?: boolean; fields: Partial<Fields> };
 
 const BLOCKING = new Set(["date", "origin", "destination", "same_airport"]);
@@ -83,7 +84,8 @@ const asFlight = (row: DraftRow): Flight => ({
 });
 
 // join: the invitation these flights are for, and the page to go back to with them.
-export default function ImportView({ initialId, byHand = false, join = null }: { initialId: string | null; byHand?: boolean; join?: { token: string; name: string } | null }) {
+// waiting: earlier imports with something left to do.
+export default function ImportView({ initialId, byHand = false, join = null, waiting: unfinished = [] }: { initialId: string | null; byHand?: boolean; waiting?: ImportSummary[]; join?: { token: string; name: string } | null }) {
   const { locale } = useLocale();
   const text = accountUi[locale];
   const router = useRouter();
@@ -109,6 +111,8 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
   const [open, setOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [only, setOnly] = useState(false);
+  // Goes up when the same import is read again, to follow it once more.
+  const [round, setRound] = useState(0);
   const [undone, setUndone] = useState<{ removed: number; restored: number } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const pasteBox = useRef<HTMLTextAreaElement>(null);
@@ -131,7 +135,7 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
     });
     void poll();
     return () => { live = false; clearTimeout(timer); };
-  }, [id]);
+  }, [id, round]);
 
   // The first upload began a trial. The account menu follows it once the new
   // address has loaded: a refresh asked for with the address is lost to it.
@@ -194,6 +198,26 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
     setDraft(null);
     setId(result.data.id);
     router.replace(`/import?id=${result.data.id}${forTwo && `&${forTwo}`}`, { scroll: false });
+  };
+
+  // What could not be read, once more from the files the site kept.
+  const again = async () => {
+    if (busy || !id) return;
+    setBusy("upload");
+    setError(null);
+    const result = await call<{ id: string }>(`/api/imports/${id}`, { body: { action: "again", ...(phase === "review" && rows.length ? { edits: editsFor() } : {}) } });
+    setBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    follow(result.data.id);
+  };
+  // A saved import's failed files come back as an import of their own.
+  const follow = (next: string) => {
+    setOnly(false);
+    setEdits({});
+    setDraft(null);
+    setId(next);
+    setRound((value) => value + 1);
+    if (next !== id) router.replace(`/import?id=${next}${forTwo && `&${forTwo}`}`, { scroll: false });
   };
 
   // Each edit carries the state the reader was shown, so the server acts only on that.
@@ -327,6 +351,20 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
           {!viewer && (files.length || pasted.trim() || adding) ? <div style={{ marginTop: 12 }}><Consent parts={publicUi[locale].legal.agreeImport} /></div> : null}
           {error ? <p className={base.error} style={{ marginTop: 14 }}>{errorText(text, error)}</p> : null}
 
+          {unfinished.length && !files.length && !pasted.trim() && !adding ? (
+            <section className={base.section}>
+              <h2 className={base.sectionTitle}>{text.import.waiting}</h2>
+              <div className={styles.picked} style={{ marginTop: 0 }}>
+                {unfinished.map((item) => (
+                  <Link key={item.id} href={`/import?id=${item.id}${forTwo && `&${forTwo}`}`} className={styles.file} onClick={() => follow(item.id)}>
+                    <strong>{item.sources.map((source) => source.name).join(locale === "en" ? ", " : "、")}</strong>
+                    <span>{dayOf(item.createdAt, locale)} · {item.status === "reading" ? text.import.waitingState.reading : item.found ? text.import.waitingState.found(formatNumber(item.found, locale)) : item.asked ? text.import.waitingState.asked : text.import.waitingState.failed}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           <section className={base.section}>
             <h2 className={base.sectionTitle}>{text.import.canRead}</h2>
             <div className={styles.formats}>
@@ -353,22 +391,13 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
         </>
       ) : null}
 
-      {phase === "failed" && draft ? (
-        <>
-          <h1 className={base.title}>{text.import.failed}</h1>
-          <p className={base.error} style={{ marginTop: 10 }}>{errorText(text, draft.error)}</p>
-          <div className={styles.start}>
-            {files.length || pasted.trim() ? <button type="button" className={base.primary} onClick={start} disabled={!!busy}>{busy === "upload" ? text.auth.working : text.import.retrySame}</button> : null}
-            <button type="button" className={files.length || pasted.trim() ? base.quiet : base.primary} onClick={reset}>{text.import.retry}</button>
-            <button type="button" className={base.quiet} onClick={() => { reset(); setAdding(true); }}>{text.flight.add}</button>
-          </div>
-          <Sources text={text} locale={locale} sources={draft.sources} />
-        </>
+      {(phase === "failed" || (phase === "review" && !rows.length)) && draft ? (
+        <Trouble key={round} draft={draft} text={text} locale={locale} email={viewer && viewer.trial === null ? viewer.email : ""} busy={busy === "upload"} error={error} onAgain={again} onUpload={files.length || pasted.trim() ? start : null} onOther={reset} onHand={() => { reset(); setAdding(true); }} onChanged={setDraft} />
       ) : null}
 
-      {phase === "review" && draft ? (
+      {phase === "review" && draft && rows.length ? (
         <>
-          <h1 className={base.title}>{rows.length ? (chosen.some((row) => row.state === "update" || row.state === "remove") ? text.import.foundChanges : text.import.found)(formatNumber(rows.length, locale), formatNumber(chosen.length, locale)) : text.import.nothing}</h1>
+          <h1 className={base.title}>{(chosen.some((row) => row.state === "update" || row.state === "remove") ? text.import.foundChanges : text.import.found)(formatNumber(rows.length, locale), formatNumber(chosen.length, locale))}</h1>
           {draft.sources.filter((source) => source.open).map((source) => {
             // The row the question quotes, so the two readings are of the date it shows.
             const open = rows.filter((item) => item.candidate.other && item.sources.includes(source.name));
@@ -386,7 +415,6 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
               </div>
             );
           })}
-          {rows.length ? (
             <div className={styles.toolbar}>
               <span>{(["new", "update", "remove", "duplicate", "cancelled", "problem"] as const).map((state) => [state, rows.filter((row) => row.state === state).length] as const).filter(([, count]) => count).map(([state, count]) => `${text.import.state[state]} ${formatNumber(count, locale)}`).join(" · ")}</span>
               {rows.some(needsLook) && rows.some((row) => !needsLook(row)) ? <button type="button" aria-pressed={only} onClick={() => setOnly(!only)}>{only ? text.import.showAll : text.import.attention(formatNumber(rows.filter(needsLook).length, locale))}</button> : null}
@@ -395,7 +423,6 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
                 setEdits((current) => Object.fromEntries(rows.map((row) => [row.key, { ...current[row.key], include: all, fields: current[row.key]?.fields ?? {} }])));
               }}>{chosen.length < rows.filter((row) => !isBlocked(row)).length ? text.import.all : text.import.none}</button>
             </div>
-          ) : null}
           <ol className={styles.rows}>
             {(only ? rows.filter((row) => needsLook(row) || open === row.key) : rows).map((row) => (
               <Row
@@ -415,11 +442,13 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
             ))}
           </ol>
           <div className={styles.bar}>
-            {rows.length ? <button type="button" className={base.primary} onClick={save} disabled={!!busy || !chosen.length}>{busy === "save" ? text.import.saving : text.import.save(formatNumber(chosen.length, locale))}</button> : null}
+            <button type="button" className={base.primary} onClick={save} disabled={!!busy || !chosen.length}>{busy === "save" ? text.import.saving : text.import.save(formatNumber(chosen.length, locale))}</button>
             <button type="button" className={base.quiet} onClick={withdraw} disabled={!!busy}>{text.import.discard}</button>
             {error ? <span className={base.error}>{errorText(text, error)}</span> : null}
           </div>
-          <Sources text={text} locale={locale} sources={draft.sources} />
+          <Sources text={text} locale={locale} sources={draft.sources} id={draft.id} originals={draft.originals} />
+          <Rest draft={draft} text={text} locale={locale} busy={!!busy} onAgain={again} />
+          <Keeping draft={draft} text={text} onChanged={setDraft} />
         </>
       ) : null}
 
@@ -448,9 +477,79 @@ export default function ImportView({ initialId, byHand = false, join = null }: {
             </div>
           )}
           {error ? <p className={base.error} style={{ marginTop: 12 }}>{errorText(text, error)}</p> : null}
+          {failedOf(draft).length ? <><Sources text={text} locale={locale} sources={draft.sources.filter((source) => source.error)} /><Rest draft={draft} text={text} locale={locale} busy={!!busy} onAgain={again} /></> : null}
         </div>
       ) : null}
     </div>
+  );
+}
+
+const dayOf = (at: number, locale: Locale) => formatDate(new Date(at).toISOString().slice(0, 10), locale);
+// The files that went wrong and are still here to be read again.
+const failedOf = (draft: Draft) => draft.originals.filter(({ position }) => draft.sources[position]?.error);
+
+function Rest({ draft, text, locale, busy, onAgain }: { draft: Draft; text: AccountCopy; locale: Locale; busy: boolean; onAgain: () => void }) {
+  const failed = failedOf(draft).length;
+  return failed ? <div className={styles.start} style={{ marginTop: 16 }}><button type="button" className={base.quiet} onClick={onAgain} disabled={busy}>{text.import.readRest(formatNumber(failed, locale))}</button></div> : null;
+}
+
+// The files are kept, and the way to have them gone.
+function Keeping({ draft, text, onChanged }: { draft: Draft; text: AccountCopy; onChanged: (draft: Draft) => void }) {
+  const [sure, setSure] = useState(false);
+  if (!draft.originals.length) return null;
+  const forget = async () => {
+    if (!sure) { setSure(true); return; }
+    if ((await call(`/api/imports/${draft.id}`, { body: { action: "forget" } })).ok) onChanged({ ...draft, originals: [] });
+  };
+  return <p className={`${base.fine} ${styles.keeping}`}>{text.import.keeping} <button type="button" onClick={forget} onBlur={() => setSure(false)}>{sure ? text.import.forgetSure : text.import.forget}</button></p>;
+}
+
+// Nothing came of it. Says whose fault that is, and what happens next without
+// anyone having to upload the same files again.
+function Trouble({ draft, text, locale, email, busy, error, onAgain, onUpload, onOther, onHand, onChanged }: {
+  draft: Draft; text: AccountCopy; locale: Locale; email: string; busy: boolean; error: string | null;
+  onAgain: () => void; onUpload: (() => void) | null; onOther: () => void; onHand: () => void; onChanged: (draft: Draft) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState("");
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const noteBox = useRef<HTMLTextAreaElement>(null);
+  const words = text.import.trouble, kept = draft.originals.length > 0;
+  const codes = [draft.error, ...draft.sources.map((source) => source.error)].filter((code): code is string => !!code);
+  const quota = codes.includes("quota") || codes.includes("trial_quota"), ours = quota || codes.some((code) => OURS.has(code));
+  const lead = ours ? !kept ? words.gone : quota ? words.quotaLead(email) : words.oursLead(email) : words.nothingLead;
+  const canAsk = kept && !ours && !!email && !draft.asked;
+  const ask = async () => {
+    setState({ busy: true, error: null });
+    const result = await call(`/api/imports/${draft.id}`, { body: { action: "ask", note } });
+    setState({ busy: false, error: result.ok ? null : result.error });
+    if (result.ok) { setAsking(false); onChanged({ ...draft, asked: true }); }
+  };
+  return (
+    <>
+      <h1 className={base.title}>{quota ? words.quota : ours ? words.ours : words.nothing}</h1>
+      <p className={base.lead}>{lead}{canAsk ? `${locale === "en" ? " " : ""}${words.askLead}` : ""}</p>
+      {draft.asked && email ? <p className={base.ok} style={{ marginTop: 12 }}>{text.import.asked(email)}</p> : null}
+      {asking ? (
+        <div className={styles.asking}>
+          <textarea className={base.textarea} value={note} maxLength={600} onChange={(event) => setNote(event.target.value)} placeholder={text.import.askNote} aria-label={text.import.askNote} ref={noteBox} />
+          <div className={styles.start}>
+            <button type="button" className={base.primary} onClick={ask} disabled={state.busy}>{state.busy ? text.auth.working : text.import.askSend}</button>
+            <button type="button" className={base.quiet} onClick={() => setAsking(false)}>{text.settings.keep}</button>
+          </div>
+        </div>
+      ) : (
+        <div className={styles.start}>
+          {ours && (kept || onUpload) ? <button type="button" className={base.primary} onClick={kept ? onAgain : onUpload!} disabled={busy}>{busy ? text.auth.working : text.import.readAgain}</button> : null}
+          <button type="button" className={ours && (kept || onUpload) ? base.quiet : base.primary} onClick={onOther}>{text.import.retry}</button>
+          {canAsk ? <button type="button" className={base.quiet} onClick={() => { setAsking(true); requestAnimationFrame(() => noteBox.current?.focus()); }}>{text.import.ask}</button> : null}
+          <button type="button" className={base.quiet} onClick={onHand}>{text.flight.add}</button>
+        </div>
+      )}
+      {error || state.error ? <p className={base.error} style={{ marginTop: 14 }}>{errorText(text, error ?? state.error)}</p> : null}
+      <Sources text={text} locale={locale} sources={draft.sources} id={draft.id} originals={draft.originals} />
+      <Keeping draft={draft} text={text} onChanged={onChanged} />
+    </>
   );
 }
 
@@ -467,13 +566,15 @@ function stageText(text: AccountCopy, progress: Progress | null, locale: Locale)
   return text.import.stage[progress.stage];
 }
 
-function Sources({ text, locale, sources, pending = false }: { text: AccountCopy; locale: Locale; sources: SourceReport[]; pending?: boolean }) {
+// A file still kept opens from its name.
+function Sources({ text, locale, sources, pending = false, id = "", originals = [] }: { text: AccountCopy; locale: Locale; sources: SourceReport[]; pending?: boolean; id?: string; originals?: Draft["originals"] }) {
+  const kept = new Set(originals.map(({ position }) => position));
   return (
     <section className={styles.sources}>
       <h2 className={base.sectionTitle}>{text.import.sources}</h2>
       {sources.map((source, index) => (
         <div key={`${source.name}-${index}`} className={styles.file} data-error={source.error ? "true" : undefined}>
-          <strong>{source.name}</strong>
+          <strong>{kept.has(index) ? <a href={`/api/imports/${id}/files/${index}`} target="_blank" rel="noreferrer">{source.name}</a> : source.name}</strong>
           <span>{source.error ? errorText(text, source.error) : pending ? size(source.size) : [source.format === "Flyprint" ? brandName[locale] : text.import.kinds[source.format] ?? source.format, source.flights ? text.import.flightsIn(formatNumber(source.flights, locale)) : text.import.read].filter(Boolean).join(" · ")}</span>
           {source.cut || source.skipped || source.unread ? <p>{[source.cut ? text.import.cut(source.cut > 0 ? formatNumber(source.cut, locale) : "") : "", source.skipped ? text.import.skipped(formatNumber(source.skipped, locale)) : "", source.unread ? text.import.unread(formatNumber(source.unread, locale)) : ""].filter(Boolean).join(locale === "en" ? ". " : "。")}</p> : null}
         </div>

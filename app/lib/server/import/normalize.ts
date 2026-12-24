@@ -6,6 +6,7 @@ import { newId } from "../db";
 import { landingOf } from "../landing";
 import { aircraftFor } from "./aircraft";
 import { readAirport, resolveAirport } from "../airportSearch";
+import { legFor, legsKept } from "../flown";
 import { openOn, served, suggest } from "../timetable";
 import { cabinOf } from "./cabins";
 import { daysBetween, isDay, parseClock, parseDay, shiftDay, today } from "./dates";
@@ -118,6 +119,11 @@ export function normalize(candidate: Candidate, existing: Existing[], carriers: 
 function leaveBefore(row: DraftRow, landed: string) {
   const from = airport(row.fields.origin), to = airport(row.fields.destination);
   if (!from || !to || !isDay(landed)) return;
+  for (const day of [landed, shiftDay(landed, -1)]) {
+    if (legFor(legsKept(row.fields.flight, day), row.fields)?.in.slice(0, 10) !== landed) continue;
+    row.fields.date = day; row.candidate.arrivalDate = landed;
+    return;
+  }
   const noon = (tz: string) => zonedInstant(landed, "12:00", tz);
   const later = estimatedMinutes(distanceKm(from.coordinates, to.coordinates)) + (noon(from.tz) - noon(to.tz)) / 60_000;
   if (later >= 15 * 60) { row.fields.date = shiftDay(landed, -1); row.candidate.arrivalDate = landed; }
@@ -271,8 +277,11 @@ function codeshared(row: DraftRow, other: DraftRow) {
 
 // One flight read from two places (a screenshot and a spreadsheet, two
 // overlapping screenshots) becomes one row with what each knew.
-export function mergeRows(rows: DraftRow[], existing: Existing[], carriers: Carriers): DraftRow[] {
-  const merged: DraftRow[] = [];
+// kept: rows of an earlier read the reader may have worked on; they stay as
+// they left them, and the new ones only add what those did not know.
+export function mergeRows(rows: DraftRow[], existing: Existing[], carriers: Carriers, kept: DraftRow[] = []): DraftRow[] {
+  const before = new Map(kept.map((row) => [row.key, { state: row.state, include: row.include }]));
+  const merged = kept.map((row) => measure(row, existing, carriers));
   for (const row of rows) {
     // Only a sure match is merged, and never a cancelled booking into the
     // flight that replaced it.
@@ -288,7 +297,10 @@ export function mergeRows(rows: DraftRow[], existing: Existing[], carriers: Carr
   }
   // Rows that can be saved first, then the ones that need a look; newest first within each.
   const rank = { new: 0, update: 1, remove: 2, duplicate: 3, cancelled: 4, problem: 5 } as const;
-  return settle(merged.map((row) => ({ ...row, include: (row.state === "new" && !guessed(row)) || row.state === "update" || row.state === "remove" })))
+  const settled = settle(merged.map((row) => ({ ...row, include: (row.state === "new" && !guessed(row)) || row.state === "update" || row.state === "remove" })));
+  // What the reader ticked or left out holds for as long as the row is what it was.
+  for (const row of settled) { const was = before.get(row.key); if (was?.state === row.state) row.include = was.include; }
+  return settled
     .sort((a, b) => rank[a.state] - rank[b.state] || b.fields.date.localeCompare(a.fields.date) || a.fields.depart.localeCompare(b.fields.depart));
 }
 
