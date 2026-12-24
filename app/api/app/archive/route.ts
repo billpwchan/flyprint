@@ -2,7 +2,7 @@ import { userForToken } from "../../../lib/server/auth";
 import { demoArchive, userArchive, viewerOf } from "../../../lib/server/archive";
 import { database } from "../../../lib/server/db";
 import { json, sessionToken } from "../../../lib/server/http";
-import { residenceOf } from "../../../lib/residence";
+import { homesOf } from "../../../lib/residence";
 import { buildTrips } from "../../../lib/trips";
 import type { Archive } from "../../../lib/data";
 
@@ -14,6 +14,6 @@ export function GET(request: Request) {
   const user = userForToken(sessionToken(request));
   const archive: Archive = user ? userArchive(user) : demoArchive();
   const trips = buildTrips(archive.flights).map(({ flights, ...trip }) => ({ ...trip, flightIds: flights.map((flight) => flight.id) }));
-  const homes = residenceOf(archive.flights).homes;
+  const homes = homesOf(archive);
   return json({ viewer: user ? viewerOf(user) : null, sample: !user, archive, trips, homes });
 }

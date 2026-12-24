@@ -4,7 +4,9 @@
 #
 # Reading screenshots and PDFs needs an Anthropic API key. Put
 #   ANTHROPIC_API_KEY=<your key>
-# in a .env file next to this one (chmod 600). Every other format
+# in a .env file next to this one (chmod 600), and optionally
+#   ANTHROPIC_API_KEY_BACKUP=<a second key>
+# for when the first one runs out of credit. Every other format
 # (Flighty, Flightradar24 and OpenFlights exports, Wallet passes, calendars,
 # boarding-pass barcodes, spreadsheets) imports without it.
 services:
@@ -17,6 +19,8 @@ services:
       FLYPRINT_DATA_DIR: /data
       # The address people use to reach it, for public pages and link previews:
       # FLYPRINT_ORIGIN: https://flights.example.com
+      # The account that may open /admin (its email). See docs/DEPLOYMENT.md.
+      # FLYPRINT_ADMIN: you@example.com
     env_file:
       - path: .env
         required: false

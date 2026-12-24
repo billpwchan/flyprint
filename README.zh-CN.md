@@ -88,6 +88,7 @@ npm start           # 启动生产服务
 
 | 来源 | 怎么读 |
 | :--- | :--- |
+| 国家移民管理局的出入境记录（PDF 或复制的文字） | 在服务器上直接读，不经过模型；姓名和证件号码不保存 |
 | 航旅纵横行程截图（多张、长截图）、电子行程单 PDF / OFD、订票邮件 | Claude 按结构化输出读取；长截图在浏览器里先切段 |
 | Flighty、Flightradar24、OpenFlights 导出，航迹自己的导出 | 按格式直接解析 |
 | Wallet 登机牌（.pkpass）、日历（.ics）、粘贴的登机牌条码 | 按 IATA BCBP 与 iCalendar 解析 |
@@ -173,7 +174,7 @@ docker compose up -d
 打开 http://localhost:3000 注册第一个账户。镜像支持 amd64 与 arm64（树莓派、NAS、Apple 芯片都能跑）。
 
 - **数据**在 `flyprint-data` 卷里，是一个 SQLite 数据库；服务每天在卷里留一份副本，保留 7 天。
-- **读截图和 PDF** 需要在 `compose.yaml` 旁边的 `.env` 里写上 `ANTHROPIC_API_KEY`；其他格式不需要。
+- **读截图和 PDF** 需要在 `compose.yaml` 旁边的 `.env` 里写上 `ANTHROPIC_API_KEY`；其他格式不需要。再写一个 `ANTHROPIC_API_KEY_BACKUP`，第一把余额用完时会自动换上。
 - **公开主页和链接预览**需要把 `FLYPRINT_ORIGIN` 设成别人访问你的地址。
 - **邮件找回密码**在设置了 `RESEND_API_KEY` 与 `MAIL_FROM` 后开启。
 

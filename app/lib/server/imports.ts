@@ -38,9 +38,9 @@ whenOpened(() => {
   database().prepare("UPDATE imports SET status = 'failed', sources = json_set(sources, '$.error', 'interrupted') WHERE status = 'reading'").run();
 });
 
-export function startImport(userId: string, sources: SourceReport[]) {
+export function startImport(userId: string, sources: SourceReport[], byAdmin = false) {
   const id = newId("i_");
-  database().prepare("INSERT INTO imports (id, user_id, created_at, status, sources, draft, added) VALUES (?, ?, ?, 'reading', ?, NULL, 0)").run(id, userId, now(), JSON.stringify({ sources }));
+  database().prepare("INSERT INTO imports (id, user_id, created_at, status, sources, draft, added, by_admin) VALUES (?, ?, ?, 'reading', ?, NULL, 0, ?)").run(id, userId, now(), JSON.stringify({ sources }), byAdmin ? 1 : 0);
   progress.set(id, { stage: "reading", done: 0, total: sources.length });
   return id;
 }

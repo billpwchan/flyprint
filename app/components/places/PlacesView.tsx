@@ -2,12 +2,12 @@
 
 import { useMemo } from "react";
 import type { Flight } from "../../lib/data";
-import { citiesIn, countriesIn, newCitiesByYear, type City } from "../../lib/footprint";
+import { citiesIn, countriesIn, newCitiesByYear, visitsOf, type City } from "../../lib/footprint";
 import { buildInsights, yearCounts } from "../../lib/insights";
 import { angularDistance } from "../../lib/geo";
 import { cityOf, coordinatesOf, metroOf } from "../../lib/places";
-import { mainHome, near, residenceOf, wasHome } from "../../lib/residence";
-import { buildTrips } from "../../lib/trips";
+import { homesOf, mainHome, near, residenceOf, wasHome } from "../../lib/residence";
+import { buildTrips, type Trip } from "../../lib/trips";
 import { yearReport } from "../../lib/years";
 import { carriersIn, typesIn } from "../../lib/fleet";
 import { pathPoints } from "../../lib/network";
@@ -15,7 +15,8 @@ import { formatNumber, ui } from "../../lib/copy";
 import { fleetUi } from "../../lib/copy-fleet";
 import type { Locale } from "../../lib/i18n";
 import { useLocale } from "../LocaleProvider";
-import { useArchive } from "../ArchiveProvider";
+import { useArchive, useViewer } from "../ArchiveProvider";
+import Homes from "./Homes";
 import { useScene, useStage, type Scene } from "../stage/StageContext";
 import { useYearParam } from "../shell/address";
 import { Lens, useTitle } from "../common/Lens";
@@ -43,7 +44,7 @@ export default function PlacesView({ year: serverYear }: { year: number | null }
   const fleet = fleetUi[locale];
   const { setPreview } = useStage();
   const [year, setYear] = useYearParam("/places", serverYear);
-  const { flights: scoped, owner } = useArchive();
+  const archive = useArchive(), { flights: scoped, owner } = archive;
   const tone = toneColor(owner.tone);
   const counts = useMemo(() => yearCounts(scoped), [scoped]);
   const list = useMemo(() => year ? scoped.filter((flight) => flight.year === year) : scoped, [scoped, year]);
@@ -51,7 +52,9 @@ export default function PlacesView({ year: serverYear }: { year: number | null }
   const cities = useMemo(() => citiesIn(list), [list]);
   const allTrips = useMemo(() => buildTrips(scoped), [scoped]);
   const trips = useMemo(() => year ? allTrips.filter((trip) => trip.year === year) : allTrips, [allTrips, year]);
-  const homes = useMemo(() => new Set(residenceOf(scoped).homes.map((home) => metroOf(home.code))), [scoped]);
+  const viewer = useViewer();
+  // The homes of the year in view: a city moved away from in 2019 is a visit in 2024.
+  const homes = useMemo(() => homesOf(archive).filter((home) => !year || (Number(home.from.slice(0, 4)) <= year && (!home.to || Number(home.to.slice(0, 4)) >= year))), [archive, year]);
   const types = useMemo(() => typesIn(list), [list]);
   const carriers = useMemo(() => carriersIn(list).length, [list]);
   const insights = useMemo(() => buildInsights(scoped), [scoped]);
@@ -60,7 +63,7 @@ export default function PlacesView({ year: serverYear }: { year: number | null }
       const report = yearReport(scoped, year, allTrips);
       return report.flights.length ? yearReadings(report, locale, counts[0]?.year === year) : [];
     }
-    return [...archiveReadings(insights, scoped, locale, currentYear).filter((reading) => reading.key !== "type"), ...composeReadings(list, cities, locale)];
+    return [...archiveReadings(insights, scoped, locale, currentYear).filter((reading) => reading.key !== "type"), ...composeReadings(list, cities, allTrips, locale)];
   }, [year, scoped, allTrips, locale, counts, insights, currentYear, list, cities]);
   const [pinned, setPinned] = usePin(`${year ?? "all"}`);
   useTitle(year ? `${text.nav.places} · ${year}` : text.nav.places);
@@ -107,7 +110,8 @@ export default function PlacesView({ year: serverYear }: { year: number | null }
             <CarrierList flights={list} locale={locale} onPreview={setPreview} title={fleet.carriers} titled={false} />
           </section>
           <Countries countries={countries} locale={locale} tone={tone} pinned={pinned} onPin={setPinned} onPreview={setPreview} />
-          <Cities trips={trips} homes={homes} flights={list} locale={locale} onPreview={setPreview} />
+          <Cities trips={trips} homes={homes} cities={cities} locale={locale} onPreview={setPreview} />
+          {viewer && !year ? <Homes /> : null}
           <ImageryCredit locale={locale} />
         </>
       )}
@@ -115,7 +119,7 @@ export default function PlacesView({ year: serverYear }: { year: number | null }
   );
 }
 
-function composeReadings(list: Flight[], cities: Map<string, City>, locale: Locale): Reading[] {
+function composeReadings(list: Flight[], cities: Map<string, City>, trips: Trip[], locale: Locale): Reading[] {
   const text = ui[locale];
   const n = (value: number) => formatNumber(value, locale);
   const city = (code: string) => cityOf(code, locale);
@@ -149,14 +153,19 @@ function composeReadings(list: Flight[], cities: Map<string, City>, locale: Loca
     });
   }
 
-  const away = all.filter((entry) => !wasHome(list, entry.code)).sort((a, b) => b.arrivals - a.arrivals);
-  if (away[0] && away[0].arrivals > 1) {
-    const rest = away.slice(1, 4).filter((entry) => entry.arrivals > 1).map((entry) => text.years.airlineJoin(city(entry.code), n(entry.arrivals)));
+  // Counted as the cities below are, so changing planes somewhere is not going there.
+  const visits = visitsOf(trips);
+  const been = (entry: City) => visits.get(entry.metro) ?? 0;
+  const away = all.filter((entry) => !wasHome(list, entry.code)).sort((a, b) => been(b) - been(a) || b.last.localeCompare(a.last));
+  const most = away.length ? been(away[0]) : 0;
+  const first = away.filter((entry) => been(entry) === most);
+  if (most > 1 && first.length <= 3) {
+    const rest = away.slice(first.length, first.length + 3).filter((entry) => been(entry) > 1).map((entry) => text.years.airlineJoin(city(entry.code), n(been(entry))));
     readings.push({
       key: "most",
-      title: text.places.most(city(away[0].code), n(away[0].arrivals)),
+      title: text.places.most(first.map((entry) => city(entry.code)), n(most)),
       detail: rest.length ? text.places.mostRest(text.readings.list(rest)) : "",
-      flights: touching(new Set([away[0].metro])),
+      flights: touching(new Set(first.map((entry) => entry.metro))),
     });
   }
 

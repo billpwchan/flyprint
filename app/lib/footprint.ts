@@ -1,5 +1,6 @@
 import { compareText, type Flight } from "./data";
 import { countryOf, metroOf } from "./places";
+import type { Trip } from "./trips";
 
 export type City = {
   metro: string;
@@ -15,6 +16,13 @@ export type City = {
 };
 
 export type Country = { iso: string; cities: City[]; arrivals: number; flights: Flight[]; first: string };
+
+// How many trips stayed in each city. Changing planes there is not a visit.
+export function visitsOf(trips: Trip[]) {
+  const visits = new Map<string, number>();
+  for (const trip of trips) for (const metro of new Set([trip.destination, ...trip.stays].map(metroOf))) visits.set(metro, (visits.get(metro) ?? 0) + 1);
+  return visits;
+}
 
 export type Connection = { metro: string; code: string; count: number; flights: Flight[] };
 

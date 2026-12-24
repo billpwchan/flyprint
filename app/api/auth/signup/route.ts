@@ -1,4 +1,4 @@
-import { allowAttempt, createSession, createUser, endSession, findUserByEmail, isEmail, keepGuest, passwordProblem, userForToken } from "../../../lib/server/auth";
+import { allowAttempt, createSession, createUser, endSession, findUserByEmail, isEmail, isTaken, keepGuest, passwordProblem, userForToken } from "../../../lib/server/auth";
 import { body, clientAddress, cookieValue, fail, sameOrigin, sessionToken, text, withSession } from "../../../lib/server/http";
 import { ARRIVAL_COOKIE, countSignup, validRef } from "../../../lib/server/arrivals";
 import { database } from "../../../lib/server/db";
@@ -20,13 +20,18 @@ export async function POST(request: Request) {
   const trial = userForToken(token);
   let user;
   if (trial?.guest) {
-    user = await keepGuest(trial, { email, password, name });
+    try { user = await keepGuest(trial, { email, password, name }); }
+    catch (error) { console.error("sign-up failed:", error); return fail("server", 500); }
     if (!user) return fail("taken", 409);
     endSession(token!);
   } else {
     try { user = await createUser({ email, password, name }); }
     // Two sign-ups with one address at once: the second meets the unique email.
-    catch { return fail("taken", 409); }
+    catch (error) {
+      if (isTaken(error)) return fail("taken", 409);
+      console.error("sign-up failed:", error);
+      return fail("server", 500);
+    }
   }
   const ref = validRef(cookieValue(request, ARRIVAL_COOKIE));
   if (ref) countSignup(ref);

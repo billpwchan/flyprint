@@ -3,7 +3,7 @@
 import type { Flight } from "../../lib/data";
 import type { Insights } from "../../lib/insights";
 import { destinationsOf, type YearReport } from "../../lib/years";
-import { cityOf, metroOf } from "../../lib/places";
+import { airportLabel, cityOf, metroOf } from "../../lib/places";
 import { carrierName, type Locale } from "../../lib/i18n";
 import { formatDuration, formatMonth, formatNumber, ui } from "../../lib/copy";
 import Columns from "../common/Columns";
@@ -26,25 +26,27 @@ export function archiveReadings(insights: Insights, list: Flight[], locale: Loca
   const city = (code: string) => cityOf(code, locale);
   const readings: Reading[] = [];
 
-  if (insights.latest) {
+  // With a single year on record there is nothing to compare it with, and its count is the headline already.
+  if (insights.latest && (insights.latest.previous || insights.latest.peak.year !== insights.latest.year)) {
     const { year, count, previous, peak } = insights.latest;
-    const isPeak = peak.year === year;
+    const isPeak = peak.year === year, tied = !isPeak && peak.count === count;
     const title = year === currentYear ? text.paceCurrent(year, n(count)) : text.pacePast(year, n(count));
-    const detail = isPeak && year !== currentYear
+    const detail = tied ? text.paceTied(peak.year) : isPeak && year !== currentYear
       ? text.pacePeak
       : previous ? text.paceDetail(previous.year, n(previous.count), peak.year, n(peak.count), previous.year === peak.year) : "";
     readings.push({ key: "pace", title, detail, flights: list.filter((flight) => flight.year === year), frame: false });
   }
 
-  const [top, ...rest] = insights.topPairs;
-  if (top && top.count > 1) {
-    const others = rest.filter((pair) => pair.count > 1).map((pair) => text.pairJoin(city(pair.a), city(pair.b), n(pair.count)));
-    readings.push({ key: "pair", title: text.pair(city(top.a), city(top.b), n(top.count)), detail: others.length ? text.pairDetail(text.list(others)) : "", flights: pick(top.ids) });
+  // Up to three routes flown equally often share the first place; more than that is no finding.
+  const top = insights.topPairs.filter((pair) => pair.count === insights.topPairs[0].count);
+  if (top.length && top.length <= 3 && top[0].count > 1) {
+    const others = insights.topPairs.slice(top.length, 3).filter((pair) => pair.count > 1).map((pair) => text.pairJoin(city(pair.a), city(pair.b), n(pair.count)));
+    readings.push({ key: "pair", title: text.pair(top.map((pair) => text.route(city(pair.a), city(pair.b))), n(top[0].count)), detail: others.length ? text.pairDetail(text.list(others)) : "", flights: pick(top.flatMap((pair) => pair.ids)) });
   }
 
   if (insights.firsts) {
     const { year, airports, ids } = insights.firsts;
-    readings.push({ key: "firsts", title: text.firsts(year, n(airports.length)), detail: text.list(airports.map(city)), flights: pick(ids) });
+    readings.push({ key: "firsts", title: text.firsts(year, n(airports.length)), detail: text.list(airports.map((code) => airports.some((other) => other !== code && city(other) === city(code)) ? `${city(code)}${locale === "en" ? " " : ""}${airportLabel(code, locale)}` : city(code))), flights: pick(ids) });
   }
 
   if (insights.longest) {
@@ -125,7 +127,7 @@ export function yearReadings(report: YearReport, locale: Locale, firstYear: bool
 
   if (report.topPair) {
     const { a, b, count, ids } = report.topPair;
-    readings.push({ key: "pair", title: text.readings.pair(city(a), city(b), n(count)), detail: "", flights: report.flights.filter((flight) => ids.includes(flight.id)) });
+    readings.push({ key: "pair", title: text.readings.pair([text.readings.route(city(a), city(b))], n(count)), detail: "", flights: report.flights.filter((flight) => ids.includes(flight.id)) });
   }
 
   if (report.longest && report.flights.length > 1) {

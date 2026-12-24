@@ -66,7 +66,7 @@ export function yearReport(scope: Flight[], year: number, scopeTrips: Trip[]): Y
   const newCities = [...yearCities.keys()].map((metro) => everCities.get(metro)!).filter((city) => city.first.startsWith(String(year))).sort((a, b) => a.first.localeCompare(b.first));
   const trips = scopeTrips.filter((trip) => trip.year === year);
   const known = flights.filter((flight) => flight.aircraft?.model);
-  const [topPair] = cityPairs(flights);
+  const [topPair, nextPair] = cityPairs(flights);
   return {
     year,
     flights,
@@ -75,7 +75,7 @@ export function yearReport(scope: Flight[], year: number, scopeTrips: Trip[]): Y
     months,
     busiest: busiest && busiest.flights.length > 1 ? busiest : null,
     newCities,
-    topPair: topPair && topPair.count > 1 ? topPair : null,
+    topPair: topPair && topPair.count > 1 && topPair.count !== nextPair?.count ? topPair : null,
     longest: flights.reduce<Flight | null>((best, flight) => !best || flight.km > best.km ? flight : best, null),
     airlines: rank(flights, (flight) => flight.airline),
     aircraft: rank(known, (flight) => flight.aircraft?.model),

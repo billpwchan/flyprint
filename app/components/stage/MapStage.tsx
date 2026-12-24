@@ -607,7 +607,8 @@ export default function MapStage() {
   const reset = () => { const map = mapRef.current; if (map && scene) moveCamera(map, scene.camera, scene.flights, insetRef.current, false); };
 
   return (
-    <div className={styles.stage} data-ready={ready ? "true" : "false"}>
+    <div className={styles.stage} data-ready={ready ? "true" : "false"} data-failed={failed ? "true" : undefined}>
+      <div className={styles.outline} aria-hidden="true" />
       <div ref={host} className={styles.map} />
       <div ref={labelHost} className={styles.labels} aria-hidden="true">
         <span ref={marker} className={styles.aircraft} data-visible="false" />

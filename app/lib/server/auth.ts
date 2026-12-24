@@ -10,6 +10,7 @@ import { TONES } from "../palette";
 // Named before the rename; changing it would sign everyone out.
 export const SESSION_COOKIE = "waypoint_session";
 const SESSION_DAYS = 180;
+const SEEN_EVERY = 3_600_000;
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 32 };
 
 // tone: the person's colour on the globe, an index into palette.tones.
@@ -61,9 +62,12 @@ export function endOtherSessions(userId: string, keep: string) {
 export function userForToken(token: string | undefined | null): User | null {
   if (!token || token.length > 100) return null;
   const db = database();
-  const row = db.prepare("SELECT u.id, u.email, u.name, u.label, u.tone, u.created_at, u.guest, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?").get(digest(token)) as (Omit<User, "guest"> & { guest: number; expires_at: number }) | undefined;
+  const row = db.prepare("SELECT u.id, u.email, u.name, u.label, u.tone, u.created_at, u.guest, s.expires_at, s.seen_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?").get(digest(token)) as (Omit<User, "guest"> & { guest: number; expires_at: number; seen_at: number | null }) | undefined;
   if (!row) return null;
   if (row.expires_at < now()) { db.prepare("DELETE FROM sessions WHERE token = ?").run(digest(token)); return null; }
+  // When a sign-in was last used, to the hour: enough to tell a live one from one left behind.
+  // A note for the admin, never worth a page: a full disk or a locked file leaves it for later.
+  if (now() - (row.seen_at ?? 0) > SEEN_EVERY) try { db.prepare("UPDATE sessions SET seen_at = ? WHERE token = ?").run(now(), digest(token)); } catch (error) { console.error("seen_at not written:", error instanceof Error ? error.message : error); }
   return { id: row.id, email: row.email, name: row.name, label: row.label, tone: row.tone, created_at: row.created_at, guest: !!row.guest };
 }
 
@@ -82,6 +86,11 @@ export async function currentUser() {
 export async function isSecureRequest() {
   const request = await headers();
   return (request.get("x-forwarded-proto") ?? "").split(",")[0].trim() === "https";
+}
+
+export function userById(id: string): User | null {
+  const row = database().prepare("SELECT id, email, name, label, tone, created_at, guest FROM users WHERE id = ?").get(id) as (Omit<User, "guest"> & { guest: number }) | undefined;
+  return row ? { ...row, guest: !!row.guest } : null;
 }
 
 export function findUserByEmail(email: string) {
@@ -133,10 +142,14 @@ export async function keepGuest(guest: User, input: { email: string; password: s
   try {
     const kept = database().prepare("UPDATE users SET email = ?, password = ?, name = ?, label = ?, guest = 0 WHERE id = ? AND guest = 1").run(email, password, name, labelFrom(name, email), guest.id).changes;
     return kept ? { ...guest, email, name, label: labelFrom(name, email), guest: false } : null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (isTaken(error)) return null;
+    throw error;
   }
 }
+
+// The address was taken a moment ago, as opposed to a disk that cannot be written.
+export const isTaken = (error: unknown) => /UNIQUE constraint failed: users\.email/.test(error instanceof Error ? error.message : "");
 
 // Signing in from a trial: its flights join the account, except ones already
 // there; then the trial goes.

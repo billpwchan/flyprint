@@ -116,6 +116,62 @@ const MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
    CREATE INDEX users_guest ON users(created_at) WHERE guest = 1;
    ALTER TABLE arrivals ADD COLUMN trials INTEGER NOT NULL DEFAULT 0;`,
+  // The admin pages. seen_at: the last hour a session was used. A browser
+  // opens them only after redeeming a one-time link (admin_devices holds its
+  // token's digest). Each change made there keeps the rows as they were, so
+  // it can be undone; admin_checked holds what was looked at and is fine.
+  // key_health: when each model key last worked and last failed.
+  // imports.by_admin: read in by the admin, so no sign of the account's owner.
+  `ALTER TABLE sessions ADD COLUMN seen_at INTEGER;
+   ALTER TABLE imports ADD COLUMN by_admin INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE admin_devices (
+     token TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     seen_at INTEGER NOT NULL
+   );
+   CREATE TABLE admin_links (
+     token TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     expires_at INTEGER NOT NULL
+   );
+   CREATE TABLE admin_log (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     at INTEGER NOT NULL,
+     user_id TEXT,
+     action TEXT NOT NULL,
+     detail TEXT NOT NULL,
+     changes TEXT,
+     undone_at INTEGER
+   );
+   CREATE INDEX admin_log_user ON admin_log(user_id);
+   CREATE TABLE admin_checked (
+     key TEXT PRIMARY KEY,
+     at INTEGER NOT NULL
+   );
+   CREATE TABLE key_health (
+     name TEXT PRIMARY KEY,
+     ok_at INTEGER,
+     fault_at INTEGER,
+     fault TEXT
+   );`,
+  // homes: where someone says they lived and since when, instead of what is
+  // read from their flights. removed: a deleted flight as it was, kept a
+  // month so it can be put back. facts: what was last worked out from the
+  // built-in tables (see derive.ts).
+  `ALTER TABLE users ADD COLUMN homes TEXT;
+   CREATE TABLE removed (
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     id TEXT NOT NULL,
+     flight TEXT NOT NULL,
+     at INTEGER NOT NULL,
+     PRIMARY KEY (user_id, id)
+   );
+   CREATE TABLE facts (
+     key TEXT PRIMARY KEY,
+     value TEXT NOT NULL
+   );`,
 ];
 
 let handle: DatabaseSync | null = null;
@@ -152,11 +208,11 @@ export function database() {
 // kept elsewhere.
 const BACKUPS = 7;
 const BACKUP = /^waypoint-\d{4}-\d{2}-\d{2}\.db$/;
-function backUp(db: DatabaseSync) {
+function backUp(db: DatabaseSync, again = false) {
   const dir = join(dataDir(), "backups");
   mkdirSync(dir, { recursive: true });
   const target = join(dir, `waypoint-${new Date().toISOString().slice(0, 10)}.db`);
-  if (existsSync(target)) return;
+  if (existsSync(target) && !again) return;
   const partial = `${target}.partial`;
   for (const name of readdirSync(dir).filter((name) => name.endsWith(".partial"))) rmSync(join(dir, name), { force: true });
   try {
@@ -169,6 +225,10 @@ function backUp(db: DatabaseSync) {
   }
   for (const name of readdirSync(dir).filter((name) => BACKUP.test(name)).sort().slice(0, -BACKUPS)) rmSync(join(dir, name));
 }
+
+// A copy taken on request, beside the daily ones and rotated with them: it
+// replaces today's.
+export const backUpNow = () => backUp(database(), true);
 
 function keepBackups(db: DatabaseSync) {
   const run = () => { try { backUp(db); } catch (error) { console.error("backup failed", error); } };
@@ -185,6 +245,10 @@ export function whenOpened(run: () => void) {
   if (handle) run();
   else opened.push(run);
 }
+
+// Rows come back without a prototype, which a server component cannot hand to
+// the page; these are plain copies.
+export const plainRows = <T extends object>(rows: unknown[]) => rows.map((row) => ({ ...(row as T) }));
 
 export function transaction<T>(work: (db: DatabaseSync) => T): T {
   const db = database();

@@ -16,10 +16,17 @@ import type { Aircraft } from "../data";
 export type FlightInput = {
   date?: unknown; flight?: unknown; origin?: unknown; destination?: unknown; depart?: unknown; arrive?: unknown;
   seat?: unknown; cabin?: unknown; aircraft?: unknown; registration?: unknown;
+  // The fields as the form showed them before anything was changed.
+  was?: unknown;
 };
 
-type Outcome = { id: string } | { error: string; id?: string };
-type Stored = { date: string; flight: string; origin: string; destination: string; depart: string; arrive: string; aircraft: string | null };
+type Saved = { id: string; date: string; flight: string; origin: string; destination: string };
+type Outcome = Saved | { error: string; id?: string };
+const saved = (id: string, record: Omit<Saved, "id">): Saved => ({ id, date: record.date, flight: record.flight, origin: record.origin, destination: record.destination });
+type Stored = {
+  date: string; flight: string; origin: string; destination: string; depart: string; arrive: string; seat: string; cabin: string; aircraft: string | null;
+  arrival_day_offset: number; duration_minutes: number; time_source: string; km: number;
+};
 
 const BLOCKING = ["date", "origin", "destination", "same_airport", "time"];
 
@@ -48,7 +55,7 @@ function draftOf(userId: string, input: FlightInput, replacing?: string): DraftR
 
 // Times already logged that do not fit the route (an import keeps them) do
 // not stop a later correction of something else.
-function problemOf(row: DraftRow, stored?: Stored): Outcome | null {
+function problemOf(row: DraftRow, stored?: Stored): { error: string } | null {
   const unchangedTimes = !!stored && stored.depart === row.fields.depart && stored.arrive === row.fields.arrive;
   const problem = row.problems.find((value) => BLOCKING.includes(value) && !(value === "time" && unchangedTimes));
   if (problem) return { error: problem };
@@ -58,7 +65,7 @@ function problemOf(row: DraftRow, stored?: Stored): Outcome | null {
 }
 
 // Checked after every field reads right, so a clash is the last thing said.
-const clashOf = (row: DraftRow): Outcome | null => row.duplicateOf && !row.likely ? { error: "duplicate", id: row.duplicateOf } : null;
+const clashOf = (row: DraftRow): { error: string; id: string } | null => row.duplicateOf && !row.likely ? { error: "duplicate", id: row.duplicateOf } : null;
 
 // The form shows the aircraft as logged, so what comes back is the whole
 // truth: empty removes it, the logged model keeps its source, a new model is
@@ -91,18 +98,37 @@ export function addFlight(userId: string, input: FlightInput): Outcome {
   const record = recordOf(row);
   if (aircraft.aircraft) record.aircraft = aircraft.aircraft; else delete record.aircraft;
   insertRecords(userId, [record], null);
-  return { id: record.id };
+  return saved(record.id, record);
 }
 
-export function updateFlight(userId: string, id: string, input: FlightInput): Outcome {
-  const stored = database().prepare("SELECT date, flight, origin, destination, depart, arrive, aircraft FROM flights WHERE user_id = ? AND id = ?").get(userId, id) as Stored | undefined;
+const FIELDS = ["date", "flight", "origin", "destination", "depart", "arrive", "seat", "cabin", "aircraft", "registration"] as const;
+
+// Two screens can hold one flight open at once. What this one did not touch
+// keeps the value it has now; what both changed, differently, is refused.
+function merged(input: FlightInput, stored: Stored, known: Aircraft | null): FlightInput | null {
+  if (!input.was || typeof input.was !== "object") return input;
+  const was = input.was as Record<string, unknown>;
+  const current: Record<string, string> = { ...stored, aircraft: known?.model ?? "", registration: known?.registration ?? "" } as unknown as Record<string, string>;
+  const next: FlightInput = { ...input };
+  for (const field of FIELDS) {
+    if (typeof was[field] !== "string") continue;
+    if (input[field] === was[field]) next[field] = current[field];
+    else if (was[field] !== current[field] && input[field] !== current[field]) return null;
+  }
+  return next;
+}
+
+export function updateFlight(userId: string, id: string, given: FlightInput): Outcome {
+  const stored = database().prepare("SELECT date, flight, origin, destination, depart, arrive, seat, cabin, aircraft, arrival_day_offset, duration_minutes, time_source, km FROM flights WHERE user_id = ? AND id = ?").get(userId, id) as Stored | undefined;
   if (!stored) return { error: "not_found" };
+  let known: Aircraft | null = null;
+  try { known = stored.aircraft ? JSON.parse(stored.aircraft) as Aircraft : null; } catch { known = null; }
+  const input = merged(given, stored, known);
+  if (!input) return { error: "conflict" };
   const row = draftOf(userId, input, id);
   if ("error" in row) return row;
   const problem = problemOf(row, stored);
   if (problem) return problem;
-  let known: Aircraft | null = null;
-  try { known = stored.aircraft ? JSON.parse(stored.aircraft) as Aircraft : null; } catch { known = null; }
   const aircraft = aircraftOf(input, known);
   if ("error" in aircraft) return aircraft;
   const clash = clashOf(row);
@@ -110,6 +136,11 @@ export function updateFlight(userId: string, id: string, input: FlightInput): Ou
   const record = recordOf(row);
   // A codeshare's operating flight belongs to the flight it was read with.
   const moved = record.date !== stored.date || record.flight !== stored.flight || record.origin !== stored.origin || record.destination !== stored.destination;
+  // A new seat says nothing about the times: where they come from and how long
+  // the flight took stay as they were.
+  if (!moved && record.depart === stored.depart && record.arrive === stored.arrive) {
+    Object.assign(record, { arrivalDayOffset: stored.arrival_day_offset, durationMinutes: stored.duration_minutes, timeSource: stored.time_source, km: stored.km });
+  }
   // Corrected by hand, the flight is the reader's own: taking back the import
   // it came in with no longer removes it.
   database().prepare(`UPDATE flights SET date = ?, flight = ?, airline = ?, origin = ?, destination = ?, depart = ?, arrive = ?,
@@ -120,5 +151,5 @@ export function updateFlight(userId: string, id: string, input: FlightInput): Ou
     record.arrivalDayOffset, record.durationMinutes, record.timeSource, record.km, record.seat, record.cabin,
     aircraft.aircraft ? JSON.stringify(aircraft.aircraft) : null, moved ? 1 : 0, now(), userId, id,
   );
-  return { id };
+  return saved(id, record);
 }

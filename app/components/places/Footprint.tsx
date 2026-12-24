@@ -8,7 +8,9 @@ import { EARTH_CIRCUMFERENCE_KM, MOON_DISTANCE_KM } from "../../lib/geo";
 import { lightRGBA, skyAlong } from "../../lib/daylight";
 import { cityOf, coordinatesOf, countryName, metroOf } from "../../lib/places";
 import { formatNumber } from "../../lib/copy";
-import type { Country } from "../../lib/footprint";
+import { accountUi } from "../../lib/copy-account";
+import { visitsOf, type City, type Country } from "../../lib/footprint";
+import type { Home } from "../../lib/residence";
 import type { Trip } from "../../lib/trips";
 import CityImage from "../common/CityImage";
 import CountryMark from "../common/CountryMark";
@@ -83,9 +85,9 @@ export function Distance({ flights, locale, tone }: { flights: Flight[]; locale:
 // Every hour aloft as one square, coloured by the sky outside the window at
 // that hour; a row is a day.
 export function Aloft({ flights, locale }: { flights: Flight[]; locale: Locale }) {
-  const { cells, dark } = useMemo(() => {
+  const { cells, dark, lit } = useMemo(() => {
     const cells: string[] = [];
-    let dark = 0;
+    let dark = 0, lit = false;
     for (const flight of flights) {
       const count = Math.max(1, Math.round(flight.durationMinutes / 60));
       const sky = flight.departAt && flight.durationMinutes > 0
@@ -95,7 +97,8 @@ export function Aloft({ flights, locale }: { flights: Flight[]; locale: Locale }
         for (let i = 0; i < count; i++) cells.push("rgba(153, 166, 191, 0.16)");
         continue;
       }
-      if (sky.light.every((point) => point.degrees < -6)) dark += 1;
+      lit = true;
+      if (sky.light.every((point) => point.degrees < 0)) dark += 1;
       for (let hour = 0; hour < count; hour++) {
         const at = (hour + 0.5) / count;
         const next = Math.max(0, sky.light.findIndex((point) => point.at >= at));
@@ -105,7 +108,7 @@ export function Aloft({ flights, locale }: { flights: Flight[]; locale: Locale }
         cells.push(`rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(bl)}, ${Math.max(0.16, alpha).toFixed(2)})`);
       }
     }
-    return { cells, dark };
+    return { cells, dark, lit };
   }, [flights]);
   const minutes = flights.reduce((sum, flight) => sum + flight.durationMinutes, 0);
   const hours = formatNumber(Math.round(minutes / 60), locale);
@@ -115,12 +118,16 @@ export function Aloft({ flights, locale }: { flights: Flight[]; locale: Locale }
       <Head
         value={decimal(minutes / 1440, locale)}
         unit={t(locale, "天在空中", "天在空中", "days in the air")}
-        detail={t(locale, `${hours} 小时，${dark} 班全程夜航`, `${hours} 小時，${dark} 班全程夜航`, `${hours} hours; ${dark} in the dark all the way`)}
+        detail={dark
+          ? t(locale, `${hours} 小时，${dark} 班全程夜航`, `${hours} 小時，${dark} 班全程夜航`, `${hours} hours; ${dark} ${dark === 1 ? "flight" : "flights"} in the dark all the way`)
+          : t(locale, `${hours} 小时`, `${hours} 小時`, `${hours} hours`)}
       />
       <div className={styles.aloft} style={{ "--columns": columns } as React.CSSProperties} aria-hidden="true">
         {cells.map((color, index) => <i key={index} style={{ background: color }} />)}
       </div>
-      <p className={styles.note}>{t(locale, "每格是一小时，颜色是那一刻窗外的天色；每行是一天。", "每格是一小時，顏色是那一刻窗外的天色；每行是一天。", "Each square is an hour, coloured by the sky outside at the time; each row is a day.")}</p>
+      <p className={styles.note}>{lit
+        ? t(locale, "每格是一小时，颜色是那一刻窗外的天色；每行是一天。", "每格是一小時，顏色是那一刻窗外的天色；每行是一天。", "Each square is an hour, coloured by the sky outside at the time; each row is a day.")
+        : t(locale, "每格是一小时，每行是一天。补上起飞时刻，就能看到窗外的天色。", "每格是一小時，每行是一天。補上起飛時刻，就能看到窗外的天色。", "Each square is an hour, each row a day. Add departure times to see the sky outside.")}</p>
     </section>
   );
 }
@@ -163,50 +170,56 @@ export function Countries({ countries, locale, tone, pinned, onPin, onPreview }:
   );
 }
 
-// The cities stayed in (homes aside), each as it looks from above, the most
-// stayed in first. linked: whether each opens its place page, which only the
-// owner has.
-export function Cities({ trips, homes, flights, locale, onPreview, linked = true }: {
+// Every city a flight has left from or landed in, as it looks from above: the
+// homes, then the ones stayed in by how often, then the ones only passed
+// through. The same cities the countries and the card count. linked: whether
+// each opens its place page, which only the owner has. On the public page every
+// city is told by its flights alone: a city without visits would be the home.
+export function Cities({ trips, homes, cities, locale, onPreview, linked = true }: {
   trips: Trip[];
-  homes: Set<string>;
-  flights: Flight[];
+  homes: Home[];
+  cities: Map<string, City>;
   locale: Locale;
   onPreview: (flights: Flight[] | null) => void;
   linked?: boolean;
 }) {
   const places = useMemo(() => {
-    const count = new Map<string, { trips: number; last: string; code: string }>();
-    for (const trip of trips) {
-      const here = new Set([trip.destination, ...trip.stays].map(metroOf));
-      for (const metro of here) {
-        if (homes.has(metro)) continue;
-        const seen = count.get(metro);
-        const code = [trip.destination, ...trip.stays].find((stop) => metroOf(stop) === metro)!;
-        count.set(metro, { trips: (seen?.trips ?? 0) + 1, last: seen && seen.last > trip.start ? seen.last : trip.start, code: seen?.code ?? code });
-      }
-    }
-    return [...count.entries()].map(([metro, entry]) => ({ metro, ...entry }))
-      .sort((a, b) => b.trips - a.trips || b.last.localeCompare(a.last));
-  }, [trips, homes]);
-  const touching = (metro: string) => flights.filter((flight) => metroOf(flight.origin) === metro || metroOf(flight.destination) === metro);
+    if (!linked) return [...cities.values()].map((city) => ({ city, home: undefined, trips: 0, change: false, rank: 0 })).sort((a, b) => b.city.flights.length - a.city.flights.length || b.city.last.localeCompare(a.city.last));
+    const stays = visitsOf(trips), changes = new Set<string>();
+    for (const trip of trips) for (const gap of trip.gaps) if (gap.kind === "connection") changes.add(metroOf(gap.at));
+    const lived = new Map<string, "now" | "past">();
+    for (const home of homes) { const metro = metroOf(home.code); if (lived.get(metro) !== "now") lived.set(metro, home.to ? "past" : "now"); }
+    const rank = (metro: string) => lived.get(metro) === "now" ? 0 : lived.has(metro) ? 1 : stays.has(metro) ? 2 : 3;
+    return [...cities.values()].map((city) => ({ city, home: lived.get(city.metro), trips: stays.get(city.metro) ?? 0, change: changes.has(city.metro), rank: rank(city.metro) }))
+      .sort((a, b) => a.rank - b.rank || b.trips - a.trips || b.city.last.localeCompare(a.city.last));
+  }, [cities, trips, homes, linked]);
   if (!places.length) return null;
+  const words = accountUi[locale].homes;
+  const note = (place: (typeof places)[number]) => {
+    const flights = place.city.flights.length;
+    if (place.home) return place.home === "now" ? words.now : words.past;
+    if (place.trips) return t(locale, `到访 ${place.trips} 次`, `到訪 ${place.trips} 次`, place.trips === 1 ? "1 visit" : `${place.trips} visits`);
+    if (place.change) return t(locale, "转机", "轉機", "Changed planes");
+    return t(locale, `${flights} 段航班`, `${flights} 段航班`, flights === 1 ? "1 flight" : `${flights} flights`);
+  };
   return (
     <section className={styles.section}>
-      <Head value={formatNumber(places.length, locale)} unit={t(locale, "座城市", "座城市", places.length === 1 ? "city" : "cities")} />
+      <Head value={formatNumber(places.length, locale)} unit={t(locale, "座城市", "座城市", places.length === 1 ? "city" : "cities")} detail={linked ? t(locale, "起飞或降落过的都算", "起飛或降落過的都算", "Everywhere a flight took off or landed") : undefined} />
       <ol className={styles.cities}>
         {places.map((place) => {
+          const { city } = place;
           const inside = (
             <>
-              <CityImage code={place.code} className={styles.cityImage} />
-              <strong>{cityOf(place.code, locale)}</strong>
-              <small>{t(locale, `${place.trips} 次`, `${place.trips} 次`, place.trips === 1 ? "1 trip" : `${place.trips} trips`)}</small>
+              <CityImage code={city.code} className={styles.cityImage} />
+              <strong>{cityOf(city.code, locale)}</strong>
+              <small>{note(place)}</small>
             </>
           );
-          const hover = { onMouseEnter: () => onPreview(touching(place.metro)), onMouseLeave: () => onPreview(null) };
+          const hover = { onMouseEnter: () => onPreview(city.flights), onMouseLeave: () => onPreview(null) };
           return (
-            <li key={place.metro}>
+            <li key={city.metro}>
               {linked
-                ? <Link href={`/places/${encodeURIComponent(place.metro)}`} {...hover} onFocus={() => onPreview(touching(place.metro))} onBlur={() => onPreview(null)}>{inside}</Link>
+                ? <Link href={`/places/${encodeURIComponent(city.metro)}`} {...hover} onFocus={() => onPreview(city.flights)} onBlur={() => onPreview(null)}>{inside}</Link>
                 : <div {...hover}>{inside}</div>}
             </li>
           );

@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Plus } from "lucide-react";
 import type { YearCount } from "../../lib/insights";
 import { accountUi } from "../../lib/copy-account";
 import { useLocale } from "../LocaleProvider";
 import { brandName } from "../../lib/i18n";
 import { publicUi } from "../../lib/copy-public";
-import { useArchive, useShared, useViewer } from "../ArchiveProvider";
+import { useArchive, useClock, useShared, useViewer } from "../ArchiveProvider";
 import { toneColor } from "../../lib/palette";
 import { formatNumber } from "../../lib/copy";
 import TimeBar from "./TimeBar";
@@ -33,6 +33,7 @@ export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, c
   const text = accountUi[locale];
   const words = publicUi[locale];
   const pathname = usePathname() ?? "/";
+  const lapsed = useTrialEnd(viewer?.trial ?? null, !viewer);
   // Visitors see the sample, and the sample's page for two from wherever they are.
   const sample = !viewer && links[0] && !pathname.startsWith("/with/") ? links[0] : null;
   // A trial's one standing line, on every screen of its own.
@@ -62,7 +63,7 @@ export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, c
     <div className={styles.lens}>
       {intro ? (
         <div className={styles.intro}>
-          <p className={styles.introLine}>{words.intro.line}</p>
+          <p className={styles.introLine}>{lapsed ? text.trial.expired : words.intro.line}</p>
           <div className={styles.introActions}>
             <Link href="/import" className={styles.emptyAction}>{words.intro.start}</Link>
             <Link href="/login" className={styles.introQuiet}>{words.intro.signIn}</Link>
@@ -106,6 +107,24 @@ export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, c
       ) : null}
     </div>
   );
+}
+
+// When this browser's trial ran out, kept in the browser alone, so a map that
+// is gone is explained instead of silently replaced by the sample.
+export const TRIAL_ENDS = "flyprint-trial-ends";
+const stored = () => { try { return Number(localStorage.getItem(TRIAL_ENDS)) || 0; } catch { return 0; } };
+const never = () => () => {};
+function useTrialEnd(days: number | null, signedOut: boolean) {
+  const ends = useSyncExternalStore(never, stored, () => 0);
+  useEffect(() => {
+    try {
+      if (days !== null) localStorage.setItem(TRIAL_ENDS, String(Date.now() + days * 86_400_000));
+      // Signed in to an account, or a month on, there is nothing left to explain.
+      else if (!signedOut || (ends && Date.now() - ends > 30 * 86_400_000)) localStorage.removeItem(TRIAL_ENDS);
+    } catch { /* private browsing keeps nothing */ }
+  }, [days, signedOut, ends]);
+  const now = useClock().now;
+  return signedOut && ends > 0 && now > ends;
 }
 
 export function Figures({ items }: { items: { value: string; label: string }[] }) {

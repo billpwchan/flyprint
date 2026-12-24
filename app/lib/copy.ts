@@ -20,7 +20,9 @@ type Copy = {
     pacePast: (year: number, count: string) => string;
     pacePeak: string;
     paceDetail: (prevYear: number, prev: string, peakYear: number, peak: string, prevIsPeak: boolean) => string;
-    pair: (a: string, b: string, count: string) => string;
+    paceTied: (year: number) => string;
+    route: (a: string, b: string) => string;
+    pair: (routes: string[], count: string) => string;
     pairDetail: (rest: string) => string;
     pairJoin: (a: string, b: string, count: string) => string;
     firsts: (year: number, count: string) => string;
@@ -71,7 +73,7 @@ type Copy = {
     new: string;
     detail: (airports: string, city: string | null, month: string | null) => string;
     growth: (year: number, count: string) => string;
-    most: (city: string, count: string) => string;
+    most: (cities: string[], count: string) => string;
     mostRest: (rest: string) => string;
     farthest: (city: string) => string;
     farthestDetail: (home: string, km: string) => string;
@@ -84,7 +86,7 @@ type Copy = {
   };
   place: {
     notFound: string;
-    lead: (first: string, last: string, arrivals: string) => string;
+    lead: (first: string, last: string) => string;
     once: (date: string) => string;
     connections: string;
     showAll: (count: string) => string;
@@ -192,7 +194,9 @@ const hans: Copy = {
     pacePast: (year, count) => `${year} 年飞了 ${count} 次`,
     pacePeak: "是飞得最多的一年",
     paceDetail: (prevYear, prev, peakYear, peak, prevIsPeak) => prevIsPeak ? `${prevYear} 年全年 ${prev} 次，是目前最多的一年` : `${prevYear} 年 ${prev} 次；最多的一年是 ${peakYear} 年，${peak} 次`,
-    pair: (a, b, count) => `${a}—${b}往返最多，${count} 次`,
+    paceTied: (year) => `和 ${year} 年一样多，都是最多的一年`,
+    route: (a, b) => `${a}—${b}`,
+    pair: (routes, count) => `${routes.join("、")}往返最多，${routes.length > 1 ? "各 " : ""}${count} 次`,
     pairDetail: (rest) => `其次是${rest}`,
     pairJoin: (a, b, count) => `${a}—${b} ${count} 次`,
     firsts: (year, count) => `${year} 年第一次到了 ${count} 座机场`,
@@ -237,7 +241,7 @@ const hans: Copy = {
     new: "新",
     detail: (airports, city, month) => `经过 ${airports} 座机场。${city && month ? `最近第一次去的地方是${city}，${month}。` : ""}`,
     growth: (year, count) => `${year} 年去的新城市最多，${count} 座`,
-    most: (city, count) => `去得最多的是${city}，到达 ${count} 次`,
+    most: (cities, count) => `去得最多的是${cities.join("、")}，${cities.length > 1 ? "各" : ""}到访 ${count} 次`,
     mostRest: (rest) => `其次是${rest}`,
     farthest: (city) => `最远到过${city}`,
     farthestDetail: (home, km) => `离${home} ${km} 公里`,
@@ -253,7 +257,7 @@ const hans: Copy = {
 
   place: {
     notFound: "档案里没有这座城市",
-    lead: (first, last, arrivals) => `第一次是 ${first}，最近一次是 ${last}。一共到达 ${arrivals} 次。`,
+    lead: (first, last) => `第一次是 ${first}，最近一次是 ${last}。`,
     once: (date) => `${date}来过一次。`,
     connections: "从这里飞往",
     showAll: (count) => `显示全部 ${count} 座城市`,
@@ -284,7 +288,7 @@ const hans: Copy = {
     tripLeg: (index, total) => `第 ${index} 段，共 ${total} 段`,
     ordinal: (count) => `第 ${count} 次飞行`,
     milestone: (count) => `第 ${count} 次飞行`,
-    time: { recorded: "时刻为原始记录", historical_schedule: "时刻按当时的航班时刻表", estimated: "没有记录时刻，飞行时长按距离估算" },
+    time: { recorded: "时刻为原始记录", historical_schedule: "时刻按当时的航班时刻表", estimated: "记录里没有起降时刻，飞行时长按距离估算" },
     previous: "上一次飞行",
     next: "下一次飞行",
     with: "同飞",
@@ -354,7 +358,9 @@ const hant: Copy = {
     pacePast: (year, count) => `${year} 年飛了 ${count} 次`,
     pacePeak: "是飛得最多的一年",
     paceDetail: (prevYear, prev, peakYear, peak, prevIsPeak) => prevIsPeak ? `${prevYear} 年全年 ${prev} 次，是目前最多的一年` : `${prevYear} 年 ${prev} 次；最多的一年是 ${peakYear} 年，${peak} 次`,
-    pair: (a, b, count) => `${a}—${b}往返最多，${count} 次`,
+    paceTied: (year) => `和 ${year} 年一樣多，都是最多的一年`,
+    route: (a, b) => `${a}—${b}`,
+    pair: (routes, count) => `${routes.join("、")}往返最多，${routes.length > 1 ? "各 " : ""}${count} 次`,
     pairDetail: (rest) => `其次是${rest}`,
     pairJoin: (a, b, count) => `${a}—${b} ${count} 次`,
     firsts: (year, count) => `${year} 年第一次到了 ${count} 座機場`,
@@ -395,7 +401,7 @@ const hant: Copy = {
     new: "新",
     detail: (airports, city, month) => `經過 ${airports} 座機場。${city && month ? `最近第一次去的地方是${city}，${month}。` : ""}`,
     growth: (year, count) => `${year} 年去的新城市最多，${count} 座`,
-    most: (city, count) => `去得最多的是${city}，到達 ${count} 次`,
+    most: (cities, count) => `去得最多的是${cities.join("、")}，${cities.length > 1 ? "各" : ""}到訪 ${count} 次`,
     mostRest: (rest) => `其次是${rest}`,
     farthest: (city) => `最遠到過${city}`,
     farthestDetail: (home, km) => `離${home} ${km} 公里`,
@@ -411,7 +417,7 @@ const hant: Copy = {
 
   place: {
     notFound: "檔案裡沒有這座城市",
-    lead: (first, last, arrivals) => `第一次是 ${first}，最近一次是 ${last}。一共到達 ${arrivals} 次。`,
+    lead: (first, last) => `第一次是 ${first}，最近一次是 ${last}。`,
     once: (date) => `${date}來過一次。`,
     connections: "從這裡飛往",
     showAll: (count) => `顯示全部 ${count} 座城市`,
@@ -442,7 +448,7 @@ const hant: Copy = {
     tripLeg: (index, total) => `第 ${index} 段，共 ${total} 段`,
     ordinal: (count) => `第 ${count} 次飛行`,
     milestone: (count) => `第 ${count} 次飛行`,
-    time: { recorded: "時刻為原始記錄", historical_schedule: "時刻按當時的航班時刻表", estimated: "沒有記錄時刻，飛行時長按距離估算" },
+    time: { recorded: "時刻為原始記錄", historical_schedule: "時刻按當時的航班時刻表", estimated: "記錄裡沒有起降時刻，飛行時長按距離估算" },
     previous: "上一次飛行",
     next: "下一次飛行",
     with: "同飛",
@@ -459,18 +465,18 @@ const hant: Copy = {
     hero: (name, count) => `和 ${name} 一起飛了 ${count} 次`,
     yearHero: (year, name, count) => `${year} 年和 ${name} 一起飛了 ${count} 次`,
     none: (name) => `還沒有和 ${name} 都記下的航班`,
-    noneLead: "同一班飛機兩個人都記進自己的帳戶後，就會出現在這裏。",
+    noneLead: "同一班飛機兩個人都記進自己的帳戶後，就會出現在這裡。",
     yearNone: (year) => `${year} 年沒有一起飛`,
     first: (date) => `第一次一起飛是${date}`,
     route: (a, b, count) => `${a}—${b}一起飛得最多，${count} 次`,
     cities: (count) => `一起到過 ${count} 座城市`,
     farthest: (km) => `一起飛過最遠的一程 ${km} 公里`,
-    ahead: (common, mine) => `兩人都到過的 ${common} 座城市裏，${mine === "0" ? "沒有一座" : `${mine} 座`}是你先到的`,
+    ahead: (common, mine) => `兩人都到過的 ${common} 座城市裡，${mine === "0" ? "沒有一座" : `${mine} 座`}是你先到的`,
     aheadDetail: (name, places) => `${name} 先到的：${places}`,
     apart: (mine, name, theirs) => theirs === "0" ? `${mine} 座城市只有你到過` : mine === "0" ? `${theirs} 座城市只有 ${name} 到過` : `只有你到過 ${mine} 座城市，只有 ${name} 到過 ${theirs} 座`,
     apartDetail: (places, name) => `只有${name ? ` ${name} ` : "你"}到過的：${places}`,
     trips: "一起的旅程",
-    tripShare: (shared, total) => `${total} 段裏 ${shared} 段一起`,
+    tripShare: (shared, total) => `${total} 段裡 ${shared} 段一起`,
     view: "地球上顯示",
     together: "同飛",
     everything: "加上各自的",
@@ -512,25 +518,27 @@ const en: Copy = {
   sheet: "Resize panel",
   units: { km: "km", flights: (n) => plural(n, "1 flight", `${n} flights`), nights: (n) => n === 0 ? "Day trip" : n === 1 ? "1 night" : `${n} nights`, legs: (n) => n === 1 ? "1 leg" : `${n} legs`, hours: "hours", oneWay: "One way", moved: "Moved" },
   hero: {
-    since: (year, count) => `${count} flights since ${year}`,
+    since: (year, count) => `${plural(count, "1 flight", `${count} flights`)} since ${year}`,
     detail: (km, laps, hours, airports, countries) => `${km} km, about ${laps} times around the Earth. ${hours} hours in the air, through ${airports} airports in ${countries} countries and regions.`,
   },
   readings: {
     title: "Worth remembering",
-    paceCurrent: (year, count) => `${count} flights so far in ${year}`,
-    pacePast: (year, count) => `${count} flights in ${year}`,
+    paceCurrent: (year, count) => `${plural(count, "1 flight", `${count} flights`)} so far in ${year}`,
+    pacePast: (year, count) => `${plural(count, "1 flight", `${count} flights`)} in ${year}`,
     pacePeak: "the busiest year yet",
     paceDetail: (prevYear, prev, peakYear, peak, prevIsPeak) => prevIsPeak ? `${prev} in ${prevYear}, the busiest year yet` : `${prev} in ${prevYear}. The busiest was ${peakYear}, with ${peak}`,
-    pair: (a, b, count) => `${a}–${b} is the most flown, ${count} times`,
+    paceTied: (year) => `as many as in ${year}, the most in any year`,
+    route: (a, b) => `${a}–${b}`,
+    pair: (routes, count) => routes.length > 1 ? `${routes.slice(0, -1).join(", ")} and ${routes.at(-1)} are the most flown, ${count} times each` : `${routes[0]} is the most flown, ${count} times`,
     pairDetail: (rest) => `Then ${rest}`,
     pairJoin: (a, b, count) => `${a}–${b} (${count})`,
-    firsts: (year, count) => `${count} new airports in ${year}`,
+    firsts: (year, count) => `${plural(count, "1 new airport", `${count} new airports`)} in ${year}`,
     longest: (km) => `The longest flight was ${km} km`,
     longestDetail: (route, date, duration) => `${route} · ${date} · ${duration}`,
     list: englishList,
     listMore: (items) => `${items.join(", ")} and more`,
   },
-  trips: { title: "Trips", yearLine: (count, km) => `${count} flights · ${km} km`, oneWay: (from, to) => `${from} → ${to}` },
+  trips: { title: "Trips", yearLine: (count, km) => `${plural(count, "1 flight", `${count} flights`)} · ${km} km`, oneWay: (from, to) => `${from} → ${to}` },
   stage: { zoomIn: "Zoom in", zoomOut: "Zoom out", reset: "Back to globe", unsupported: "This browser can’t show the map" },
   trip: {
     notFound: "This trip isn’t in the archive",
@@ -548,7 +556,7 @@ const en: Copy = {
     hero: (year, count, current) => current ? `${plural(count, "1 flight", `${count} flights`)} so far in ${year}` : `${plural(count, "1 flight", `${count} flights`)} in ${year}`,
     empty: (year) => `No flights in ${year}`,
     month: (month) => MONTHS_LONG_EN[month - 1],
-    busiest: (month, count) => `${month} was the busiest month, with ${count} flights`,
+    busiest: (month, count) => `${month} was the busiest month, with ${plural(count, "1 flight", `${count} flights`)}`,
     went: (places) => `To ${places}`,
     newCities: (count) => plural(count, "A new city", `${count} new cities`),
     airline: (name, count) => `Mostly ${name}, ${plural(count, "1 flight", `${count} flights`)}`,
@@ -562,7 +570,7 @@ const en: Copy = {
     new: "New",
     detail: (airports, city, month) => `Through ${plural(airports, "1 airport", `${airports} airports`)}.${city && month ? ` The latest new place was ${city}, in ${month}.` : ""}`,
     growth: (year, count) => `${year} brought the most new cities, ${count}`,
-    most: (city, count) => `${city} is the most visited, ${plural(count, "1 arrival", `${count} arrivals`)}`,
+    most: (cities, count) => cities.length > 1 ? `${cities.slice(0, -1).join(", ")} and ${cities.at(-1)} are the most visited, ${count} times each` : `${cities[0]} is the most visited, ${count} times`,
     mostRest: (rest) => `Then ${rest}`,
     farthest: (city) => `The farthest was ${city}`,
     farthestDetail: (home, km) => `${km} km from ${home}`,
@@ -578,7 +586,7 @@ const en: Copy = {
 
   place: {
     notFound: "This city isn’t in the archive",
-    lead: (first, last, arrivals) => `First on ${first}, most recently on ${last}. ${plural(arrivals, "1 arrival", `${arrivals} arrivals`)} in all.`,
+    lead: (first, last) => `First on ${first}, most recently on ${last}.`,
     once: (date) => `Once, on ${date}.`,
     connections: "Flown to from here",
     showAll: (count) => `Show all ${count} cities`,

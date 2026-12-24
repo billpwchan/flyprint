@@ -33,6 +33,15 @@ export const carrierAliases: Record<string, string> = {
   ...Object.fromEntries([...spellings].filter((entry): entry is [string, string] => entry[1] !== null)),
   ...(curated.carrierAliases as Record<string, string>),
 };
+// English names too ("Cathay Pacific"), for tables that name the airline and
+// give the number without its code.
+const englishCarriers = new Map<string, string | null>();
+const plainName = (name: string) => name.toLowerCase().replace(/\b(airlines?|airways|air lines)\b|[^a-z0-9]/g, "");
+for (const [code, names] of [...Object.entries(generatedCarriers), ...Object.entries(curatedCarriers)]) {
+  const name = plainName(names[2] ?? "");
+  if (name.length > 2) englishCarriers.set(name, englishCarriers.has(name) && englishCarriers.get(name) !== code && !curatedCarriers[code] ? null : code);
+}
+export const carrierNamed = (name: string) => carrierAliases[name.trim()] ?? englishCarriers.get(plainName(name)) ?? null;
 export const carrierDesignators = builtCarriers.icao as Record<string, string>;
 
 export type AirportInfo = { code: string; coordinates: LngLat; country: string; tz: string; city: string; name: string; icao: string };
@@ -116,12 +125,12 @@ export const carrierFor = (code: string): Names => curatedCarriers[code] ?? gene
 export const countryFor = (iso: string): Names | null => countries[iso] ?? null;
 
 // Names and positions for every code a list of flights uses, plus the airport
-// that stands for each metro area they touch.
-export function atlasFor(flights: Flight[]): Pick<Archive, "places" | "carriers" | "countries"> {
-  const codes = new Set<string>();
+// that stands for each metro area they touch and the homes someone gave.
+export function atlasFor(flights: Flight[], homes: { code: string }[] = []): Pick<Archive, "places" | "carriers" | "countries"> {
+  const codes = new Set(homes.map((home) => home.code));
   const carrierCodes = new Set<string>();
   for (const flight of flights) {
-    for (const code of [flight.origin, flight.destination]) { codes.add(code); codes.add(airportOfMetro(metroOf(code))); }
+    for (const code of [flight.origin, flight.destination, ...(flight.homes ?? [])]) { codes.add(code); codes.add(airportOfMetro(metroOf(code))); }
     if (flight.airline) carrierCodes.add(flight.airline);
     if (flight.operation?.airline) carrierCodes.add(flight.operation.airline);
   }

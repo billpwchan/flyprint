@@ -74,7 +74,7 @@ const hans: PublicCopy = {
   }),
   share: {
     title: "公开主页",
-    lead: "打开后，拿到链接的人能看到你飞过的航线、由它们连成的旅程和去过的城市，以及统计。座位、和谁一起飞、还没飞的行程都不会公开；刚飞的航班落地 3 天后才出现，不会暴露你此刻在哪里。",
+    lead: "打开后，拿到链接的人能看到你飞过的航线、由它们连成的旅程和去过的城市，以及统计。座位、和谁一起飞、还没飞的行程都不会公开；刚飞的航班落地 3 天后才出现，不会暴露你此刻在哪里。页面不写你住在哪，但从旅程的起点和常飞的航线大致看得出来。",
     on: "生成公开链接",
     working: "正在生成…",
     copy: "复制链接",
@@ -131,7 +131,7 @@ const hant: PublicCopy = {
   }),
   share: {
     title: "公開主頁",
-    lead: "開啟後，拿到連結的人能看到你飛過的航線、由它們連成的旅程和去過的城市，以及統計。座位、和誰一起飛、還沒飛的行程都不會公開；剛飛的航班落地 3 天後才出現，不會暴露你此刻在哪裡。",
+    lead: "開啟後，拿到連結的人能看到你飛過的航線、由它們連成的旅程和去過的城市，以及統計。座位、和誰一起飛、還沒飛的行程都不會公開；剛飛的航班落地 3 天後才出現，不會暴露你此刻在哪裡。頁面不寫你住在哪，但從旅程的起點和常飛的航線大致看得出來。",
     on: "產生公開連結",
     working: "正在產生…",
     copy: "複製連結",
@@ -190,7 +190,7 @@ const en: PublicCopy = {
   },
   share: {
     title: "Public page",
-    lead: "Anyone with the link can see the routes you've flown, the trips and cities they make up, and what they add up to. Seats, who you flew with and flights still ahead stay private, and a new flight appears only 3 days after it lands, so the page never shows where you are right now.",
+    lead: "Anyone with the link can see the routes you've flown, the trips and cities they make up, and what they add up to. Seats, who you flew with and flights still ahead stay private, and a new flight appears only 3 days after it lands, so the page never shows where you are right now. It doesn't say where you live, though where your trips start and the routes you fly most will suggest it.",
     on: "Create a public link",
     working: "Creating…",
     copy: "Copy link",

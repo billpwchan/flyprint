@@ -1,5 +1,7 @@
 import { BlockList, isIP } from "node:net";
-import { GUEST_DAYS, SESSION_COOKIE, allowAttempt, createGuest, createSession, removeGuest, sessionCookie, userForToken, type User } from "./auth";
+import { GUEST_DAYS, SESSION_COOKIE, allowAttempt, createGuest, createSession, removeGuest, sessionCookie, userById, userForToken, type User } from "./auth";
+import { actingFor, adminOf } from "./admin/access";
+import { LOG_HEADER, entriesSince, lastEntry, recorded } from "./admin/record";
 import { ARRIVAL_COOKIE, countTrial, validRef } from "./arrivals";
 import { database } from "./db";
 
@@ -79,18 +81,60 @@ export const clientAddress = (request: Request) => {
 };
 
 type Context = { params: Promise<Record<string, string>> };
-type Handler = (request: Request, user: User, context: Context) => Promise<Response> | Response;
+// byAdmin: the admin is doing this for someone else. change: a handler that
+// the admin can use writes through it. The rows are compared right around the
+// write, with nothing awaited between, so what the owner saves at the same
+// moment is never taken for the admin's change.
+type Hand = { byAdmin: boolean; change: <T>(work: () => T) => T };
+type Handler = (request: Request, user: User, context: Context, hand: Hand) => Promise<Response> | Response;
 
 // A write by a signed-in reader from this site. trial: a visitor's first
 // write (an import, a flight typed in) starts a trial account instead of
 // being refused; the account stays only if the write succeeds.
 const TRIALS_PER_NETWORK = 10;
-export function signedIn(handler: Handler, { write = true, trial = false } = {}) {
+
+// The admin works on someone else's archive: the one this request names (the
+// admin pages' own forms), the one the page it came from shows, or the one
+// open in this browser. The page counts for more than the cookie: every tab
+// shares that, and it may have changed since the page was drawn. acting: what
+// the change is called in the admin log ("read" when there is nothing to
+// undo); a route without it belongs to the reader's own account and refuses.
+const FOR_HEADER = "x-flyprint-for", PAGE_HEADER = "x-flyprint-page";
+function actingOn(request: Request, user: User | null): User | "refused" | null {
+  const cookie = (name: string) => cookieValue(request, name);
+  // A download is a plain link and can only name the account in its address.
+  const named = request.headers.get(FOR_HEADER) ?? (request.method === "GET" ? new URL(request.url).searchParams.get("for") : null);
+  const admin = adminOf(user, cookie);
+  if (named !== null) return (admin && userById(named)) || "refused";
+  const shown = request.headers.get(PAGE_HEADER);
+  if (shown === null) return actingFor(admin, cookie);
+  return shown === user?.id ? null : (admin && userById(shown)) || "refused";
+}
+
+export function signedIn(handler: Handler, { write = true, trial = false, acting }: { write?: boolean; trial?: boolean; acting?: string } = {}) {
   return async (request: Request, context: Context) => {
     if (write && !sameOrigin(request)) return fail("origin", 403);
     database();
     let user = userForToken(sessionToken(request));
     let started: string | null = null;
+    const other = actingOn(request, user);
+    if (other === "refused" || (other && write && !acting)) return fail("acting", 403);
+    if (other && acting) {
+      let entries = "";
+      const change = <T>(work: () => T) => {
+        const last = lastEntry(), result = recorded({ userId: other.id, action: acting }, ["imports", "flights"], work);
+        entries = entriesSince(last);
+        return result;
+      };
+      try {
+        const response = await handler(request, other, context, { byAdmin: other.id !== user?.id, change });
+        if (entries) response.headers.set(LOG_HEADER, entries);
+        return response;
+      } catch (error) {
+        console.error(error);
+        return fail("server", 500);
+      }
+    }
     if (!user && trial && !isAppRequest(request)) {
       if (!allowAttempt([[`trial:${clientAddress(request)}`, TRIALS_PER_NETWORK]], 60 * 60_000)) return fail("throttled", 429);
       user = createGuest();
@@ -98,7 +142,7 @@ export function signedIn(handler: Handler, { write = true, trial = false } = {})
     }
     if (!user) return fail("signed_out", 401);
     try {
-      const response = await handler(request, user, context);
+      const response = await handler(request, user, context, { byAdmin: false, change: (work) => work() });
       if (started) {
         if (!response.ok) { removeGuest(user.id); return response; }
         const ref = validRef(cookieValue(request, ARRIVAL_COOKIE));

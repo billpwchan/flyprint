@@ -10,7 +10,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage() {
-  const { user } = await loadSession();
+  const { user, viewer } = await loadSession();
+  // Someone else's settings are handled on their admin page.
+  if (viewer?.acting) redirect(`/admin/people/${viewer.id}`);
   if (!user) redirect("/login?next=/settings");
   // A trial has nothing to set until it is kept.
   if (user.guest) redirect("/signup");

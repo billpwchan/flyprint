@@ -5,56 +5,47 @@
 // at one point) is listed under `unsurveyed` by its declared length, so the
 // page can count it without drawing a guess; an airport with none surveyed is
 // left out.
-// Usage: node scripts/build-runways.mjs [path/to/runways.csv]
+// Usage: node scripts/build-runways.mjs [runways.csv] [airports.csv]
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { parseCsv } from "./csv.mjs";
 
 const SOURCE = "https://davidmegginson.github.io/ourairports-data/runways.csv";
+const AIRPORTS = "https://davidmegginson.github.io/ourairports-data/airports.csv";
 const airportsPath = resolve(import.meta.dirname, "../app/lib/server/airports.json");
 const output = resolve(import.meta.dirname, "../app/lib/server/runways.json");
-const input = process.argv[2];
+const [input, airportsInput] = process.argv.slice(2);
 const raw = input ? await readFile(input, "utf8") : await (await fetch(SOURCE)).text();
 
-function parseCsv(text) {
-  const rows = [];
-  let row = [], field = "", quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
-    else if (c !== "\r") field += c;
-  }
-  if (field || row.length) { row.push(field); rows.push(row); }
-  return rows;
-}
-
-const [header, ...rows] = parseCsv(raw);
-const col = Object.fromEntries(header.map((name, index) => [name, index]));
+const { rows, column } = parseCsv(raw);
+// A runway names its airport by OurAirports' own ident, which is not always
+// the ICAO code (a new airport keeps the ident it was first entered under).
+const listed = parseCsv(airportsInput ? await readFile(airportsInput, "utf8") : await (await fetch(AIRPORTS)).text());
 const airports = JSON.parse(await readFile(airportsPath, "utf8"));
-const iataByIcao = new Map(Object.entries(airports).filter(([, row]) => row[6]).map(([iata, row]) => [row[6], iata]));
+const iataByIdent = new Map(Object.entries(airports).filter(([, row]) => row[6]).map(([iata, row]) => [row[6], iata]));
+for (const row of listed.rows) {
+  const iata = listed.column(row, "iata_code"), at = airports[iata];
+  // The same code in the same place, not a closed or reassigned one.
+  if (at && listed.column(row, "type") !== "closed" && Math.abs(Number(listed.column(row, "latitude_deg")) - at[1]) < 0.01) iataByIdent.set(listed.column(row, "ident"), iata);
+}
 
 const round = (value) => Math.round(value * 1e5) / 1e5;
 const byAirport = new Map();
 const unsurveyed = new Map();
 for (const row of rows) {
-  const iata = iataByIcao.get(row[col.airport_ident]);
-  if (!iata || row[col.closed] === "1") continue;
-  const fields = [col.le_longitude_deg, col.le_latitude_deg, col.he_longitude_deg, col.he_latitude_deg].map((index) => row[index]);
+  const iata = iataByIdent.get(column(row, "airport_ident"));
+  if (!iata || column(row, "closed") === "1") continue;
+  const fields = ["le_longitude_deg", "le_latitude_deg", "he_longitude_deg", "he_latitude_deg"].map((name) => column(row, name));
   const ends = fields.map(Number);
-  const length = Math.round(Number(row[col.length_ft]) * 0.3048) || 0;
+  const length = Math.round(Number(column(row, "length_ft")) * 0.3048) || 0;
   const missing = fields.some((value) => !value) || ends.some((value) => !Number.isFinite(value));
   if (missing || (ends[0] === ends[2] && ends[1] === ends[3])) {
     unsurveyed.set(iata, [...(unsurveyed.get(iata) ?? []), length]);
     continue;
   }
-  const width = Math.round(Number(row[col.width_ft]) * 0.3048) || 45;
+  const width = Math.round(Number(column(row, "width_ft")) * 0.3048) || 45;
   const list = byAirport.get(iata) ?? [];
-  list.push([...ends.map(round), width, row[col.le_ident], row[col.he_ident], length]);
+  list.push([...ends.map(round), width, column(row, "le_ident"), column(row, "he_ident"), length]);
   byAirport.set(iata, list);
 }
 const table = { runways: {}, unsurveyed: {} };

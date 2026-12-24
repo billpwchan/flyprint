@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import { registerAtlas } from "../lib/atlas";
 import type { Archive, Flight, Viewer } from "../lib/data";
 import { dayIn, splitFlights, type Clock } from "../lib/plan";
+import { useRemoved } from "./shell/removed";
 
 // `flights` are the ones flown: every count, map and list of the past reads
 // them. `ahead` are booked or in the air, soonest first; `all` is both.
@@ -26,10 +27,12 @@ export default function ArchiveProvider({ archive, viewer, zone, shared = null, 
     // The cookie keeps its name from before the rename; request.ts reads it.
     if (own && own !== zone) document.cookie = `waypoint-zone=${encodeURIComponent(own)}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }, [zone]);
+  const { gone } = useRemoved();
   const value = useMemo(() => {
-    const { landed, ahead } = splitFlights(archive.flights, now);
-    return { archive: { ...archive, flights: landed, ahead, all: archive.flights, landedBy: now }, viewer, zone, shared };
-  }, [archive, viewer, zone, now, shared]);
+    const all = gone.size ? archive.flights.filter((flight) => !gone.has(flight.id)) : archive.flights;
+    const { landed, ahead } = splitFlights(all, now);
+    return { archive: { ...archive, flights: landed, ahead, all, landedBy: now }, viewer, zone, shared };
+  }, [archive, viewer, zone, now, shared, gone]);
   return <ArchiveContext.Provider value={value}>{children}</ArchiveContext.Provider>;
 }
 

@@ -1,19 +1,23 @@
-import { atlasFor } from "../../../lib/server/gazetteer";
+import { airport, atlasFor } from "../../../lib/server/gazetteer";
 import { commitImport, draftOf, existingOf, importOf, withdrawImport, type Edit } from "../../../lib/server/imports";
 import { EDITABLE, type DraftRow } from "../../../lib/server/import/types";
-import { measure, recordOf, settle, type Existing } from "../../../lib/server/import/normalize";
+import { measure, place, recordOf, settle, type Existing } from "../../../lib/server/import/normalize";
 import { body, fail, json, signedIn } from "../../../lib/server/http";
 import type { Flight } from "../../../lib/data";
 import { DESIGNATORS } from "../../../lib/server/import/designators";
 
 // Names and positions for every code the draft uses, so the page can show cities.
-const atlasOfRows = (rows: DraftRow[]) => atlasFor(rows.map((row) => ({ origin: row.fields.origin, destination: row.fields.destination, airline: row.airline }) as Flight));
+const atlasOfRows = (rows: DraftRow[]) => atlasFor(rows.flatMap((row) => [
+  { origin: row.fields.origin, destination: row.fields.destination, airline: row.airline },
+  ...(row.choices ?? []).map((leg) => ({ ...leg, airline: "" })),
+  ...[...(row.among?.origin ?? []), ...(row.among?.destination ?? [])].map((code) => ({ origin: code, destination: code, airline: "" })),
+]) as Flight[]);
 
 export const GET = signedIn(async (_request, user, { params }) => {
   const item = importOf(user.id, (await params).id);
   if (!item) return fail("not_found", 404);
   return json({ ...item, atlas: atlasOfRows(item.rows) });
-}, { write: false });
+}, { write: false, acting: "read" });
 
 // Every row is measured again against the log as it is now, not as it was
 // when the draft was read: another import may have been saved since.
@@ -22,14 +26,20 @@ function applyEdits(rows: DraftRow[], byKey: Map<string, Edit>, existing: Existi
   for (const row of rows) {
     const edit = byKey.get(row.key);
     if (!edit) continue;
+    const touched = new Set<string>();
     for (const field of EDITABLE) {
       const value = edit.fields?.[field];
       if (typeof value !== "string" || value === row.fields[field]) continue;
       row.fields[field] = value.trim().slice(0, 40);
+      touched.add(field);
       // The arrival day read with the old date no longer applies.
       if (field === "date") row.candidate.arrivalDate = "";
     }
-    for (const field of ["origin", "destination", "flight", "seat"] as const) row.fields[field] = row.fields[field].toUpperCase().replace(/\s+/g, "");
+    for (const field of ["flight", "seat"] as const) row.fields[field] = row.fields[field].toUpperCase().replace(/\s+/g, "");
+    // Chosen or typed by the reader, an end is no longer a guess. A new number
+    // or day may fill in an end nobody has given yet.
+    if (typeof edit.fields?.origin === "string" || typeof edit.fields?.destination === "string") { delete row.filled; delete row.choices; delete row.among; row.sure = true; }
+    if (touched.size && (!airport(row.fields.origin) || !airport(row.fields.destination))) place(row, existing);
   }
   for (const row of rows) measure(row, existing, DESIGNATORS);
   settle(rows, false);
@@ -47,7 +57,7 @@ function applyEdits(rows: DraftRow[], byKey: Map<string, Edit>, existing: Existi
 }
 
 // check: recompute edited rows · save: write the included rows to the log
-export const POST = signedIn(async (request, user, { params }) => {
+export const POST = signedIn(async (request, user, { params }, { change }) => {
   const id = (await params).id;
   const input = await body<{ action: string; edits: Edit[] }>(request);
   const rows = draftOf(user.id, id);
@@ -69,11 +79,11 @@ export const POST = signedIn(async (request, user, { params }) => {
   const once = (row: DraftRow) => !!row.duplicateOf && !targets.has(row.duplicateOf) && !!targets.add(row.duplicateOf);
   const updates = chosen.filter((row) => row.state === "update" && once(row)).map((row) => ({ id: row.duplicateOf!, record: recordOf(row), changes: row.changes ?? [] }));
   const removals = chosen.filter((row) => row.state === "remove" && once(row)).map((row) => row.duplicateOf!);
-  const result = commitImport(user.id, id, next, inserts, updates, removals);
+  const result = change(() => commitImport(user.id, id, next, inserts, updates, removals));
   return result === null ? fail("not_ready", 409) : json(result);
-});
+}, { acting: "import.save" });
 
-export const DELETE = signedIn(async (_request, user, { params }) => {
-  const result = withdrawImport(user.id, (await params).id);
+export const DELETE = signedIn(async (_request, user, { params }, { change }) => {
+  const { id } = await params, result = change(() => withdrawImport(user.id, id));
   return result ? json(result) : fail("not_found", 404);
-});
+}, { acting: "import.withdraw" });

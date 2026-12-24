@@ -9,15 +9,54 @@ import { blank, type Candidate } from "./types";
 const READER = "claude-opus-5-5";
 const NAMER = "claude-sonnet-5-5";
 const DAILY_PER_USER = 60;
-const DAILY_TOTAL = 600;
+export const DAILY_TOTAL = 600;
 // Trials share part of the day's calls, so readers with accounts always have
 // the rest; a trial that runs out is told signing up lets it go on.
 const DAILY_PER_TRIAL = 20;
 const DAILY_TRIALS = 300;
 
-let client: Anthropic | null = null;
-export const modelAvailable = () => !!process.env.ANTHROPIC_API_KEY;
-const anthropic = () => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 2, timeout: 5 * 60_000 }));
+// Two keys, tried in order. One that is out of credit or refused rests for ten
+// minutes while the next one reads, then gets another try, so a key that was
+// topped up takes over again by itself.
+const REST = 10 * 60_000;
+type Key = { name: string; client: Anthropic; restsUntil: number };
+let keys: Key[] | null = null;
+export const KEY_NAMES = ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_BACKUP"];
+const ready = () => (keys ??= KEY_NAMES.flatMap((name) => {
+  const apiKey = process.env[name];
+  return apiKey ? [{ name, client: new Anthropic({ apiKey, maxRetries: 2, timeout: 5 * 60_000 }), restsUntil: 0 }] : [];
+})).filter((key) => key.restsUntil <= now());
+export const modelAvailable = () => ready().length > 0;
+
+// An empty balance and a reached spending limit come back as a plain 400.
+const keyFault = (error: unknown): error is Error => error instanceof Anthropic.APIError
+  && ([401, 402, 403].includes(error.status ?? 0) || (error.status === 400 && /credit balance|usage limit/i.test(error.message)));
+
+// When each key last worked and last failed, and why, for the admin pages:
+// a key that went empty once failed every read for a week before anyone saw.
+export type KeyFault = "credit" | "limit" | "refused";
+function note(name: string, fault: KeyFault | null) {
+  const db = database();
+  if (fault) db.prepare("INSERT INTO key_health (name, fault_at, fault) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET fault_at = excluded.fault_at, fault = excluded.fault").run(name, now(), fault);
+  else db.prepare("INSERT INTO key_health (name, ok_at) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET ok_at = excluded.ok_at").run(name, now());
+}
+const faultOf = (error: Error): KeyFault => /credit balance/i.test(error.message) ? "credit" : /usage limit/i.test(error.message) ? "limit" : "refused";
+
+async function withKey<T>(call: (client: Anthropic) => Promise<T>): Promise<T> {
+  for (const key of ready()) {
+    try {
+      const answer = await call(key.client);
+      note(key.name, null);
+      return answer;
+    } catch (error) {
+      if (!keyFault(error)) throw error;
+      key.restsUntil = now() + REST;
+      note(key.name, faultOf(error));
+      console.error(`${key.name} cannot be used for now:`, error.message);
+    }
+  }
+  throw new Error("model_unavailable");
+}
 
 export class QuotaError extends Error {}
 
@@ -92,8 +131,9 @@ export type Part =
   | { kind: "text"; text: string };
 
 async function ask<T>(userId: string, params: { model: string; system: string; schema: object; content: Anthropic.Beta.BetaContentBlockParam[]; effort: "low" | "medium"; maxTokens: number }): Promise<T> {
+  if (!modelAvailable()) throw new Error("model_unavailable");
   spend(userId);
-  const stream = anthropic().beta.messages.stream({
+  const message = await withKey((client) => client.beta.messages.stream({
     model: params.model,
     max_tokens: params.maxTokens,
     betas: ["server-side-fallback-2026-07-01"],
@@ -101,8 +141,7 @@ async function ask<T>(userId: string, params: { model: string; system: string; s
     system: [{ type: "text", text: params.system, cache_control: { type: "ephemeral" } }],
     output_config: { effort: params.effort, format: { type: "json_schema", schema: params.schema } },
     messages: [{ role: "user", content: params.content }],
-  } as Anthropic.Beta.MessageCreateParamsStreaming);
-  const message = await stream.finalMessage();
+  } as Anthropic.Beta.MessageCreateParamsStreaming).finalMessage());
   if (message.stop_reason === "refusal") throw new Error("refused");
   if (message.stop_reason === "max_tokens") throw new Error("too_long");
   const text = message.content.map((block) => block.type === "text" ? block.text : "").join("");

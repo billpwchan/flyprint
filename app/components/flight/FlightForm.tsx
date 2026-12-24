@@ -1,18 +1,20 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import type { Flight, Names } from "../../lib/data";
-import { localeIndex, type Locale } from "../../lib/i18n";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { Flight } from "../../lib/data";
+import { localeIndex } from "../../lib/i18n";
 import { accountUi, errorText } from "../../lib/copy-account";
 import { useLocale } from "../LocaleProvider";
 import { call } from "../account/api";
 import base from "../account/Account.module.css";
+import AirportInput from "./AirportInput";
+import { useRoutes, type End, type Suggested } from "./useRoutes";
 import styles from "./FlightForm.module.css";
 
 // One flight by hand, or a logged one put right. The server reads it the way
 // it reads an import row, so codes, times and distance come out the same.
 
-type Values = { date: string; flight: string; origin: string; destination: string; depart: string; arrive: string; seat: string; cabin: string; aircraft: string; registration: string };
+export type Values = { date: string; flight: string; origin: string; destination: string; depart: string; arrive: string; seat: string; cabin: string; aircraft: string; registration: string };
 const CABINS = ["economy", "premium", "business", "first"] as const;
 const FIELD_OF: Record<string, keyof Values> = {
   date: "date", flight: "flight", origin: "origin", destination: "destination", same_airport: "destination", time: "depart",
@@ -30,17 +32,61 @@ function valuesOf(flight?: Flight): Values {
   };
 }
 
-export default function FlightForm({ flight, onDone, onCancel }: { flight?: Flight; onDone: (id: string) => void; onCancel: () => void }) {
+export type Saved = { id: string; date: string; flight: string; origin: string; destination: string };
+
+// A city's name, with the airport's code where the number serves two in one city.
+function endName(end: End, legs: Suggested["legs"], index: number) {
+  const twins = new Set(legs.flatMap((leg) => [leg.origin, leg.destination]).filter((other) => other.city[index] === end.city[index]).map((other) => other.code));
+  return twins.size > 1 ? `${end.city[index]} ${end.code}` : end.city[index];
+}
+
+// owner: whose flight it is, when the admin writes it for someone else.
+// prefill: what a new flight starts from, such as the way back.
+// onStale: the flight changed elsewhere; loading it again brings that here.
+export default function FlightForm({ flight, prefill, owner, onDone, onCancel, onStale }: {
+  flight?: Flight; prefill?: Partial<Values>; owner?: string; onDone: (id: string, log: string, saved: Saved) => void; onCancel: () => void; onStale?: () => void;
+}) {
   const { locale } = useLocale();
   const text = accountUi[locale];
   const copy = text.flight;
-  const [initial] = useState<Values>(() => valuesOf(flight));
+  const [initial, setInitial] = useState<Values>(() => ({ ...valuesOf(flight), ...prefill }));
   const [values, setValues] = useState<Values>(initial);
+  // The ends the form filled in itself, which a new number may change again.
+  const [filled, setFilled] = useState<{ origin: string; destination: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
 
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
+
+  // The flight as it is now, after it changed elsewhere: what was not touched
+  // here follows, what was stays as typed.
+  const latest = flight ? valuesOf(flight) : initial;
+  if (flight && JSON.stringify(latest) !== JSON.stringify(initial)) {
+    setInitial(latest);
+    setValues(Object.fromEntries(Object.entries(values).map(([field, value]) => [field, value === initial[field as keyof Values] ? latest[field as keyof Values] : value])) as Values);
+  }
+
+  const routes = useRoutes(values.flight, values.date);
+  const [seen, setSeen] = useState(routes);
+  if (routes !== seen) {
+    setSeen(routes);
+    // A new flight's empty ends are filled from its number; what the reader typed is left alone.
+    const own = filled && values.origin === filled.origin && values.destination === filled.destination;
+    if (routes && !flight && (own || (!values.origin.trim() && !values.destination.trim()))) {
+      const leg = routes.lead ? routes.legs[0] : null;
+      const next = { origin: leg?.origin.code ?? "", destination: leg?.destination.code ?? "" };
+      setFilled(leg ? next : null);
+      setValues({ ...values, ...next });
+    }
+  }
+  const current = `${values.origin.trim().toUpperCase()}|${values.destination.trim().toUpperCase()}`;
+  const legs = routes?.legs ?? [];
+  const guessed = !!filled && current === `${filled.origin}|${filled.destination}`;
+  const others = legs.filter((leg) => `${leg.origin.code}|${leg.destination.code}` !== current);
+  // Editing a flight whose route is one the number flies needs no list.
+  const offered = legs.length && others.length && (!flight || others.length === legs.length) ? legs : [];
+  const index = localeIndex(locale);
 
   const set = (field: keyof Values) => (value: string) => { setValues((current) => ({ ...current, [field]: value })); if (problem) setProblem(null); };
   const changed = JSON.stringify(values) !== JSON.stringify(initial);
@@ -51,10 +97,10 @@ export default function FlightForm({ flight, onDone, onCancel }: { flight?: Flig
     if (!ready || busy) return;
     setBusy(true);
     setProblem(null);
-    const result = await call<{ id: string }>(flight ? `/api/flights/${encodeURIComponent(flight.id)}` : "/api/flights", { method: flight ? "PATCH" : "POST", body: values });
+    const result = await call<Saved>(flight ? `/api/flights/${encodeURIComponent(flight.id)}` : "/api/flights", { method: flight ? "PATCH" : "POST", body: flight ? { ...values, was: initial } : values, owner });
     setBusy(false);
-    if (!result.ok) { setProblem(result.error); return; }
-    onDone(result.data.id);
+    if (!result.ok) { setProblem(result.error); if (result.error === "conflict") onStale?.(); return; }
+    onDone(result.data.id, result.log, result.data);
   };
 
   const wrong = problem ? FIELD_OF[problem] : undefined;
@@ -87,7 +133,23 @@ export default function FlightForm({ flight, onDone, onCancel }: { flight?: Flig
       </div>
       <div className={styles.pair}>
         <AirportInput label={copy.labels.origin} hint={copy.hints.airport} value={values.origin} onChange={set("origin")} invalid={wrong === "origin"} locale={locale} />
-        <AirportInput label={copy.labels.destination} hint={copy.hints.airport} value={values.destination} onChange={set("destination")} invalid={wrong === "destination"} locale={locale} />
+        <AirportInput label={copy.labels.destination} hint={copy.hints.airport} value={values.destination} onChange={set("destination")} invalid={wrong === "destination"} locale={locale} side="end" />
+        {guessed || offered.length ? (
+          <div className={styles.routes} aria-live="polite">
+            <p>{guessed ? (routes?.sure === false ? copy.route.old(routes.flight) : copy.route.filled(routes?.flight ?? "")) : copy.route.choose(routes?.flight ?? "")}</p>
+            {offered.length ? <div className={styles.chips}>
+              {offered.map((leg) => {
+                const chosen = `${leg.origin.code}|${leg.destination.code}` === current;
+                return (
+                  <button key={`${leg.origin.code}${leg.destination.code}`} type="button" aria-pressed={chosen} title={`${leg.origin.name[index]} → ${leg.destination.name[index]}`}
+                    onClick={() => { setValues((now) => ({ ...now, origin: leg.origin.code, destination: leg.destination.code })); setFilled(null); if (problem) setProblem(null); }}>
+                    {endName(leg.origin, legs, index)} → {endName(leg.destination, legs, index)}
+                  </button>
+                );
+              })}
+            </div> : null}
+          </div>
+        ) : null}
       </div>
       <div className={styles.pair}>
         {field("depart", copy.labels.depart, { hint: copy.hints.time, mono: true, inputMode: "numeric", placeholder: "09:30" })}
@@ -114,96 +176,5 @@ export default function FlightForm({ flight, onDone, onCancel }: { flight?: Flig
         <button type="button" className={base.quiet} onClick={onCancel} disabled={busy}>{copy.cancel}</button>
       </div>
     </form>
-  );
-}
-
-type Match = { code: string; city: Names; name: Names; country: string; countryName: Names };
-
-// A code, a city or an airport's name; suggestions come as the reader types,
-// and the airport a code stands for is named under the field.
-function AirportInput({ label, hint, value, onChange, invalid, locale }: { label: string; hint: string; value: string; onChange: (value: string) => void; invalid: boolean; locale: Locale }) {
-  const [matches, setMatches] = useState<Match[]>([]);
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const [named, setNamed] = useState<Match | null>(null);
-  const [resolved, setResolved] = useState<{ query: string; match: Match } | null>(null);
-  const list = useId();
-  const index = localeIndex(locale);
-
-  useEffect(() => {
-    const query = value.trim();
-    if (!query) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(`/api/airports?q=${encodeURIComponent(query)}`, { signal: controller.signal });
-        const answer = (await response.json()) as { airports: Match[]; resolved: string | null };
-        const found = answer.airports;
-        setMatches(found);
-        setActive(0);
-        setNamed(found.find((match) => match.code === query.toUpperCase()) ?? null);
-        const lead = found.find((match) => match.code === answer.resolved);
-        setResolved(lead ? { query, match: lead } : null);
-      } catch { /* typing on; the next answer replaces this one */ }
-    }, 140);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [value]);
-
-  const shown = value.trim() ? matches : [];
-  const pick = (match: Match) => { onChange(match.code); setNamed(match); setOpen(false); };
-  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!open || !shown.length) return;
-    if (event.key === "ArrowDown") { event.preventDefault(); setActive((active + 1) % shown.length); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); setActive((active - 1 + shown.length) % shown.length); }
-    else if (event.key === "Enter") { event.preventDefault(); pick(shown[active]); }
-    else if (event.key === "Escape") setOpen(false);
-  };
-  const exact = named && named.code === value.trim().toUpperCase() ? named : null;
-
-  return (
-    <label className={`${base.field} ${styles.airport}`}>
-      <span>{label}</span>
-      <input
-        className={base.input}
-        value={value}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        role="combobox"
-        aria-expanded={open && shown.length > 0}
-        aria-controls={list}
-        aria-autocomplete="list"
-        aria-activedescendant={open && shown.length ? `${list}-${active}` : undefined}
-        aria-invalid={invalid ? "true" : undefined}
-        onChange={(event) => { onChange(event.target.value); setOpen(true); }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => {
-          setOpen(false);
-          // A name leaves the field as the airport it stands for, in view before saving.
-          if (resolved && resolved.query === value.trim() && value.trim().toUpperCase() !== resolved.match.code) pick(resolved.match);
-        }}
-        onKeyDown={onKey}
-      />
-      <small>{exact ? `${exact.name[index]} · ${exact.city[index]}` : hint}</small>
-      {open && shown.length ? (
-        <ul className={styles.suggestions} id={list} role="listbox">
-          {shown.map((match, position) => (
-            <li
-              key={match.code}
-              id={`${list}-${position}`}
-              role="option"
-              aria-selected={position === active}
-              onMouseDown={(event) => { event.preventDefault(); pick(match); }}
-              onMouseEnter={() => setActive(position)}
-            >
-              <b>{match.code}</b>
-              <span>{match.name[index]}</span>
-              {/* Same-named cities elsewhere (London, Ontario) carry their country. */}
-              <i>{match.country === shown[0].country ? match.city[index] : `${match.city[index]} · ${match.countryName[index]}`}</i>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </label>
   );
 }

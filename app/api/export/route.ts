@@ -10,4 +10,4 @@ export const GET = signedIn((_request, user) => {
     "content-disposition": `attachment; filename="flyprint-flights-${new Date().toISOString().slice(0, 10)}.json"`,
     "cache-control": "no-store",
   } });
-}, { write: false });
+}, { write: false, acting: "read" });

@@ -5,6 +5,41 @@
   overflow: hidden;
   background: var(--bg);
   isolation: isolate;
+  container-type: size;
+}
+
+/* The globe's outline, where the globe will be and at its size (worldZoom in
+   MapStage.tsx), for the seconds a slow connection takes to bring the map. */
+.outline {
+  --left: var(--panel-w);
+  --top: 0px;
+  --bottom: 0px;
+  --size: max(220px, min(100cqw - var(--left), 100cqh - var(--top) - var(--bottom)) * 0.9);
+  position: absolute;
+  left: calc((100cqw + var(--left)) / 2);
+  top: calc((100cqh + var(--top) - var(--bottom)) / 2);
+  width: var(--size);
+  height: var(--size);
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 36%, #131b29, #0a0e16 58%, #06080d);
+  box-shadow: 0 0 0 1px rgba(135, 174, 221, 0.16), 0 0 48px rgba(94, 138, 196, 0.12), inset 0 0 40px rgba(94, 138, 196, 0.1);
+  pointer-events: none;
+  transition: opacity 700ms var(--ease);
+}
+
+.stage[data-ready="true"] .outline,
+.stage[data-failed="true"] .outline {
+  opacity: 0;
+}
+
+@media (max-width: 760px) {
+  .outline {
+    --left: 0px;
+    --top: 56px;
+    --bottom: 54cqh;
+    --size: max(220px, min(100cqw, 100cqh - var(--top) - var(--bottom)) * 0.94);
+  }
 }
 
 .map {

@@ -1,6 +1,10 @@
-import { airport, airportCode } from "../gazetteer";
-import { dayOfDateTime, dayOrderOf, parseClock, parseDay, today, type DayOrder } from "./dates";
-import { blank, type Candidate } from "./types";
+import { airport } from "../gazetteer";
+import { readAirport } from "../airportSearch";
+import { cabinOf } from "./cabins";
+import { dayOfDateTime, parseClock, parseDay, parseMinutes, today } from "./dates";
+import { readRows, stopsOf, type Sheet } from "./table";
+import { settleMoments } from "./moments";
+import { blank, type Candidate, type Moment } from "./types";
 
 // Exports with a known layout, read without the model. Each reader returns
 // null when the file is not its format, so the next one can try.
@@ -17,14 +21,6 @@ function columns(header: string[]) {
 }
 const cell = (row: string[], position: number) => (position >= 0 ? row[position] ?? "" : "").trim();
 const unknown = (value: string) => value === "\\N" || value === "N/A" ? "" : value;
-
-const CABINS: [RegExp, string][] = [
-  [/first|头等|頭等|^f$|^3$/i, "first"],
-  [/business|商务|商務|公务|^c$|^j$|^2$/i, "business"],
-  [/premium|超级经济|超級經濟|高端经济|^w$|^p$|^4$/i, "premium"],
-  [/econ|经济|經濟|^y$|^1$/i, "economy"],
-];
-export const cabinOf = (value: string) => CABINS.find(([pattern]) => pattern.test(value.trim()))?.[1] ?? "";
 
 // Flighty: Airline (ICAO or IATA) and Flight (number) in two columns, local
 // date-times per airport, Canceled as true/false.
@@ -76,6 +72,7 @@ function flightradar(table: Table, source: string): Candidate[] | null {
     candidate.destination = cell(row, to);
     candidate.depart = clock(column("Dep time"));
     candidate.arrive = clock(column("Arr time"));
+    candidate.minutes = parseMinutes(cell(row, column("Duration")));
     candidate.seat = cell(row, column("Seat number"));
     candidate.cabin = SEATS[cell(row, column("Flight class"))] ?? cabinOf(cell(row, column("Flight class")));
     candidate.aircraft = cell(row, column("Aircraft"));
@@ -98,6 +95,7 @@ function openflights(table: Table, source: string): Candidate[] | null {
     candidate.airline = value(column("Airline"));
     candidate.origin = value(from);
     candidate.destination = value(to);
+    candidate.minutes = parseMinutes(value(column("Duration")));
     candidate.seat = value(column("Seat"));
     candidate.cabin = cabinOf(value(column("Class")));
     candidate.aircraft = value(column("Plane"));
@@ -106,56 +104,19 @@ function openflights(table: Table, source: string): Candidate[] | null {
   });
 }
 
-// Any other table whose headers say plainly what each column is, in English
-// or Chinese. Used only when nearly every row then reads cleanly; otherwise
-// the model reads the table.
-const HEADINGS = {
-  date: ["date", "flight date", "departure date", "日期", "航班日期", "出发日期", "乘机日期", "起飞日期"],
-  flight: ["flight", "flight number", "flight no", "flight #", "航班", "航班号", "航班號"],
-  airline: ["airline", "carrier", "航空公司", "承运人", "航司"],
-  origin: ["from", "origin", "departure", "departure airport", "dep", "出发", "出发地", "出发机场", "起飞机场", "始发", "出發"],
-  destination: ["to", "destination", "arrival", "arrival airport", "arr", "到达", "目的地", "到达机场", "降落机场", "到達"],
-  depart: ["departure time", "dep time", "std", "起飞时间", "出发时间", "計劃起飛", "计划起飞"],
-  arrive: ["arrival time", "arr time", "sta", "到达时间", "降落时间", "计划到达"],
-  seat: ["seat", "seat number", "座位", "座位号"],
-  cabin: ["class", "cabin", "cabin class", "舱位", "舱等", "艙等"],
-  aircraft: ["aircraft", "aircraft type", "plane", "equipment", "机型", "機型"],
-  registration: ["registration", "tail", "tail number", "注册号", "注冊號", "机号"],
-};
+export type TableRead = { format: string; candidates: Candidate[]; clean: number; open: string; headed: boolean };
 
-function headed(table: Table, source: string): Candidate[] | null {
-  const column = columns(table[0]);
-  const at = Object.fromEntries(Object.entries(HEADINGS).map(([field, names]) => [field, column(...names)])) as Record<keyof typeof HEADINGS, number>;
-  if (at.date < 0 || at.origin < 0 || at.destination < 0) return null;
-  const rows = table.slice(1);
-  const order: DayOrder = dayOrderOf(rows.map((row) => cell(row, at.date)));
-  const candidates = rows.map((row) => {
-    const candidate = blank(source);
-    candidate.date = parseDay(cell(row, at.date), order);
-    candidate.flight = cell(row, at.flight);
-    candidate.airline = cell(row, at.airline);
-    candidate.origin = cell(row, at.origin);
-    candidate.destination = cell(row, at.destination);
-    candidate.depart = parseClock(cell(row, at.depart)) || parseClock(cell(row, at.date));
-    candidate.arrive = parseClock(cell(row, at.arrive));
-    candidate.arrivalDate = dayOfDateTime(cell(row, at.arrive));
-    candidate.seat = cell(row, at.seat);
-    candidate.cabin = cabinOf(cell(row, at.cabin));
-    candidate.aircraft = cell(row, at.aircraft);
-    candidate.registration = cell(row, at.registration);
-    return candidate;
-  });
-  const clean = candidates.filter((candidate) => candidate.date && airportCode(candidate.origin) && airportCode(candidate.destination)).length;
-  return clean >= Math.max(1, candidates.length * 0.9) ? candidates : null;
-}
-
-export function readTable(table: Table, source: string): { format: string; candidates: Candidate[] } | null {
-  if (table.length < 2) return null;
-  for (const [format, reader] of [["Flighty", flighty], ["Flightradar24", flightradar], ["OpenFlights", openflights], ["CSV", headed]] as const) {
-    const candidates = reader(table, source);
-    if (candidates) return { format, candidates: candidates.filter((candidate) => candidate.date || candidate.origin || candidate.flight) };
+// An app's export by its own columns, else any table by what its cells hold.
+export function readTable(sheets: Sheet[], source: string, format = "CSV"): TableRead | null {
+  const [first] = sheets;
+  if (first && first.rows.length > 1) {
+    for (const [name, reader] of [["Flighty", flighty], ["Flightradar24", flightradar], ["OpenFlights", openflights]] as const) {
+      const candidates = reader(first.rows, source);
+      if (candidates) return { format: name, candidates: candidates.filter((candidate) => candidate.date || candidate.origin || candidate.flight), clean: 1, open: "", headed: true };
+    }
   }
-  return null;
+  const read = readRows(sheets, source);
+  return read ? { format, ...read } : null;
 }
 
 // Flyprint's own export (format "flyprint", or "waypoint" before the rename)
@@ -234,47 +195,56 @@ export function readBoardingPass(message: string, source: string, around?: strin
 }
 
 // Calendar files (TripIt, airline and mail apps): one event per flight, its
-// summary naming the flight and both airports.
+// text naming the flight and usually both airports. Times carry the zone they
+// were written in, which is often the reader's home rather than the airport's.
 export function readCalendar(text: string, source: string): Candidate[] | null {
   if (!/BEGIN:VCALENDAR/i.test(text)) return null;
   const unfolded = text.replace(/\r?\n[ \t]/g, "");
   const candidates: Candidate[] = [];
   for (const event of unfolded.split(/BEGIN:VEVENT/i).slice(1)) {
     const field = (name: string) => event.match(new RegExp(`^${name}(;[^:\\r\\n]*)?:(.*)$`, "im"));
-    const summary = (field("SUMMARY")?.[2] ?? "").replace(/\\,/g, ",").replace(/\\n/gi, " ");
-    const description = (field("DESCRIPTION")?.[2] ?? "").replace(/\\,/g, ",").replace(/\\n/gi, " ");
-    const words = `${summary} ${field("LOCATION")?.[2] ?? ""} ${description}`;
-    const number = words.match(/\b([A-Z][A-Z0-9]|[0-9][A-Z])\s?(\d{1,4})\b/);
+    const plain = (name: string) => (field(name)?.[2] ?? "").replace(/\\([,;])/g, "$1").replace(/\\n/gi, "\n").trim();
+    const summary = plain("SUMMARY"), location = plain("LOCATION"), description = plain("DESCRIPTION").slice(0, 2000);
+    const words = [summary, location, description].join("\n");
+    const number = words.match(/(?<![A-Z0-9])([A-Z][A-Z0-9]|[0-9][A-Z])\s?0*(\d{1,4})(?![A-Z0-9:])/);
+    if (!number) continue;
     const route = words.match(/\b([A-Z]{3})\b\s*(?:to|→|->|–|-|—|至|到)\s*\b([A-Z]{3})\b/);
-    if (!number || !route || !airport(route[1]) || !airport(route[2])) continue;
+    const coded = route && airport(route[1]) && airport(route[2]) ? [route[1], route[2]] : null;
+    // "Flight to Tokyo (CX 520)", "HKG 08:10 – …": what the words give, the
+    // timetable completes later.
+    const written = coded ?? endsIn(summary, location);
+    // A birthday beside "A4 2" is not a flight: something else has to say so.
+    if (!written[0] && !written[1] && !/flight|航班|✈|\bfly\b|vuelo|flug\b|フライト/i.test(words)) continue;
     const candidate = blank(source);
     candidate.flight = `${number[1]}${number[2]}`;
-    candidate.origin = route[1];
-    candidate.destination = route[2];
-    const moment = (name: string, code: string) => {
-      const match = field(name);
-      const value = match?.[2]?.trim() ?? "";
-      const parts = value.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{0,2}(Z?))?$/);
-      if (!parts) return { date: "", time: "" };
-      const [, year, month, date, hour, minute, utc] = parts;
-      if (!hour) return { date: `${year}-${month}-${date}`, time: "" };
-      // A UTC time becomes the airport's own clock.
-      if (utc || !match?.[1]?.includes("TZID")) {
-        const tz = airport(code)?.tz;
-        if (utc && tz) {
-          const local = new Intl.DateTimeFormat("sv-SE", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(Date.UTC(+year, +month - 1, +date, +hour, +minute)));
-          return { date: local.slice(0, 10), time: local.slice(11, 16) };
-        }
-      }
-      return { date: `${year}-${month}-${date}`, time: `${hour}:${minute}` };
-    };
-    const start = moment("DTSTART", candidate.origin), end = moment("DTEND", candidate.destination);
-    candidate.date = start.date;
-    candidate.depart = start.time;
-    candidate.arrive = end.time;
-    candidate.arrivalDate = end.date;
+    candidate.origin = written[0];
+    candidate.destination = written[1];
+    candidate.start = momentIn(field("DTSTART"));
+    candidate.end = momentIn(field("DTEND"));
+    if (/^CANCELLED/i.test(plain("STATUS"))) candidate.status = "cancelled";
+    const seat = description.match(/(?:seat|座位)[^\n\d]{0,12}(\d{1,2}[A-L])\b/i)?.[1];
+    if (seat) candidate.seat = seat;
+    settleMoments(candidate);
     candidates.push(candidate);
   }
   return candidates.length ? candidates : null;
 }
 
+function endsIn(summary: string, location: string): [string, string] {
+  const bare = summary.replace(/[(（].*?[)）]/g, " ").replace(/\b(flight|vuelo|flug)\b|航班|✈️?/gi, " ").replace(/(?<![A-Z0-9])(?:[A-Z][A-Z0-9]|[0-9][A-Z])\s?\d{1,4}(?![A-Z0-9])/g, " ").replace(/^[\s:：,·|-]+|[\s:：,·|-]+$/g, "").trim();
+  const stops = stopsOf(bare);
+  if (stops?.length === 2) return [stops[0], stops[1]];
+  const place = (value: string) => { const found = readAirport(value); return "code" in found || found.among.length ? value : ""; };
+  const to = bare.match(/^(?:to|nach|飞往|飛往|去)\s*(.+)$/i)?.[1] ?? "";
+  // Google puts the airport the flight leaves from in the event's place.
+  return [place(location.split("\n")[0]), place(to)];
+}
+
+function momentIn(match: RegExpMatchArray | null): Moment | undefined {
+  const parts = match?.[2]?.trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{0,2}(Z?))?$/);
+  if (!parts) return undefined;
+  const [, year, month, date, hour, minute, utc] = parts;
+  const day = `${year}-${month}-${date}`;
+  if (!hour) return { date: day, time: "", zone: "" };
+  return { date: day, time: `${hour}:${minute}`, zone: utc ? "UTC" : match?.[1]?.match(/TZID="?([^";:]+)/i)?.[1] ?? "" };
+}

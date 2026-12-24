@@ -1,7 +1,19 @@
 // Local clock times at two airports to a duration, through their IANA zones.
 
+// Building a formatter costs far more than using one, and an archive asks for
+// the same few zones hundreds of times.
+const formats = new Map<string, Intl.DateTimeFormat>();
+function formatFor(tz: string) {
+  let format = formats.get(tz);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    formats.set(tz, format);
+  }
+  return format;
+}
+
 function offsetMinutes(instant: number, tz: string) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(instant));
+  const parts = formatFor(tz).formatToParts(new Date(instant));
   const value = (type: string) => Number(parts.find((part) => part.type === type)?.value);
   const local = Date.UTC(value("year"), value("month") - 1, value("day"), value("hour"), value("minute"));
   return Math.round((local - instant) / 60_000);

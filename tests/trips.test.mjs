@@ -109,3 +109,34 @@ test("a long silence between far-apart airports ends one trip and begins another
   ];
   assert.deepEqual(buildTrips(archive).reverse().map(shape), ["outbound VIE-YVR-ATH", "return DUB-VIE"]);
 });
+
+test("a student's log that starts with the flight out keeps the city they come back to as the first home", () => {
+  const student = [
+    leg("2022-09-10", "VIE", "YUL"), leg("2022-12-18", "YUL", "VIE"), leg("2023-01-06", "VIE", "YUL"),
+    leg("2023-06-10", "YUL", "VIE"), leg("2023-07-20", "VIE", "YUL"), leg("2023-12-18", "YUL", "VIE"), leg("2024-01-06", "VIE", "YUL"),
+  ];
+  assert.deepEqual(residenceOf(student).homes.map((home) => home.code), ["VIE", "YUL"]);
+  assert.equal(homeOn(student, "2022-10-01"), "YUL");
+});
+
+test("homes the reader gives replace the ones read from the flights", () => {
+  const weekly = [];
+  for (let week = 0; week < 45; week++) {
+    const day = (offset) => new Date(Date.UTC(2024, 0, 1 + week * 7 + offset)).toISOString().slice(0, 10);
+    weekly.push(leg(day(0), "VIE", "ATH"), leg(day(5), "ATH", "VIE"));
+  }
+  assert.equal(residenceOf(weekly).homes.at(-1).code, "ATH", "nights alone say Athens");
+  const told = weekly.map((flight) => ({ ...flight, homes: ["VIE", "VIE"] }));
+  assert.deepEqual(residenceOf(told).homes.map((home) => home.code), ["VIE"]);
+  assert.ok(buildTrips(told).every((trip) => shape(trip) === "round VIE-ATH-VIE"));
+});
+
+test("a change of planes without a landing time is still a change", () => {
+  const at = (date, hour) => Date.parse(`${date}T${hour}:00Z`);
+  const archive = [
+    { ...leg("2024-05-01", "VIE", "LIS", "06:00", ""), departAt: at("2024-05-01", "06:00") },
+    { ...leg("2024-05-01", "LIS", "TFS", "13:00", ""), departAt: at("2024-05-01", "13:00") },
+    { ...leg("2024-05-08", "TFS", "VIE", "13:00", ""), departAt: at("2024-05-08", "13:00") },
+  ];
+  assert.deepEqual(buildTrips(archive)[0].gaps.map((gap) => gap.kind), ["connection", "stay"]);
+});

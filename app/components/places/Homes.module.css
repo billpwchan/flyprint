@@ -1,0 +1,95 @@
+/* Where they have lived: a short list, and the same list as fields when it is
+   put right. */
+
+.homes {
+  margin-top: 44px;
+}
+
+.homes header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.homes h2 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.homes header button,
+.lines li > button {
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.homes header button:hover,
+.lines li > button:hover {
+  color: var(--ink);
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 15px;
+}
+
+.list strong {
+  font-weight: 500;
+}
+
+.list span,
+.basis {
+  font-size: 13px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.basis {
+  margin-top: 10px;
+}
+
+.homes form {
+  display: grid;
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.lines {
+  display: grid;
+  gap: 20px;
+}
+
+.lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0 20px;
+  align-items: start;
+}
+
+.lines li > button {
+  margin-top: 26px;
+}
+
+.start {
+  padding-top: 31px;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.lines input[type="date"] {
+  color-scheme: dark;
+}

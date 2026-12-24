@@ -16,6 +16,7 @@ let server;
 before(async () => {
   process.env.FLYPRINT_DATA_DIR = await mkdtemp(join(tmpdir(), "flyprint-accounts-"));
   delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY_BACKUP;
   const started = await startProdServer({ port: 0, host: "127.0.0.1", outDir: fileURLToPath(new URL("../dist", import.meta.url)), silent: true });
   server = started.server;
   origin = `http://127.0.0.1:${started.port}`;
@@ -572,7 +573,7 @@ test("a flight typed in by hand is read like an imported one, can be put right, 
     [{ date: "2025-03-02", origin: "Madrid", destination: "HKG" }, "origin_ambiguous"],
     [{ date: "2025-03-02", origin: "nan", destination: "HKG" }, "origin_ambiguous"],
     [{ date: "2025-03-02", origin: "HKG", destination: "LHR", registration: "B-KPA" }, "registration_type"],
-    [{ date: "2025-03-02", origin: "HKG", destination: "LHR", aircraft: "Concorde 2" }, "aircraft"],
+    [{ date: "2025-03-02", origin: "HKG", destination: "LHR", aircraft: "?" }, "aircraft"],
   ]) assert.equal((await api("/api/flights", { cookie, body })).data.error, error, JSON.stringify(body));
 
   // Put right: new times, seat and aircraft. The form sends the aircraft as logged, so its

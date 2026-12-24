@@ -3,9 +3,8 @@
 import { useMemo } from "react";
 import { countriesIn, citiesIn } from "../../lib/footprint";
 import { yearCounts } from "../../lib/insights";
-import { coordinatesOf, metroOf } from "../../lib/places";
-import { residenceOf } from "../../lib/residence";
-import { buildTrips } from "../../lib/trips";
+import { coordinatesOf } from "../../lib/places";
+import type { Trip } from "../../lib/trips";
 import type { Locale } from "../../lib/i18n";
 import { formatNumber } from "../../lib/copy";
 import { publicUi } from "../../lib/copy-public";
@@ -29,8 +28,7 @@ import common from "../common/common.module.css";
 // each destination from above, the distance coiled round the Earth, the
 // countries and the cities; then one way to make your own. Nothing opens the
 // owner's own pages, and the findings in sentences stay on the owner's side.
-// Only round trips are listed: a move or a flight home names where the owner
-// lives, and a trip still open says roughly where they are now.
+// Which trips it may show is settled on the server (portraitOf).
 const RECENT = 8;
 
 const t = (locale: Locale, hans: string, hant: string, en: string) => locale === "en" ? en : locale === "zh-Hant" ? hant : hans;
@@ -40,16 +38,20 @@ export default function SharedView({ year: serverYear }: { year: number | null }
   const { setPreview } = useStage();
   const shared = useShared();
   const [year, setYear] = useYearParam(shared ? `/s/${shared.slug}` : "/", serverYear);
-  const { flights: all, owner } = useArchive();
+  const { flights: all, owner, portrait } = useArchive();
   const tone = toneColor(owner.tone);
   const counts = useMemo(() => yearCounts(all), [all]);
   const list = useMemo(() => year ? all.filter((flight) => flight.year === year) : all, [all, year]);
-  const allTrips = useMemo(() => buildTrips(all).filter((trip) => trip.kind === "round"), [all]);
+  // The trips come from the server: what the page is sent names no home.
+  const allTrips = useMemo(() => {
+    const byId = new Map(all.map((flight) => [flight.id, flight]));
+    return (portrait?.trips ?? []).map((trip): Trip => ({ ...trip, kind: "round", home: "", homeAfter: "", flights: trip.flights.flatMap((id) => byId.get(id) ?? []) }));
+  }, [all, portrait]);
   const trips = useMemo(() => year ? allTrips.filter((trip) => trip.year === year) : allTrips, [allTrips, year]);
   const shown = year ? trips : trips.slice(0, RECENT);
   const countries = useMemo(() => countriesIn(list), [list]);
-  const ranked = useMemo(() => [...citiesIn(list).values()].sort((a, b) => b.arrivals - a.arrivals), [list]);
-  const homes = useMemo(() => new Set(residenceOf(all).homes.map((home) => metroOf(home.code))), [all]);
+  const cities = useMemo(() => citiesIn(list), [list]);
+  const ranked = useMemo(() => [...cities.values()].sort((a, b) => b.arrivals - a.arrivals), [cities]);
   const [pinned, setPinned] = usePin(`${year ?? "all"}`);
   const whose = publicUi[locale].shared.title(owner.name);
   useTitle(year ? `${whose} · ${year}` : whose);
@@ -61,12 +63,12 @@ export default function SharedView({ year: serverYear }: { year: number | null }
     readOnly: true,
     flights: all,
     focus: pinnedCountry?.flights ?? (year && list.length ? list : null),
-    pinned: pinnedCountry ? pinnedCountry.cities.map((city) => city.code) : ranked.filter((city) => !homes.has(city.metro)).slice(0, 5).map((city) => city.code),
+    pinned: pinnedCountry ? pinnedCountry.cities.map((city) => city.code) : ranked.slice(0, 5).map((city) => city.code),
     camera: pinnedCountry
       ? { kind: "fit", points: pinnedCountry.cities.map((city) => coordinatesOf(city.code)), maxZoom: 4.5 }
       : { kind: "world", around: year && list.length ? list : undefined },
     cameraKey: `s:${shared?.slug ?? ""}:${year ?? "all"}:${pinned ?? ""}`,
-  }), [all, list, year, tone, pinnedCountry, ranked, homes, pinned, shared?.slug]);
+  }), [all, list, year, tone, pinnedCountry, ranked, pinned, shared?.slug]);
   useScene(scene);
 
   const n = (value: number) => formatNumber(value, locale);
@@ -88,7 +90,7 @@ export default function SharedView({ year: serverYear }: { year: number | null }
           ) : null}
           <Distance flights={list} locale={locale} tone={tone} />
           <Countries countries={countries} locale={locale} tone={tone} pinned={pinned} onPin={setPinned} onPreview={setPreview} />
-          <Cities trips={trips} homes={homes} flights={list} locale={locale} onPreview={setPreview} linked={false} />
+          <Cities trips={trips} homes={[]} cities={cities} locale={locale} onPreview={setPreview} linked={false} />
           <ImageryCredit locale={locale} />
         </>
       )}

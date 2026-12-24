@@ -1,4 +1,4 @@
-import { compareText, type Flight } from "./data";
+import { compareText, type Flight, type StatedHome } from "./data";
 import { angularDistance } from "./geo";
 import { metroOf, positionOf } from "./places";
 
@@ -29,6 +29,10 @@ const SILENT_NIGHTS = 120;
 // soon moves keeps that first home. The traveller is presumably still where
 // the last flight landed, but a few weeks of that never make a move alone.
 const BEFORE_NIGHTS = 60;
+// Someone who keeps coming back to where the record begins most likely grew up
+// or lived there: a student's first flight out is a move, not a visit's end.
+const RETURNED_NIGHTS = 90;
+const RETURNS = 2;
 const AFTER_NIGHTS = 30;
 // A place counts as a possible home only after this many nights there.
 const HOME_NIGHTS = 30;
@@ -72,6 +76,13 @@ export function residenceOf(archive: Flight[]): Residence {
     cache.set(archive, empty);
     return empty;
   }
+  if (flights.every((flight) => flight.homes)) {
+    const told = statedResidence(flights);
+    cache.set(archive, told);
+    return told;
+  }
+  const first = flights[0].origin;
+  const returns = flights.slice(1).filter((flight) => near(flight.destination, first)).length;
   // stretches[i] is the time before flights[i]; the last one follows the last flight.
   const stretches: Stretch[] = [{ at: [flights[0].origin], nights: BEFORE_NIGHTS }];
   flights.forEach((flight, index) => {
@@ -96,7 +107,7 @@ export function residenceOf(archive: Flight[]): Residence {
   // Cheapest sequence of homes: every night spent away costs one, every move costs MOVE_NIGHTS.
   const away = (home: string, stretch: Stretch) => stretch.at.length ? stretch.nights * stretch.at.filter((code) => !near(code, home)).length / stretch.at.length : 0;
   const size = candidates.length;
-  let cost = candidates.map((home) => away(home, stretches[0]));
+  let cost = candidates.map((home) => away(home, returns >= RETURNS ? { ...stretches[0], nights: RETURNED_NIGHTS } : stretches[0]));
   const from: number[][] = [];
   for (let index = 1; index < stretches.length; index++) {
     const best = cost.reduce((pick, value, state) => value < cost[pick] ? state : pick, 0);
@@ -117,8 +128,13 @@ export function residenceOf(archive: Flight[]): Residence {
   for (let index = stretches.length - 1; index > 0; index--) states[index - 1] = from[index - 1][states[index]];
 
   const home = states.map((state) => candidates[state]);
-  const before = flights.map((_, index) => home[index]);
-  const after = flights.map((_, index) => home[index + 1]);
+  const result: Residence = { flights, before: flights.map((_, index) => home[index]), after: flights.map((_, index) => home[index + 1]), homes: spans(flights, home, stretches) };
+  cache.set(archive, result);
+  return result;
+}
+
+// Each home in turn, from the home during every stretch.
+function spans(flights: Flight[], home: string[], stretches: Stretch[]) {
   const homes: Home[] = [];
   home.forEach((code, index) => {
     const nights = stretches[index].at.some((place) => near(place, code)) ? stretches[index].nights : 0;
@@ -129,9 +145,36 @@ export function residenceOf(archive: Flight[]): Residence {
     if (current) current.to = day;
     homes.push({ code, from: day, to: null, nights });
   });
-  const result: Residence = { flights, before, after, homes };
-  cache.set(archive, result);
-  return result;
+  return homes;
+}
+
+// The homes the reader gave, carried by every flight (server/homes.ts).
+function statedResidence(flights: Flight[]): Residence {
+  const stretches: Stretch[] = [{ at: [flights[0].origin], nights: BEFORE_NIGHTS }, ...flights.map((flight, index) => {
+    const next = flights[index + 1];
+    return { at: [flight.destination], nights: next ? Math.max(0, dayOf(next.date) - arrivalDay(flight)) : AFTER_NIGHTS };
+  })];
+  const home = [flights[0].homes![0], ...flights.map((flight) => flight.homes![1])];
+  return { flights, before: flights.map((flight) => flight.homes![0]), after: flights.map((flight) => flight.homes![1]), homes: spans(flights, home, stretches) };
+}
+
+// The homes to show: the reader's own list where there is one, whether or not a
+// flight says so (a home between two others, one moved to since the last
+// flight), else the ones read from the flights.
+export function homesOf({ flights, homes: stated = [], asOf }: { flights: Flight[]; homes?: StatedHome[]; asOf: number }): Home[] {
+  const { homes, flights: sorted } = residenceOf(flights);
+  if (!stated.length || !sorted.length) return homes;
+  const today = new Date(asOf).toISOString().slice(0, 10), begins = sorted[0].date;
+  const told = stated.filter((home) => home.from <= today);
+  return told.map((home, index) => {
+    const from = home.from || begins, to = told[index + 1]?.from ?? null;
+    // The nights of a home the record shows as one are shared out over the days it covers.
+    const during = (other: Home) => {
+      const start = dayOf(other.from), end = dayOf(other.to ?? today), shared = Math.min(end, dayOf(to ?? today)) - Math.max(start, dayOf(from));
+      return near(other.code, home.code) && end > start ? other.nights * Math.max(0, shared) / (end - start) : 0;
+    };
+    return { code: home.code, from, to, nights: Math.round(homes.reduce((sum, other) => sum + during(other), 0)) };
+  }).filter((home) => !home.to || home.to > begins);
 }
 
 // The home on a given day, as an airport code.

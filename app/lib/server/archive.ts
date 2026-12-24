@@ -1,14 +1,19 @@
 import { cache } from "react";
 import demoSource from "../../data/flights.example.json";
 import { registerAtlas } from "../atlas";
-import type { Aircraft, Archive, Flight, FlightOperation, Link, Pair, Person, TimeSource, Viewer } from "../data";
+import type { Aircraft, Archive, Flight, FlightOperation, Link, Pair, Person, Portrait, StatedHome, TimeSource, Viewer } from "../data";
 import { toneBeside } from "../palette";
+import { buildTrips } from "../trips";
 import { atlasFor } from "./gazetteer";
 import { departureOf, landingOf } from "./landing";
 import { legacyRecord, sameFlight, travellersOf, type FlightRecord, type LegacyArchive } from "./records";
 import "./seed";
 import { currentUser, guestDaysLeft, type User } from "./auth";
 import { database } from "./db";
+import { actingFor, adminOf, pageCookies } from "./admin/access";
+import { findings } from "./admin/audit";
+import { statedHomes, withHomes } from "./homes";
+import "./derive";
 import { linkBetween, linksOf, waitingFor, type Linked } from "./links";
 
 type Row = {
@@ -87,10 +92,17 @@ const landedPairs = (pairs: Map<string, string>, flights: Flight[], asOf: number
 
 const newestFirst = (a: Flight, b: Flight) => b.date.localeCompare(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-function withAtlas<T extends { flights: Flight[] }>(value: T) {
-  const archive = { ...value, ...atlasFor(value.flights) };
+function withAtlas<T extends { flights: Flight[]; homes?: StatedHome[] }>(value: T) {
+  const archive = { ...value, ...atlasFor(value.flights, value.homes) };
   registerAtlas(archive);
   return archive;
+}
+
+// Which home each flight left from and led to. Two airports are near each
+// other only once their positions are known, so those come first.
+function atHome(flights: Flight[], homes: StatedHome[]) {
+  registerAtlas(atlasFor(flights, homes));
+  return withHomes(flights, homes);
 }
 
 const personOf = (user: Pick<User, "id" | "name" | "label" | "tone">): Person => ({ id: user.id, name: user.name, label: user.label, tone: user.tone });
@@ -100,16 +112,16 @@ function linkOf(owner: Person, linked: Linked, together: number): Link {
 }
 
 // The reader's own flights, each marked with the links who logged it too.
-function archiveFor(owner: Person, mine: FlightRecord[], links: { linked: Linked; records: FlightRecord[] }[], asOf: number): Archive {
+function archiveFor(owner: Person, mine: FlightRecord[], links: { linked: Linked; records: FlightRecord[] }[], asOf: number, homes: StatedHome[] = []): Archive {
   const marks = new Map<string, string[]>();
   const paired = links.map(({ linked, records }) => {
     const pairs = sharedFlights(mine, records);
     for (const id of pairs.keys()) marks.set(id, [...(marks.get(id) ?? []), linked.id]);
     return { linked, pairs };
   });
-  const flights = mine.map((record) => toFlight(record, asOf, { with: marks.get(record.id) })).sort(newestFirst);
+  const flights = atHome(mine.map((record) => toFlight(record, asOf, { with: marks.get(record.id) })).sort(newestFirst), homes);
   const summaries = paired.map(({ linked, pairs }) => linkOf(owner, linked, landedPairs(pairs, flights, asOf)));
-  return withAtlas({ owner, links: summaries, flights, asOf });
+  return withAtlas({ owner, links: summaries, flights, asOf, ...(homes.length ? { homes } : {}) });
 }
 
 // Two people's page: the flights both logged (as the reader's copies), and,
@@ -175,12 +187,21 @@ export function sharedArchive(slug: string): Archive | null {
       return open;
     })
     .sort(newestFirst);
-  return withAtlas({ owner: personOf(owner), links: [], flights, asOf });
+  return withAtlas({ owner: personOf(owner), links: [], flights, asOf, portrait: portraitOf(atHome(flights, statedHomes(owner.id))) });
+}
+// What a public page draws beside the routes. Only round trips are listed: a
+// move or a flight home names where the owner lives, and a trip still open
+// says roughly where they are now. No home leaves this function as one, not
+// even a home the owner wrote down and never flew to. The routes themselves
+// still show where someone sets out from, and the settings page says so.
+function portraitOf(flights: Flight[]): Portrait {
+  const trips = buildTrips(flights).filter((trip) => trip.kind === "round");
+  return { trips: trips.map(({ id, origin, stays, destination, gaps, start, end, nights, km, minutes, year, flights: legs }) => ({ id, origin, stays, destination, gaps, start, end, nights, km, minutes, year, flights: legs.map((flight) => flight.id) })) };
 }
 export const loadShared = cache(async (slug: string) => sharedArchive(slug));
 
 export function userArchive(user: User): Archive {
-  return archiveFor(personOf(user), recordsOf(user.id), linksOf(user.id).map((linked) => ({ linked, records: recordsOf(linked.id) })), Date.now());
+  return archiveFor(personOf(user), recordsOf(user.id), linksOf(user.id).map((linked) => ({ linked, records: recordsOf(linked.id) })), Date.now(), statedHomes(user.id));
 }
 
 export function pairOf(user: User | null, otherId: string): Pair | null {
@@ -201,8 +222,14 @@ export function viewerOf(user: User): Viewer {
 export const loadSession = cache(async () => {
   // Opening the database also applies a waiting first-run seed.
   database();
-  const user = await currentUser();
-  return user ? { user, viewer: viewerOf(user), archive: userArchive(user) } : { user: null, viewer: null, archive: demoArchive() };
+  const own = await currentUser();
+  if (!own) return { user: null, viewer: null, archive: demoArchive(), admin: null };
+  // The admin sees the count of what waits for them, or someone else's archive as its owner does.
+  const cookie = await pageCookies();
+  const admin = adminOf(own, cookie), other = actingFor(admin, cookie);
+  const user = other ?? own;
+  const viewer: Viewer = { ...viewerOf(user), ...(admin ? { admin: findings().open.length } : {}), ...(other ? { acting: true } : {}) };
+  return { user, viewer, archive: userArchive(user), admin };
 });
 
 // The page two people share, for this request's reader.

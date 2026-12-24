@@ -91,9 +91,8 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
 
 .countries small {

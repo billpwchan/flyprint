@@ -43,6 +43,10 @@ export function zoneFrom(cookieHeader: string) {
   }
 }
 
+export async function zoneHere() {
+  return zoneFrom((await headers()).get("cookie") ?? "");
+}
+
 export async function requestLocale() {
   const request = await headers();
   return localeFrom(request.get("cookie") || "", request.get("accept-language") || "", request.get(LOCALE_HEADER));

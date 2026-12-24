@@ -17,8 +17,14 @@ Wikidata: https://www.wikidata.org/wiki/Wikidata:Licensing
 Soaring Symbols: https://github.com/anhthang/soaring-symbols
 OpenCC: https://github.com/BYVoid/OpenCC
 
-导入时使用的机场位置、所在国家与 IANA 时区由 mwgg/Airports 生成（MIT 许可，Copyright (c) mwgg）。
+机场表（位置、所在国家、代码与 IANA 时区）以公共领域的 OurAirports 为准，时区与城市名来自 mwgg/Airports（MIT 许可，Copyright (c) mwgg）。生成方式见 scripts/build-airports.mjs。
 mwgg/Airports: https://github.com/mwgg/Airports
+
+按航班号补全航线用的时刻表由 vradarserver/standing-data 生成（CC0）：当前航线，加上 2023 年起每年一份的旧航线。它只用来给出建议，标明后由使用者核对。生成方式见 scripts/build-routes.mjs。
+vradarserver/standing-data: https://github.com/vradarserver/standing-data
+
+PDF 里的文字由 Apache-2.0 许可的 PDF.js（pdfjs-dist）在服务器上读取。
+PDF.js: https://github.com/mozilla/pdf.js
 
 网页地球的昼夜照片来自 NASA：白天是 Blue Marble Next Generation（12 月，含地形与海底地形），夜晚是 Black Marble 2016，均为公共领域；public/earth/*.webp 由 scripts/build-web-earth.sh 缩放生成。
 NASA Visible Earth: https://visibleearth.nasa.gov/collection/1484/blue-marble

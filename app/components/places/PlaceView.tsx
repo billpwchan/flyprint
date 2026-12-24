@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { citiesIn, connectionsOf } from "../../lib/footprint";
 import { airportName, type Locale } from "../../lib/i18n";
-import { cityOf, coordinatesOf, countryName, metroOf } from "../../lib/places";
+import { airportLabel, cityOf, coordinatesOf, countryName, metroOf } from "../../lib/places";
 import { pathPoints } from "../../lib/network";
 import { buildTrips, isAway } from "../../lib/trips";
 import { formatDate, formatNumber, ui } from "../../lib/copy";
@@ -18,7 +18,7 @@ import TripRow from "../common/TripRow";
 import { Figures, useTitle } from "../common/Lens";
 import CountryMark from "../common/CountryMark";
 import { CityHero, ImageryCredit } from "../common/CityImage";
-import { residenceOf, type Home } from "../../lib/residence";
+import { homesOf, type Home } from "../../lib/residence";
 import { toneColor } from "../../lib/palette";
 import common from "../common/common.module.css";
 import own from "./PlaceView.module.css";
@@ -31,7 +31,7 @@ export default function PlaceView({ metro, runways }: { metro: string; runways: 
   const { locale } = useLocale();
   const text = ui[locale];
   const { setPreview } = useStage();
-  const { flights, ahead, all, owner } = useArchive();
+  const archive = useArchive(), { flights, ahead, all, owner } = archive;
   const clock = useClock();
   const city = useMemo(() => citiesIn(flights).get(metro) ?? null, [flights, metro]);
   // A city only booked so far still has a page: when the first visit is, and its airports.
@@ -44,7 +44,7 @@ export default function PlaceView({ metro, runways }: { metro: string; runways: 
   const [expanded, setExpanded] = useState(false);
   // Nights spent here away from home, and the spans this was home.
   const nights = useMemo(() => trips.reduce((sum, trip) => sum + trip.gaps.filter((gap) => gap.kind === "stay" && metroOf(gap.at) === metro).reduce((total, gap) => total + gap.nights, 0), 0), [trips, metro]);
-  const lived = useMemo(() => residenceOf(flights).homes.filter((home) => metroOf(home.code) === metro), [flights, metro]);
+  const lived = useMemo(() => homesOf(archive).filter((home) => metroOf(home.code) === metro), [archive, metro]);
 
   const scene = useMemo<Scene>(() => ({
     flights,
@@ -69,7 +69,7 @@ export default function PlaceView({ metro, runways }: { metro: string; runways: 
   const n = (value: number) => formatNumber(value, locale);
   const airportList = [...place.airports.entries()].sort((a, b) => b[1] - a[1]);
   const lead = city
-    ? (city.arrivals > 1 ? text.place.lead(formatDate(city.first, locale), formatDate(city.last, locale), n(city.arrivals)) : text.place.once(formatDate(city.first, locale)))
+    ? (city.first !== city.last ? text.place.lead(formatDate(city.first, locale), formatDate(city.last, locale)) : text.place.once(formatDate(city.first, locale)))
     : nextArrival ? planUi[locale].firstVisit(formatDate(nextArrival.date, locale)) : "";
   const nextLine = city && nextArrival ? planUi[locale].nextVisit(formatDate(nextArrival.date, locale)) : "";
   const surveyed = airportList.map(([code]) => code).filter((code) => runways[code]?.runways.length);
@@ -182,12 +182,4 @@ function livedLine(homes: Home[], locale: Locale) {
   if (locale === "en") return `Home ${joined}`;
   const here = locale === "zh-Hant" ? "住在這裡" : "住在这里";
   return homes.length === 1 && !homes[0].to ? `${joined}${here}` : `${joined} ${here}`;
-}
-
-// "Pudong", not "Shanghai Pudong International", beside a heading that already says Shanghai.
-function airportLabel(code: string, locale: Locale) {
-  const full = airportName(code, locale, code);
-  const city = cityOf(code, locale);
-  const short = full.replace(city, "").replace(/\b(International|Airport)\b/g, "").replace(/国际|國際|机场|機場/g, "").replace(/^[\s–—-]+|[\s–—-]+$/g, "").trim();
-  return short || full;
 }

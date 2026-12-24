@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Search, UserRound } from "lucide-react";
+import { Plus, Search, UserRound } from "lucide-react";
 import MapStage from "../stage/MapStage";
 import { StageProvider, useStage } from "../stage/StageContext";
 import { useLocale } from "../LocaleProvider";
@@ -12,12 +12,14 @@ import { formatNumber, ui } from "../../lib/copy";
 import { brandName, localeOptions, type Locale } from "../../lib/i18n";
 import { useArchive, useViewer } from "../ArchiveProvider";
 import { toneColor } from "../../lib/palette";
-import { accountUi } from "../../lib/copy-account";
+import { accountUi, errorText } from "../../lib/copy-account";
 import { publicUi } from "../../lib/copy-public";
-import { call, reload } from "../account/api";
+import { call, reload, showing } from "../account/api";
 import { arrive, rememberScroll, scrollFor } from "./navigation";
 import { useBrowsedYear } from "./address";
+import { TRIAL_ENDS } from "../common/Lens";
 import Palette from "./Palette";
+import { flightRestored, useRemoved } from "./removed";
 import styles from "./Shell.module.css";
 
 // The three parts the app has: the trips, the flights one by one, and the
@@ -33,6 +35,13 @@ const PHONE = "(max-width: 760px)";
 const FORMS = /^\/(login|signup|import|settings|join)(\/|$)/;
 
 export default function Shell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() ?? "/";
+  const viewer = useViewer();
+  const shown = viewer && (viewer.admin !== undefined || viewer.acting) ? viewer.id : null;
+  useEffect(() => showing(shown), [shown]);
+  // The admin pages draw their own window. Only for a browser that may open
+  // them: to anyone else the address is a page that does not exist.
+  if (viewer?.admin !== undefined && /^\/admin(\/|$)/.test(pathname)) return children;
   return (
     <StageProvider>
       <ShellFrame>{children}</ShellFrame>
@@ -44,6 +53,7 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const { locale, setLocale } = useLocale();
+  const viewer = useViewer();
   const text = ui[locale];
   const year = useBrowsedYear();
   const [searching, setSearching] = useState(false);
@@ -81,6 +91,7 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
             <span>{text.search.open}</span>
             <kbd aria-hidden="true">⌘K</kbd>
           </button>
+          {viewer && !pathname.startsWith("/s/") ? <Link href="/import" className={styles.add} aria-label={accountUi[locale].menu.import} title={accountUi[locale].menu.import} aria-current={pathname === "/import" ? "page" : undefined}><Plus aria-hidden="true" /></Link> : null}
           <LanguageSwitch locale={locale} onChange={setLocale} label={text.language} />
           <AccountMenu locale={locale} onLocale={setLocale} />
         </div>
@@ -115,7 +126,48 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
+      <Acting locale={locale} />
+      <Removed locale={locale} />
       {searching ? <Palette onClose={() => setSearching(false)} onGo={(href) => { setSearching(false); router.push(href); }} /> : null}
+    </div>
+  );
+}
+
+// Someone else's archive, open in the admin's hands: whose it is, and the way out.
+function Acting({ locale }: { locale: Locale }) {
+  const viewer = useViewer();
+  const { owner } = useArchive();
+  if (!viewer?.acting) return null;
+  const text = accountUi[locale];
+  const leave = async () => { await call("/api/admin", { method: "POST", body: { do: "leave" } }); reload(`/admin/people/${viewer.id}`); };
+  return (
+    <div className={styles.acting} role="status" style={{ "--tone": toneColor(owner.tone) } as React.CSSProperties}>
+      <i aria-hidden="true" /><span>{text.menu.actingIn(viewer.trial === null ? viewer.name : text.trial.name)}</span><button type="button" onClick={leave}>{text.menu.actingBack}</button>
+    </div>
+  );
+}
+
+// A flight just deleted, and the way to have it back.
+function Removed({ locale }: { locale: Locale }) {
+  const router = useRouter();
+  const { notice } = useRemoved();
+  const [failed, setFailed] = useState<{ id: string; error: string } | null>(null);
+  const text = accountUi[locale];
+  const restore = async () => {
+    if (!notice) return;
+    const result = await call(`/api/flights/${encodeURIComponent(notice.id)}`, { method: "POST" });
+    if (!result.ok) { setFailed({ id: notice.id, error: result.error }); return; }
+    flightRestored(notice.id, notice.name);
+    router.refresh();
+  };
+  return (
+    <div className={styles.notice} role="status">
+      {notice ? (
+        <p key={`${notice.id}${notice.back}`}>
+          <span>{failed?.id === notice.id ? errorText(text, failed.error) : notice.back ? text.flight.putBackDone(notice.name) : text.flight.deleted(notice.name)}</span>
+          {notice.back ? null : <button type="button" onClick={restore}>{text.flight.putBack}</button>}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -181,7 +233,8 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", key); };
   }, [open]);
   const here = pathname === "/login" || pathname === "/signup" ? "/" : pathname;
-  const signOut = async () => { await call("/api/auth/logout", { method: "POST" }); reload("/"); };
+  // A trial ended on purpose needs no explaining later.
+  const signOut = async () => { await call("/api/auth/logout", { method: "POST" }); try { localStorage.removeItem(TRIAL_ENDS); } catch { /* nothing kept */ } reload("/"); };
   // Ending a trial deletes it, so it asks twice.
   const [ending, setEnding] = useState(false);
   if (!open && ending) setEnding(false);
@@ -213,11 +266,14 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
                   <i aria-hidden="true" />{words.pair.title(link.name)}<small>{formatNumber(link.together, locale)}</small>
                 </Link>
               ))}
+              {viewer.admin !== undefined ? <Link role="menuitem" href="/admin" className={styles.admin}>{text.menu.admin}{viewer.admin ? <small>{formatNumber(viewer.admin, locale)}</small> : null}</Link> : null}
               {viewer.invites ? <Link role="menuitem" href="/settings#links" className={styles.invites}>{text.menu.invites(formatNumber(viewer.invites, locale))}</Link> : null}
               <Link role="menuitem" href="/import">{text.menu.import}</Link>
-              <Link role="menuitem" href="/settings#share">{publicUi[locale].share.entry}</Link>
-              <Link role="menuitem" href="/settings">{text.menu.settings}</Link>
-              <button role="menuitem" type="button" onClick={signOut}>{text.menu.signOut}</button>
+              {viewer.acting ? null : <>
+                <Link role="menuitem" href="/settings#share">{publicUi[locale].share.entry}</Link>
+                <Link role="menuitem" href="/settings">{text.menu.settings}</Link>
+                <button role="menuitem" type="button" onClick={signOut}>{text.menu.signOut}</button>
+              </>}
             </>
           ) : (
             <>

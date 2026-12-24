@@ -67,8 +67,11 @@ The interface is in English, Simplified Chinese and Traditional Chinese, and it 
 | :--- | :--- |
 | Flighty, Flightradar24 and OpenFlights exports, and Flyprint's own | Parsed directly |
 | Apple Wallet boarding passes (`.pkpass`), calendar files (`.ics`), a pasted boarding-pass barcode | IATA BCBP and iCalendar |
-| Any CSV or Excel sheet | Common English and Chinese column names directly; anything else goes to Claude |
+| Any CSV or Excel sheet | Read directly, whatever the columns are called in English or Chinese; only a sheet it cannot make sense of goes to Claude |
+| China's border record (出入境记录), as the PDF or pasted text | Read on the server, never by Claude; names and document numbers are not kept |
 | Screenshots from airline and travel apps (Umetrip / 航旅纵横 included, long screenshots too), PDF and OFD e-tickets, booking emails | Read by Claude with structured outputs; long screenshots are cut into pieces in the browser first |
+
+A row with only a flight number, or only city names, gets its airports from a built-in timetable (380,000 flight numbers, CC0) for you to confirm.
 
 Before anything is saved, you see what was found: flights you already have, cancelled ones, ones not flown yet and ones missing a detail, drawn on the globe. Re-import a booking whenever it changes. A new time or seat updates the flight, a cancellation removes it, and a rebooking replaces it. Every import can be undone. Single flights can also be added or edited by hand.
 
@@ -83,7 +86,7 @@ docker compose up -d
 Open http://localhost:3000 and create an account. The image runs on amd64 and arm64.
 
 - **Your data** lives in the `flyprint-data` volume: one SQLite database. The server keeps a daily copy there for 7 days.
-- **Screenshots and PDFs** need `ANTHROPIC_API_KEY` in a `.env` file next to `compose.yaml`. Every other format imports without it.
+- **Screenshots and PDFs** need `ANTHROPIC_API_KEY` in a `.env` file next to `compose.yaml`. Every other format imports without it. An optional `ANTHROPIC_API_KEY_BACKUP` takes over when the first key runs out of credit.
 - **Public pages and link previews** need `FLYPRINT_ORIGIN` set to the address people use.
 - **Password reset by email** turns on with `RESEND_API_KEY` and `MAIL_FROM`.
 
@@ -122,7 +125,7 @@ Bill Chan built Flyprint with AI coding agents, mostly Claude Code. He set the d
 
 ## Privacy and limits
 
-Screenshots, PDFs and any table Flyprint cannot parse itself go to Anthropic to be read; the import page says so before you upload. Files Flyprint reads itself (Flighty exports, calendars, boarding passes) stay on the server, except that the codes of airports and airlines it has no names for yet, with their English names from the built-in tables, go to Claude for names in three languages. No dates, flight numbers or names of people go with them. Aircraft photos load in the browser straight from Planespotters. For weather, the server asks Open-Meteo for an airport and a date, never a person. City pictures are fetched by the server from EOX once per city and kept, so EOX never sees a reader. Details are in [docs/PRIVACY.md](docs/PRIVACY.md).
+Screenshots, PDFs and any table Flyprint cannot parse itself go to Anthropic to be read; the import page says so before you upload. Files Flyprint reads itself (Flighty exports, spreadsheets with any column names, calendars, boarding passes, Chinese border records) stay on the server, except that the codes of airports and airlines it has no names for yet, with their English names from the built-in tables, go to Claude for names in three languages. No dates, flight numbers or names of people go with them. Aircraft photos load in the browser straight from Planespotters. For weather, the server asks Open-Meteo for an airport and a date, never a person. City pictures are fetched by the server from EOX once per city and kept, so EOX never sees a reader. Details are in [docs/PRIVACY.md](docs/PRIVACY.md).
 
 Flyprint is not a live flight tracker: it has no delay alerts or gate changes. A linked page covers two people at a time. Airport and aircraft reference data are local snapshots. The globe needs a browser with WebGL.
 

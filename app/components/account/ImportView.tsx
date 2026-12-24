@@ -6,8 +6,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardPaste, PenLine, Plus } from "lucide-react";
 import { accountUi, errorText, type AccountCopy } from "../../lib/copy-account";
 import { formatDate, formatNumber } from "../../lib/copy";
+import { citiesIn, countriesIn } from "../../lib/footprint";
 import { registerAtlas } from "../../lib/atlas";
-import { cityOf } from "../../lib/places";
+import { airportLabel, cityOf } from "../../lib/places";
 import { pathPoints } from "../../lib/network";
 import type { Archive, Flight } from "../../lib/data";
 import { brandName, type Locale } from "../../lib/i18n";
@@ -16,8 +17,9 @@ import { useLocale } from "../LocaleProvider";
 import { useArchive, useViewer } from "../ArchiveProvider";
 import { useScene, useStage, type Scene } from "../stage/StageContext";
 import { useTitle } from "../common/Lens";
-import { call, reload } from "./api";
-import FlightForm from "../flight/FlightForm";
+import { call } from "./api";
+import FlightForm, { type Saved } from "../flight/FlightForm";
+import AirportInput from "../flight/AirportInput";
 import { Consent } from "./AuthView";
 import { publicUi } from "../../lib/copy-public";
 import base from "./Account.module.css";
@@ -29,7 +31,7 @@ type Draft = { id: string; status: Status; sources: SourceReport[]; added: numbe
 type Edit = { include?: boolean; fields: Partial<Fields> };
 
 const BLOCKING = new Set(["date", "origin", "destination", "same_airport"]);
-const ACCEPT = "image/*,.pdf,.ofd,.csv,.tsv,.txt,.json,.xlsx,.ics,.eml,.pkpass,.html,.htm,.xml";
+const ACCEPT = "image/*,.pdf,.ofd,.csv,.tsv,.txt,.json,.xlsx,.xls,.ics,.eml,.pkpass,.html,.htm,.xml";
 
 // A phone's long screenshot is cut into overlapping pieces the model can read
 // at full size; a large photo is scaled down. Anything else goes as it is.
@@ -66,6 +68,8 @@ const size = (bytes: number) => bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFi
 
 const valueOf = (row: DraftRow, edit: Edit | undefined) => ({ ...row.fields, ...edit?.fields });
 const isBlocked = (row: DraftRow) => row.problems.some((problem) => BLOCKING.has(problem));
+// What a reader should look at before saving.
+const needsLook = (row: DraftRow) => row.problems.length > 0 || !row.sure || !!row.filled || !!row.choices?.length || !!row.among || !!row.twin;
 const includedOf = (row: DraftRow, edit: Edit | undefined) => !isBlocked(row) && (edit?.include ?? row.include);
 
 // A row as a flight the globe can draw before it is saved.
@@ -77,7 +81,7 @@ const asFlight = (row: DraftRow): Flight => ({
   ...(row.upcoming ? { arriveAt: Date.parse(`${row.fields.date}T00:00:00Z`) + 2 * 86_400_000 } : {}),
 });
 
-export default function ImportView({ initialId }: { initialId: string | null }) {
+export default function ImportView({ initialId, byHand = false }: { initialId: string | null; byHand?: boolean }) {
   const { locale } = useLocale();
   const text = accountUi[locale];
   const router = useRouter();
@@ -90,13 +94,16 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [pasting, setPasting] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(byHand);
+  // The flight just added by hand, and what the next form starts from.
+  const [added, setAdded] = useState<{ saved: Saved; next: "return" | "another" | null } | null>(null);
   const [pasted, setPasted] = useState("");
   const [busy, setBusy] = useState<"upload" | "save" | "undo" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [open, setOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [only, setOnly] = useState(false);
   const [undone, setUndone] = useState<{ removed: number; restored: number } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const pasteBox = useRef<HTMLTextAreaElement>(null);
@@ -120,6 +127,11 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
     void poll();
     return () => { live = false; clearTimeout(timer); };
   }, [id]);
+
+  // The first upload began a trial. The account menu follows it once the new
+  // address has loaded: a refresh asked for with the address is lost to it.
+  const begun = !viewer && !!draft;
+  useEffect(() => { if (begun) router.refresh(); }, [begun, router]);
 
   // Once saved, a phone's sheet comes down so the new routes show on the globe.
   useEffect(() => {
@@ -169,16 +181,14 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
     if (pasted.trim()) form.append("text", pasted);
     const result = await call<{ id: string }>("/api/imports", { form });
     setBusy(null);
-    if (!result.ok) { setError(result.error); return; }
-    setFiles([]);
-    setPasted("");
+    if (!result.ok) { setError(result.error); if (id) back(); return; }
+    // The files stay at hand until the import is saved, in case it has to run again.
     setPasting(false);
+    setOnly(false);
     setEdits({});
     setDraft(null);
     setId(result.data.id);
     router.replace(`/import?id=${result.data.id}`, { scroll: false });
-    // The upload began a trial: the account menu and the rest of the site follow it.
-    if (!viewer) router.refresh();
   };
 
   // Each edit carries the state the reader was shown, so the server acts only on that.
@@ -193,15 +203,24 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
   };
 
   // A finished edit is checked on the server, which knows airports and times.
-  const finishEdit = async (key: string) => {
+  const finishEdit = (key: string) => {
     setOpen(null);
     // A row that could not be saved joins once fixed; any other keeps its choice.
     const row = rows.find((item) => item.key === key);
     const repaired = row && isBlocked(row) ? { include: true } : {};
-    const next = { ...edits, [key]: { ...edits[key], ...repaired, fields: edits[key]?.fields ?? {} } };
+    return check({ ...edits, [key]: { ...edits[key], ...repaired, fields: edits[key]?.fields ?? {} } });
+  };
+
+  // One of the answers offered under a row: the row takes it and joins.
+  const choose = (key: string, fields: Partial<Fields>) => check({ ...edits, [key]: { include: true, fields: { ...edits[key]?.fields, ...fields } } });
+
+  // A date that reads two ways is settled for the whole file at once.
+  const readDates = (source: string, other: boolean) => check({ ...edits, ...Object.fromEntries(rows.filter((row) => row.candidate.other && row.sources.includes(source)).map((row) => [row.key, { ...edits[row.key], fields: { ...edits[row.key]?.fields, date: other ? row.candidate.other! : row.candidate.date } }])) });
+
+  const check = async (next: Record<string, Edit>) => {
     setEdits(next);
     const result = await call<{ rows: DraftRow[]; atlas: Draft["atlas"] }>(`/api/imports/${id}`, { body: { action: "check", edits: editsFor(next) } });
-    if (result.ok) adopt(result.data.rows, result.data.atlas);
+    if (result.ok) adopt(result.data.rows, result.data.atlas); else setError(result.error);
   };
 
   const save = async () => {
@@ -213,6 +232,8 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
     if (!result.ok) { setError(result.error); return; }
     const saved = result.data;
     if (saved.changed) { adopt(saved.rows, saved.atlas); setError("changed"); return; }
+    setFiles([]);
+    setPasted("");
     setDraft((current) => current ? { ...current, status: "saved", added: saved.added, updated: saved.updated, removed: saved.removed } : current);
     router.refresh();
   };
@@ -227,7 +248,10 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
     reset();
   };
 
-  const reset = () => {
+  const reset = () => { setFiles([]); setPasted(""); back(); };
+
+  // Back to the start with the files still chosen.
+  const back = () => {
     setId(null);
     setDraft(null);
     setEdits({});
@@ -257,7 +281,23 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
           {adding ? (
             <section className={styles.manual} aria-label={text.flight.addTitle}>
               <p className={base.note}>{text.flight.addLead}</p>
-              <FlightForm onCancel={() => setAdding(false)} onDone={(id) => reload(`/flights/${encodeURIComponent(id)}`)} />
+              {added && !added.next ? (
+                <div className={styles.added} role="status">
+                  <p>{text.flight.added(routeName(added.saved, locale))}</p>
+                  <div className={styles.start}>
+                    <button type="button" className={base.primary} onClick={() => setAdded({ ...added, next: "return" })}>{text.flight.addReturn}</button>
+                    <button type="button" className={base.quiet} onClick={() => setAdded({ ...added, next: "another" })}>{text.flight.addAnother}</button>
+                    <Link href={`/flights/${encodeURIComponent(added.saved.id)}`} className={base.quiet}>{text.flight.see}</Link>
+                  </div>
+                </div>
+              ) : (
+                <FlightForm
+                  key={added ? `${added.saved.id}:${added.next}` : "first"}
+                  prefill={added ? { date: added.saved.date, ...(added.next === "return" ? { origin: added.saved.destination, destination: added.saved.origin } : {}) } : undefined}
+                  onCancel={() => { setAdding(false); setAdded(null); }}
+                  onDone={(_id, _log, saved) => { setAdded({ saved, next: null }); router.refresh(); }}
+                />
+              )}
             </section>
           ) : null}
           {pasting ? <textarea className={base.textarea} style={{ marginTop: 18 }} value={pasted} onChange={(event) => setPasted(event.target.value)} placeholder={text.import.pastePlaceholder} ref={pasteBox} /> : null}
@@ -287,6 +327,7 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
               {text.import.formats.map(([name, detail]) => <p key={name} className={styles.format}><b>{name}</b><span>{detail}</span></p>)}
             </div>
             <p className={base.note} style={{ marginTop: 18 }}>{text.import.umetrip}</p>
+            <p className={base.note} style={{ marginTop: 10 }}>{text.import.border}</p>
             <p className={base.fine} style={{ marginTop: 10 }}>{text.import.privacy}</p>
           </section>
         </>
@@ -310,7 +351,11 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
         <>
           <h1 className={base.title}>{text.import.failed}</h1>
           <p className={base.error} style={{ marginTop: 10 }}>{errorText(text, draft.error)}</p>
-          <div className={styles.start}><button type="button" className={base.primary} onClick={reset}>{text.import.retry}</button></div>
+          <div className={styles.start}>
+            {files.length || pasted.trim() ? <button type="button" className={base.primary} onClick={start} disabled={!!busy}>{busy === "upload" ? text.auth.working : text.import.retrySame}</button> : null}
+            <button type="button" className={files.length || pasted.trim() ? base.quiet : base.primary} onClick={reset}>{text.import.retry}</button>
+            <button type="button" className={base.quiet} onClick={() => { reset(); setAdding(true); }}>{text.flight.add}</button>
+          </div>
           <Sources text={text} locale={locale} sources={draft.sources} />
         </>
       ) : null}
@@ -318,9 +363,27 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
       {phase === "review" && draft ? (
         <>
           <h1 className={base.title}>{rows.length ? (chosen.some((row) => row.state === "update" || row.state === "remove") ? text.import.foundChanges : text.import.found)(formatNumber(rows.length, locale), formatNumber(chosen.length, locale)) : text.import.nothing}</h1>
+          {draft.sources.filter((source) => source.open).map((source) => {
+            // The row the question quotes, so the two readings are of the date it shows.
+            const open = rows.filter((item) => item.candidate.other && item.sources.includes(source.name));
+            const digits = (source.open!.match(/\d+/g) ?? []).map(Number);
+            const row = open.find((item) => [5, 8].every((at) => digits.includes(Number(item.candidate.date.slice(at, at + 2))))) ?? open[0];
+            if (!row) return null;
+            const other = row.fields.date === row.candidate.other;
+            return (
+              <div key={source.name} className={styles.ask} role="group" aria-label={source.open}>
+                <p>{text.import.open(source.open!)}</p>
+                <div className={styles.answers}>
+                  <button type="button" aria-pressed={!other} onClick={() => readDates(source.name, false)}>{formatDate(row.candidate.date, locale)}</button>
+                  <button type="button" aria-pressed={other} onClick={() => readDates(source.name, true)}>{formatDate(row.candidate.other!, locale)}</button>
+                </div>
+              </div>
+            );
+          })}
           {rows.length ? (
             <div className={styles.toolbar}>
               <span>{(["new", "update", "remove", "duplicate", "cancelled", "problem"] as const).map((state) => [state, rows.filter((row) => row.state === state).length] as const).filter(([, count]) => count).map(([state, count]) => `${text.import.state[state]} ${formatNumber(count, locale)}`).join(" · ")}</span>
+              {rows.some(needsLook) && rows.some((row) => !needsLook(row)) ? <button type="button" aria-pressed={only} onClick={() => setOnly(!only)}>{only ? text.import.showAll : text.import.attention(formatNumber(rows.filter(needsLook).length, locale))}</button> : null}
               <button type="button" onClick={() => {
                 const all = chosen.length < rows.filter((row) => !isBlocked(row)).length;
                 setEdits((current) => Object.fromEntries(rows.map((row) => [row.key, { ...current[row.key], include: all, fields: current[row.key]?.fields ?? {} }])));
@@ -328,7 +391,7 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
             </div>
           ) : null}
           <ol className={styles.rows}>
-            {rows.map((row) => (
+            {(only ? rows.filter((row) => needsLook(row) || open === row.key) : rows).map((row) => (
               <Row
                 key={row.key}
                 row={row}
@@ -340,6 +403,7 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
                 onOpen={() => setOpen(open === row.key ? null : row.key)}
                 onField={(field, value) => setField(row.key, field, value)}
                 onDone={() => finishEdit(row.key)}
+                onChoose={(fields) => choose(row.key, fields)}
                 onPreview={(on) => setPreview(on && !isBlocked(row) ? [asFlight(row)] : null)}
               />
             ))}
@@ -356,11 +420,12 @@ export default function ImportView({ initialId }: { initialId: string | null }) 
       {phase === "saved" && draft ? (
         <div className={styles.done}>
           <h1 className={base.title}>{draft.updated || draft.removed ? text.import.savedAll(formatNumber(draft.added, locale), formatNumber(draft.updated ?? 0, locale), formatNumber(draft.removed ?? 0, locale)) : text.import.saved(formatNumber(draft.added, locale))}</h1>
+          {draft.added ? <Tally key={draft.id} flights={lit} text={text} locale={locale} onPlay={setPreview} /> : null}
           <p className={base.lead}>{trial ? text.trial.savedLead : text.import.savedLead}</p>
           {trial ? (
             <div className={styles.start}>
-              <Link href="/" className={base.primary}>{text.trial.view}</Link>
-              <Link href="/signup" className={base.quiet}>{text.trial.keep}</Link>
+              <Link href="/signup" className={base.primary}>{text.trial.keep}</Link>
+              <Link href="/" className={base.quiet}>{text.trial.view}</Link>
               <button type="button" className={base.quiet} onClick={reset}>{text.import.again}</button>
             </div>
           ) : (
@@ -397,16 +462,50 @@ function Sources({ text, locale, sources, pending = false }: { text: AccountCopy
       {sources.map((source, index) => (
         <div key={`${source.name}-${index}`} className={styles.file} data-error={source.error ? "true" : undefined}>
           <strong>{source.name}</strong>
-          <span>{source.error ? errorText(text, source.error) : pending ? size(source.size) : [source.format === "Flyprint" ? brandName[locale] : source.format, source.flights ? text.import.flightsIn(formatNumber(source.flights, locale)) : text.import.read].filter(Boolean).join(" · ")}</span>
+          <span>{source.error ? errorText(text, source.error) : pending ? size(source.size) : [source.format === "Flyprint" ? brandName[locale] : text.import.kinds[source.format] ?? source.format, source.flights ? text.import.flightsIn(formatNumber(source.flights, locale)) : text.import.read].filter(Boolean).join(" · ")}</span>
+          {source.cut || source.skipped || source.unread ? <p>{[source.cut ? text.import.cut(source.cut > 0 ? formatNumber(source.cut, locale) : "") : "", source.skipped ? text.import.skipped(formatNumber(source.skipped, locale)) : "", source.unread ? text.import.unread(formatNumber(source.unread, locale)) : ""].filter(Boolean).join(locale === "en" ? ". " : "。")}</p> : null}
         </div>
       ))}
     </section>
   );
 }
 
-function Row({ row, edit, open, text, locale, onToggle, onOpen, onField, onDone, onPreview }: {
+const routeName = (saved: { flight: string; origin: string; destination: string }, locale: Locale) => [saved.flight, `${cityOf(saved.origin, locale)} → ${cityOf(saved.destination, locale)}`].filter(Boolean).join(" ");
+
+// What the import came to: its routes drawn on the globe in the order they
+// were flown, and a line or two about them.
+function Tally({ flights, text, locale, onPlay }: { flights: Flight[]; text: AccountCopy; locale: Locale; onPlay: (flights: Flight[] | null) => void }) {
+  const [run, setRun] = useState(0);
+  const flown = useMemo(() => flights.filter((flight) => !flight.arriveAt).sort((a, b) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart)), [flights]);
+  const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useEffect(() => {
+    if (flown.length < 2 || still) return;
+    // About four seconds however many there are, a few at a time when there are many.
+    const steps = Math.min(flown.length, 40), pause = Math.min(420, 4000 / steps);
+    let step = 0;
+    const timer = setInterval(() => {
+      step++;
+      if (step > steps) { clearInterval(timer); onPlay(null); return; }
+      onPlay(flown.slice(0, Math.ceil((flown.length * step) / steps)));
+    }, pause);
+    return () => { clearInterval(timer); onPlay(null); };
+  }, [flown, still, onPlay, run]);
+  if (!flown.length) return null;
+  const n = (value: number) => formatNumber(value, locale);
+  const far = flown.reduce((best, flight) => flight.km > best.km ? flight : best, flown[0]);
+  const first = flown[0];
+  return (
+    <div className={styles.tally}>
+      <p>{text.import.tally(n(flown.reduce((sum, flight) => sum + flight.km, 0)), n(countriesIn(flown).length), n(citiesIn(flown).size))}</p>
+      {flown.length > 1 ? <p>{[text.import.longest(cityOf(far.origin, locale), cityOf(far.destination, locale), n(far.km)), text.import.first(formatDate(first.date, locale), cityOf(first.origin, locale), cityOf(first.destination, locale))].join(locale === "en" ? " " : "")}</p> : null}
+      {flown.length > 1 && !still ? <button type="button" onClick={() => setRun(run + 1)}>{text.import.replay}</button> : null}
+    </div>
+  );
+}
+
+function Row({ row, edit, open, text, locale, onToggle, onOpen, onField, onDone, onChoose, onPreview }: {
   row: DraftRow; edit: Edit | undefined; open: boolean; text: AccountCopy; locale: Locale;
-  onToggle: (include: boolean) => void; onOpen: () => void; onField: (field: keyof Fields, value: string) => void; onDone: () => void; onPreview: (on: boolean) => void;
+  onToggle: (include: boolean) => void; onOpen: () => void; onField: (field: keyof Fields, value: string) => void; onDone: () => void; onChoose: (fields: Partial<Fields>) => void; onPreview: (on: boolean) => void;
 }) {
   const fields = valueOf(row, edit);
   const blocked = isBlocked(row);
@@ -417,15 +516,25 @@ function Row({ row, edit, open, text, locale, onToggle, onOpen, onField, onDone,
     : <em>{code || "?"}</em>;
   const times = fields.depart || fields.arrive ? `${fields.depart || "--:--"}–${fields.arrive || "--:--"}${row.arrivalDayOffset > 0 ? `+${row.arrivalDayOffset}` : ""}` : "";
   const tags: { label: string; tone?: "warn" | "muted" }[] = [];
-  if (row.state === "duplicate") tags.push({ label: row.likely ? text.import.likely : text.import.state.duplicate, tone: row.likely ? undefined : "muted" });
+  if (row.twin) tags.push({ label: text.import.twin(row.twin) });
+  else if (row.state === "duplicate") tags.push({ label: row.likely ? text.import.likely : text.import.state.duplicate, tone: row.likely ? undefined : "muted" });
   if (row.state === "cancelled") tags.push({ label: text.import.state.cancelled, tone: "muted" });
   if (row.state === "update") tags.push({ label: text.import.state.update });
   if (row.state === "remove") tags.push({ label: text.import.state.remove, tone: "warn" });
   if (row.upcoming) tags.push({ label: text.import.upcoming });
-  if (!row.sure) tags.push({ label: text.import.unsure, tone: "warn" });
+  if (row.filled) tags.push({ label: row.filled === "old" ? text.import.filledOld : text.import.filled, tone: "warn" });
+  // The routes or airports it could be, each one press away.
+  const asked: { label: string; answers: { key: string; label: string; fields: Partial<Fields>; chosen: boolean }[] }[] = [];
+  if (row.choices && row.choices.length > 1) asked.push({ label: text.import.which, answers: row.choices.map((leg) => ({
+    key: leg.origin + leg.destination, label: `${cityOf(leg.origin, locale)} ${leg.origin} → ${cityOf(leg.destination, locale)} ${leg.destination}`, fields: { origin: leg.origin, destination: leg.destination },
+    chosen: leg.origin === fields.origin && leg.destination === fields.destination,
+  })) });
+  else for (const end of ["origin", "destination"] as const) if (row.among?.[end]?.length) asked.push({ label: text.import.among[end], answers: row.among[end].map((code) => ({ key: code, label: `${airportLabel(code, locale)} ${code}`, fields: { [end]: code }, chosen: fields[end] === code })) });
+  // A question under the row already says what to look at.
+  if (!row.sure && !row.filled && !asked.length && !row.twin) tags.push({ label: text.import.unsure, tone: "warn" });
   const cabin = fields.cabin ? text.flight.cabins[fields.cabin] : "";
   return (
-    <li className={styles.row} data-included={included ? "true" : "false"} data-open={open ? "true" : undefined} onMouseEnter={() => onPreview(true)} onMouseLeave={() => onPreview(false)}>
+    <li className={styles.row} data-included={included || blocked || asked.length ? "true" : "false"} data-open={open ? "true" : undefined} onMouseEnter={() => onPreview(true)} onMouseLeave={() => onPreview(false)}>
       <button type="button" role="checkbox" aria-checked={included} className={styles.check} disabled={blocked} onClick={() => onToggle(!included)} aria-label={`${fields.flight} ${fields.date}`} />
       <div className={styles.main} onClick={onOpen} role="button" tabIndex={0} aria-expanded={open} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); } }}>
         <div className={styles.line}>
@@ -445,14 +554,24 @@ function Row({ row, edit, open, text, locale, onToggle, onOpen, onField, onDone,
             return text.import.change(text.import.field[change.field], shown(change.from), shown(change.to));
           }).join(" · ")}</p>
         ) : null}
-        {row.problems.length ? <p className={styles.problems}>{row.problems.map((problem) => text.import.problem[problem]).join("；")}</p> : null}
+        {row.problems.length && !asked.length ? <p className={styles.problems}>{row.problems.map((problem) => text.import.problem[problem]).join("；")}</p> : null}
       </div>
+      {asked.length && !open ? (
+        <div className={styles.asked}>
+          {asked.map((question) => (
+            <div key={question.label} className={styles.ask} role="group" aria-label={question.label}>
+              <p>{question.label}</p>
+              <div className={styles.answers}>{question.answers.map((answer) => <button key={answer.key} type="button" aria-pressed={answer.chosen} onClick={() => onChoose(answer.fields)}>{answer.label}</button>)}</div>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {open ? (
         <div className={styles.editor}>
           <label><span>{text.import.field.date}</span><input type="date" value={fields.date} onChange={(event) => onField("date", event.target.value)} aria-invalid={row.problems.includes("date") || undefined} /></label>
           <label><span>{text.import.field.flight}</span><input data-code value={fields.flight} onChange={(event) => onField("flight", event.target.value)} maxLength={8} /></label>
-          <label><span>{text.import.field.origin}</span><input data-code value={fields.origin} onChange={(event) => onField("origin", event.target.value)} maxLength={4} aria-invalid={row.problems.includes("origin") || undefined} /></label>
-          <label><span>{text.import.field.destination}</span><input data-code value={fields.destination} onChange={(event) => onField("destination", event.target.value)} maxLength={4} aria-invalid={row.problems.includes("destination") || undefined} /></label>
+          <AirportInput label={text.import.field.origin} value={fields.origin} onChange={(value) => onField("origin", value)} invalid={row.problems.includes("origin")} locale={locale} />
+          <AirportInput label={text.import.field.destination} value={fields.destination} onChange={(value) => onField("destination", value)} invalid={row.problems.includes("destination")} locale={locale} side="end" />
           <label><span>{text.import.field.depart}</span><input type="time" value={fields.depart} onChange={(event) => onField("depart", event.target.value)} /></label>
           <label><span>{text.import.field.arrive}</span><input type="time" value={fields.arrive} onChange={(event) => onField("arrive", event.target.value)} /></label>
           <label><span>{text.import.field.seat}</span><input data-code value={fields.seat} onChange={(event) => onField("seat", event.target.value)} maxLength={5} /></label>

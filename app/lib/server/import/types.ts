@@ -1,4 +1,5 @@
 import type { TimeSource } from "../../data";
+import type { Leg } from "../timetable";
 
 // A flight as a source states it, before codes are checked and times worked out.
 export type Candidate = {
@@ -7,7 +8,18 @@ export type Candidate = {
   seat: string; cabin: string; aircraft: string; registration: string;
   passenger: string; status: "flown" | "upcoming" | "cancelled" | "unknown";
   sure: boolean; source: string;
+  // Minutes in the air as the source gives them; 0 when it does not.
+  minutes?: number;
+  // The same flight's other numbers (a codeshare).
+  also?: string[];
+  // The day read the other way round, when 03/05 could be either.
+  other?: string;
+  // Instants in the zone the source wrote them in, until both airports are known.
+  start?: Moment; end?: Moment;
+  // The day it landed, where the source knows only that (a border record).
+  landed?: string;
 };
+export type Moment = { date: string; time: string; zone: string };
 
 export const blank = (source: string): Candidate => ({
   date: "", flight: "", airline: "", origin: "", destination: "", depart: "", arrive: "", arrivalDate: "",
@@ -44,6 +56,17 @@ export type DraftRow = {
   // Matched only probably: another number on the same day and route, or the same flight a day apart.
   likely?: boolean;
   changes?: Change[];
+  // Read from the flight number rather than from the source; "old" when the
+  // number may have flown another route in that year.
+  filled?: "timetable" | "old";
+  // Routes the number flew, when more than one fits.
+  choices?: Leg[];
+  // The other airports a city's name could mean.
+  among?: { origin?: string[]; destination?: string[] };
+  // Another row of this import on the same day and route under another number.
+  twin?: string;
 };
 
-export type SourceReport = { name: string; size: number; format: string; flights: number; error: string | null };
+// open: a date as written that could be read two ways. cut: rows left unread
+// because the file is longer than one import takes.
+export type SourceReport = { name: string; size: number; format: string; flights: number; error: string | null; open?: string; cut?: number; skipped?: number; unread?: number };

@@ -77,6 +77,32 @@
   letter-spacing: 0.04em;
 }
 
+.add {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--ink-2);
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.8));
+  transition: color 140ms var(--ease), transform 140ms var(--ease);
+}
+
+.add:hover,
+.add[aria-current="page"] {
+  color: var(--ink);
+}
+
+.add:active {
+  transform: scale(0.95);
+}
+
+.add svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.8;
+}
+
 .languageRow {
   display: flex;
   height: 36px;
@@ -617,5 +643,126 @@
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .panel {
     transition-duration: 1ms;
+  }
+}
+
+.menu > a.admin {
+  display: flex;
+  justify-content: space-between;
+}
+
+.admin small {
+  font-size: 12px;
+  color: var(--t);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The admin in someone else's archive: said at the top of the map for as long
+   as it lasts, in that person's colour. */
+.acting {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  left: calc(var(--panel-w) + 24px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100vw - var(--panel-w) - 340px));
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--tone) 16%, rgba(10, 12, 16, 0.92));
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.acting i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 8px var(--tone);
+}
+
+.acting button {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tone);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* What was just deleted, at the foot of the panel. */
+.notice {
+  position: fixed;
+  left: 0;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 30;
+  width: var(--panel-w);
+  padding: 0 var(--gutter);
+  pointer-events: none;
+}
+
+.notice p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 46px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: #1a1d23;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  pointer-events: auto;
+  animation: rise 220ms var(--ease) both;
+}
+
+.notice button {
+  flex: none;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--b);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (max-width: 760px) {
+  .notice {
+    width: 100%;
+  }
+}
+
+@media (max-width: 1100px) {
+  .acting {
+    top: calc(64px + env(safe-area-inset-top));
+    max-width: calc(100vw - var(--panel-w) - 48px);
+  }
+}
+
+@media (max-width: 760px) {
+  .acting {
+    top: calc(62px + env(safe-area-inset-top));
+    left: 14px;
+    right: 14px;
+    justify-content: space-between;
+    max-width: none;
   }
 }

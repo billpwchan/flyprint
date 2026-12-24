@@ -50,6 +50,10 @@ const clockOf = (value: string) => /^\d{2}:\d{2}$/.test(value) ? Number(value.sl
 
 // Minutes on the ground, from two local clocks read in the same place.
 function groundMinutes(landed: Flight, leaving: Flight) {
+  // Without a landing time, the take-off and the time in the air give one.
+  if (clockOf(landed.arrive) === null && landed.departAt !== undefined && leaving.departAt !== undefined && landed.durationMinutes) {
+    return Math.round((leaving.departAt - landed.departAt) / 60_000) - landed.durationMinutes;
+  }
   const down = clockOf(landed.arrive), up = clockOf(leaving.depart);
   if (down === null || up === null) return null;
   return (dayOf(leaving.date) - arrivalDay(landed)) * DAY_MINUTES + up - down;

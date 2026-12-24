@@ -86,7 +86,7 @@ export function buildInsights(list: Flight[]): Insights {
     summary: summarize(list),
     years,
     latest: latestYear && peak ? { year: latestYear.year, count: latestYear.count, previous, peak } : null,
-    topPairs: cityPairs(list).slice(0, 3),
+    topPairs: cityPairs(list).slice(0, 4),
     longest: list.reduce<Flight | null>((best, flight) => !best || flight.km > best.km ? flight : best, null),
     firsts: firstsYear && firstAirports.length && firstVisitYear.size > firstAirports.length ? { year: firstsYear, airports: firstAirports, ids: firstIds } : null,
   };

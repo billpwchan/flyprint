@@ -26,11 +26,25 @@ PORT=3000 HOST=127.0.0.1 node dist/standalone/server.js
 | --- | --- |
 | `FLYPRINT_DATA_DIR` | SQLite 数据库所在目录，默认 `data/app`。容器里挂一个持久卷，例如 `/data` |
 | `ANTHROPIC_API_KEY` | 读取截图、PDF 和陌生格式时调用 Claude。没有它时，Flighty 等导出、表格、登机牌和日历照常导入，图片和 PDF 会提示暂时无法识别 |
+| `ANTHROPIC_API_KEY_BACKUP` | 可选的备用密钥。第一把余额用完、到了用量上限或失效时，同一次请求立刻换这一把；十分钟后再回头试第一把，充值以后自动换回 |
 | `FLYPRINT_ORIGIN` | 站点的公开地址，例如 `https://flyprint.example.com`。公开主页、预览图、站点地图和邮件里的链接都用它；不设时取请求头里的 Host |
+| `FLYPRINT_ADMIN` | 可选。能打开后台 `/admin` 的账户，写它的邮箱或账户编号（`u_…`）。不设就没有后台，见[后台](#后台) |
 | `FLYPRINT_CONTACT` | 隐私政策与使用条款末尾给出的联系邮箱；不设时不显示 |
 | `RESEND_API_KEY`、`MAIL_FROM` | 两个都设置（并设置了 `FLYPRINT_ORIGIN`）时开放“忘记密码”，通过 Resend 发信；`MAIL_FROM` 形如 `Flyprint <no-reply@example.com>`，域名需在 Resend 验证 |
 
 数据目录里是数据库文件（含 WAL），备份时复制整个目录，或用 `sqlite3 waypoint.db "VACUUM INTO '…'"` 取一致的副本；只复制 `waypoint.db` 会漏掉还在 WAL 里的写入。服务每天自己在 `backups/` 里留一份副本，保留 7 天。不要把它放进发布目录或镜像。密钥用权限 600 的环境文件交给容器，不写进 Compose 模板、镜像或仓库。
+
+### 后台
+
+设了 `FLYPRINT_ADMIN` 之后，那个账户可以在 `/admin` 看到所有账户、航班、导入、来源和存储，处理对不上的记录，也可以替别人添加和导入航班。光有密码进不去：浏览器要先用一次性链接授权。还没有任何浏览器被授权时，服务启动后会把链接写进日志：
+
+```bash
+docker logs <容器名> 2>&1 | grep "Admin link"
+```
+
+用那个账户登录，打开链接，按一下“授权这个浏览器”。链接 24 小时内有效，只能用一次。要授权第二个浏览器，在后台“存储”最下面生成新的链接；浏览器丢了，也在那里取消授权。所有授权都丢了时，用那个账户打开 `/admin`，页面上的按钮会把一个新链接写进日志。
+
+每次改动都记在“记录”里，30 天内可以还原。账户设了 `FLYPRINT_ADMIN` 却没有提示链接，多半是邮箱写错了，或者账户还没注册。
 
 ### 第一次启动时建好账户
 
@@ -59,7 +73,7 @@ curl -O https://raw.githubusercontent.com/billpwchan/flyprint/main/compose.yaml
 docker compose up -d
 ```
 
-密钥写在同目录、权限 600 的 `.env` 里（`ANTHROPIC_API_KEY=…`），由 `env_file` 读入，不写进 Compose 文件。
+密钥写在同目录、权限 600 的 `.env` 里（`ANTHROPIC_API_KEY=…`，备用的写 `ANTHROPIC_API_KEY_BACKUP=…`），由 `env_file` 读入，不写进 Compose 文件。
 
 ### 自己构建
 

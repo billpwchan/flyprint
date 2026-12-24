@@ -1,16 +1,17 @@
+import type { Sheet } from "./table";
 import { readZip } from "./zip";
 
 // An uploaded file, read into the form the next step needs: rows of a table,
 // a JSON value, plain text, an image or a PDF for the model, or a pass.
 
 export type Source =
-  | { kind: "table"; name: string; rows: string[][] }
+  | { kind: "table"; name: string; sheets: Sheet[]; format: string; cut?: boolean }
   | { kind: "json"; name: string; value: unknown }
   | { kind: "text"; name: string; text: string }
   | { kind: "image"; name: string; media: "image/png" | "image/jpeg" | "image/webp" | "image/gif"; data: Buffer }
   | { kind: "pdf"; name: string; data: Buffer }
   | { kind: "pass"; name: string; message: string; date: string }
-  | { kind: "unsupported"; name: string; reason: "format" | "empty" | "damaged" | "big" };
+  | { kind: "unsupported"; name: string; reason: "format" | "empty" | "damaged" | "big" | "xls" };
 
 // Nothing past this is read: the model reads at most 30 batches of 60,000
 // characters, and a flight table never needs more rows or columns.
@@ -33,9 +34,9 @@ export function decodeText(data: Buffer) {
 }
 
 export function parseDelimited(text: string): string[][] {
-  const newline = text.indexOf("\n");
-  const firstLine = text.slice(0, newline < 0 ? text.length : newline);
-  const delimiter = [",", "\t", ";"].map((mark) => [mark, firstLine.split(mark).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  // A title may stand on the first line, so several are looked at.
+  const head = text.slice(0, 4000).split("\n").slice(0, 12);
+  const delimiter = [",", "\t", ";"].map((mark) => [mark, head.reduce((sum, line) => sum + line.split(mark).length - 1, 0)] as const).sort((a, b) => b[1] - a[1])[0][0];
   const rows: string[][] = [];
   let row: string[] = [], cell = "", quoted = false, cells = 0;
   for (let index = 0; index < text.length; index++) {
@@ -113,34 +114,51 @@ export function htmlText(html: string) {
 
 const textRuns = (xml: string) => [...elements(xml, "t")].map((part) => part.inner).join("");
 
-function xlsxRows(data: Buffer): string[][] | null {
+// Every sheet of a workbook, in the order its tabs stand, with their names:
+// a sheet per year is the commonest way people keep a flight log.
+function xlsxSheets(data: Buffer): { sheets: Sheet[]; cut: boolean } | null {
   const entries = readZip(data);
   if (!entries) return null;
-  const file = (name: string) => entries.find((entry) => entry.name === name)?.read().toString("utf8") ?? null;
-  const shared = [...elements(file("xl/sharedStrings.xml") ?? "", "si")].map((item) => entities(textRuns(item.inner)));
-  const sheetName = entries.map((entry) => entry.name).filter((name) => /^xl\/worksheets\/sheet\d{1,4}\.xml$/.test(name)).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]))[0];
-  const sheet = sheetName ? file(sheetName) : null;
-  if (!sheet) return null;
+  // Some exporters put every element in a namespace of its own (<x:row>).
+  const file = (name: string) => entries.find((entry) => entry.name === name)?.read().toString("utf8").replace(/<(\/?)x:/g, "<$1") ?? null;
+  const shared = [...elements(file("xl/sharedStrings.xml") ?? "", "si")].map((item) => entities(textRuns(item.inner.replace(/<rPh\b[\s\S]*?<\/rPh>/g, ""))));
+  const attribute = (attributes: string, name: string) => entities(attributes.match(new RegExp(`(?:^|\\s)${name}="([^"]{0,300})"`))?.[1] ?? "");
+  const targets = new Map([...elements(file("xl/_rels/workbook.xml.rels") ?? "", "Relationship")].map(({ attributes }) => [attribute(attributes, "Id"), attribute(attributes, "Target").replace(/^\/?(xl\/)?/, "xl/")]));
+  const listed = [...elements(file("xl/workbook.xml") ?? "", "sheet")].filter(({ attributes }) => !/state="(hidden|veryHidden)"/.test(attributes)).map(({ attributes }) => ({ title: attribute(attributes, "name"), path: targets.get(attribute(attributes, "r:id")) ?? "" })).filter((sheet) => sheet.path);
+  const paths = listed.length ? listed : entries.map((entry) => entry.name).filter((name) => /^xl\/worksheets\/sheet\d{1,4}\.xml$/.test(name)).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0])).map((path) => ({ title: "", path }));
   const column = (letters: string) => [...letters].reduce((sum, char) => sum * 26 + char.charCodeAt(0) - 64, 0) - 1;
-  const rows: string[][] = [];
-  let cells = 0;
-  for (const { inner: rowXml } of elements(sheet, "row")) {
-    const row: string[] = [];
-    for (const { attributes, inner } of elements(rowXml, "c")) {
-      if (attributes.length > 200) continue;
-      const letters = attributes.match(/r="([A-Z]{1,3})\d+"/)?.[1];
-      const index = letters ? column(letters) : row.length;
-      if (index >= MAX_COLUMNS) continue;
-      const type = attributes.match(/t="(\w+)"/)?.[1];
-      const value = elements(inner, "v").next().value?.inner ?? "";
-      const text = type === "s" ? shared[Number(value)] ?? "" : type === "inlineStr" ? entities(textRuns(inner)) : entities(value);
-      row[index] = text.trim();
+  const sheets: Sheet[] = [];
+  let cells = 0, total = 0, cut = false;
+  for (const { title, path } of paths.slice(0, 60)) {
+    const xml = file(path);
+    if (!xml) continue;
+    const rows: string[][] = [];
+    for (const { inner: rowXml } of elements(xml, "row")) {
+      if (total >= MAX_ROWS || cells >= MAX_CELLS) { cut = true; break; }
+      const row: string[] = [];
+      for (const { attributes, inner } of elements(rowXml, "c")) {
+        if (attributes.length > 200) continue;
+        const letters = attributes.match(/r="([A-Z]{1,3})\d+"/)?.[1];
+        const index = letters ? column(letters) : row.length;
+        if (index >= MAX_COLUMNS) continue;
+        const type = attributes.match(/t="(\w+)"/)?.[1];
+        const value = elements(inner, "v").next().value?.inner ?? "";
+        const text = type === "s" ? shared[Number(value)] ?? "" : type === "inlineStr" ? entities(textRuns(inner)) : entities(value);
+        row[index] = text.trim();
+      }
+      const filled = Array.from(row, (value) => value ?? "");
+      if (filled.some(Boolean)) { rows.push(filled); cells += filled.length; total++; }
     }
-    const filled = Array.from(row, (value) => value ?? "");
-    if (filled.some(Boolean)) { rows.push(filled); cells += filled.length; }
-    if (rows.length >= MAX_ROWS || cells >= MAX_CELLS) break;
+    if (rows.length) sheets.push({ title, rows });
   }
-  return rows;
+  return { sheets, cut };
+}
+
+// Rows of a table inside a page or a mail, or pasted from a spreadsheet:
+// lines whose cells are set apart by tabs.
+export function tabbedRows(text: string): string[][] {
+  const rows = text.split(/\r?\n/).filter((line) => line.includes("\t")).slice(0, MAX_ROWS).map((line) => line.split("\t").slice(0, MAX_COLUMNS).map((cell) => cell.trim()));
+  return rows.filter((row) => row.some(Boolean));
 }
 
 // OFD (the format of Chinese e-invoices and itineraries) is a zip of XML pages.
@@ -211,24 +229,28 @@ function sourceOf(name: string, data: Buffer): Source {
   if (startsWith(data, [0x50, 0x4b, 0x03, 0x04])) {
     if (extension === "pkpass") return passSource(name, data);
     if (extension === "ofd") { const text = ofdText(data); return text ? { kind: "text", name, text } : { kind: "unsupported", name, reason: "damaged" }; }
-    const rows = xlsxRows(data);
-    if (rows?.length) return { kind: "table", name, rows };
+    const book = xlsxSheets(data);
+    if (book?.sheets.length) return { kind: "table", name, sheets: book.sheets, format: "Excel", cut: book.cut };
     const names = readZip(data)?.map((entry) => entry.name) ?? [];
     if (names.includes("pass.json")) return passSource(name, data);
     const text = names.some((entry) => /Content\.xml$/i.test(entry)) ? ofdText(data) : null;
     return text ? { kind: "text", name, text } : { kind: "unsupported", name, reason: "format" };
   }
+  // The Excel format from before 2007.
+  if (startsWith(data, [0xd0, 0xcf, 0x11, 0xe0])) return { kind: "unsupported", name, reason: "xls" };
   if (data.includes(0) && !(data[0] === 0xff || data[0] === 0xfe)) return { kind: "unsupported", name, reason: "format" };
   const text = decodeText(data);
   if (text.length <= MAX_JSON && (extension === "json" || /^\s*[[{]/.test(text))) {
     try { return { kind: "json", name, value: JSON.parse(text) }; } catch { /* read as text below */ }
   }
-  if (extension === "csv" || extension === "tsv") return { kind: "table", name, rows: parseDelimited(text) };
+  // Many sites hand out a web page or a CSV under an Excel name.
+  const page = extension === "html" || extension === "htm" || /^\s*<(!doctype|html|table|meta)/i.test(text);
+  if (extension === "csv" || extension === "tsv" || (extension === "xls" && !page)) { const rows = parseDelimited(text); return { kind: "table", name, sheets: [{ title: name, rows }], format: "CSV", cut: rows.length >= MAX_ROWS }; }
   if (extension === "eml" || /^(received|from|mime-version|return-path):/im.test(text.slice(0, 2000))) return { kind: "text", name, text: mailText(text) };
-  if (extension === "html" || extension === "htm" || /^\s*<(!doctype|html)/i.test(text)) return { kind: "text", name, text: htmlText(text) };
+  if (page) return { kind: "text", name, text: htmlText(text) };
   if (extension === "xml") return { kind: "text", name, text: htmlText(text) };
   // A plain text file that is really a table.
   const rows = parseDelimited(text);
-  if (rows.length > 2 && rows[0].length > 3 && rows.every((row) => Math.abs(row.length - rows[0].length) <= 1)) return { kind: "table", name, rows };
+  if (rows.length > 2 && rows[0].length > 3 && rows.every((row) => Math.abs(row.length - rows[0].length) <= 1)) return { kind: "table", name, sheets: [{ title: "", rows }], format: "CSV" };
   return { kind: "text", name, text: text.slice(0, MAX_TEXT) };
 }

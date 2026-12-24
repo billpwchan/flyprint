@@ -5,7 +5,7 @@ import type { Locale } from "./i18n";
 export type LegalDoc = { title: string; updated: string; sections: { heading: string; body: string[] }[] };
 type Legal = { privacy: LegalDoc; terms: LegalDoc; contact: (address: string) => string; other: { privacy: string; terms: string } };
 
-const UPDATED = { hans: "2026 年 11 月 21 日更新", hant: "2026 年 11 月 21 日更新", en: "Updated 21 November 2026" };
+const UPDATED = { hans: "2026 年 12 月 24 日更新", hant: "2026 年 12 月 24 日更新", en: "Updated 24 December 2026" };
 
 const hans: Legal = {
   privacy: {
@@ -15,16 +15,18 @@ const hans: Legal = {
       { heading: "我们保存什么", body: [
         "账户：邮箱、你填的名字、航线颜色，以及密码的加盐散列（我们看不到密码本身）。",
         "试用：不注册就导入时，航班存在一个没有邮箱和密码的试用账户里，7 天内注册或登录就留下，否则连同导入记录一起删除；结束试用会立即删除。",
-        "航班：你导入或填写的日期、航班号、航空公司、航线、起降时间、座位、舱位和机型，以及每次导入的记录。",
+        "航班：你导入或填写的日期、航班号、航空公司、航线、起降时间、座位、舱位和机型，以及每次导入的记录。你填了住过的城市，也会存下来，用来划分旅程。",
         "关系：你和谁联动、各自选择的共享范围，以及公开主页是否打开。",
       ] },
       { heading: "导入时发生什么", body: [
         "上传的文件只在内存里读取，读完即丢弃，不保存原件。",
         "截图、PDF 和无法直接解析的内容会发送给 Anthropic 的 Claude 识别航班，按 Anthropic 的商业服务条款处理。Flighty 等 App 的导出、表格、登机牌、日历和条码在我们的服务器上解析；其中本站还不认识的机场和航司，只把它们的代码（机场连同本站机场表里的英文城市、机场和国家名）交给 Claude 取三种语言的名字，不带日期、航班号或你是谁。",
+        "出入境记录的 PDF、表格和粘贴的文字只在我们的服务器上读，不发给 Claude。只取日期、口岸和航班号；姓名和证件号码不保存。它的截图和扫描件跟别的图片一样，会发给 Claude 识别。",
         "识别结果先作为草稿给你核对，你确认后才保存；放弃导入时草稿一并删除。",
       ] },
       { heading: "谁能看到你的航班", body: [
-        "默认只有你自己。",
+        "在其他用户里，默认谁都看不到。",
+        "本站的维护者能看到存在服务器上的账户资料、航班和导入记录（看不到密码），用来排查问题、帮你修正或补上航班。维护者对你的数据做的每次改动都有记录，保留 30 天，期间可以还原。",
         "联动后，对方能看到你们两人都记了的航班；只有双方都选择“全部航线”，才互相看到各自的其他航线。对方永远看不到你的座位和舱位。任一方可以随时解除。",
         "公开主页需要你自己打开。打开后，拿到链接的人能看到你已经飞过的航线、由它们连成的旅程和城市、当地起降时刻和统计，看不到座位、舱位、和谁同飞和飞机注册号，也看不到还没飞的行程；航班落地 3 天后才出现在公开主页上。关闭后旧链接立即失效。",
       ] },
@@ -36,11 +38,12 @@ const hans: Legal = {
         "地图和航空公司标志都由本站提供，字体用你设备自带的，不加载其他第三方脚本。",
       ] },
       { heading: "Cookie", body: [
-        "必要的三个：登录会话、界面语言、你的时区（用来按你的日历计算到下一班的天数）。另有一个只在你点了带来源标记的链接（地址里有 ref=）进来时才出现：它记下来源的名字，30 天后过期；本站只按来源累计每天的访问、试用和注册人数，不和你的账户关联。没有广告或跨站追踪。",
+        "必要的三个：登录会话、界面语言、你的时区（用来按你的日历计算到下一班的天数）。另有一个只在你点了带来源标记的链接（地址里有 ref=）进来时才出现：它记下来源的名字，30 天后过期；本站只按来源累计每天的访问、试用和注册人数，不和你的账户关联。试用时浏览器还会记下试用到哪天结束，好在过期后告诉你。没有广告或跨站追踪。",
       ] },
       { heading: "存放和保留", body: [
         "数据存放在 AWS 东京区域的服务器上，传输全程加密。",
-        "数据库每天备份一次，保留 7 天。删除账户会立即删除你的航班、导入、会话和联动；备份里的副本最迟 7 天后随备份轮换消失。",
+        "每个登录会记下最近一次使用的时间（精确到小时），用来清理长期没用的登录。",
+        "数据库每天备份一次，保留 7 天。删除账户会立即删除你的航班、导入、会话和联动；备份里的副本最迟 7 天后随备份轮换消失。你删掉的单段航班会留 30 天，方便恢复，之后清除。如果是维护者替你删除的，会另留一份可以还原的副本，7 天后清除。",
       ] },
       { heading: "你可以做什么", body: [
         "在账户设置里随时导出全部航班、修改资料、改密码、关闭公开主页或删除账户。",
@@ -80,16 +83,18 @@ const hant: Legal = {
       { heading: "我們保存甚麼", body: [
         "帳戶：電郵、你填的名字、航線顏色，以及密碼的加鹽雜湊（我們看不到密碼本身）。",
         "試用：不註冊就匯入時，航班存在一個沒有電郵和密碼的試用帳戶裡，7 天內註冊或登入就留下，否則連同匯入記錄一起刪除；結束試用會立即刪除。",
-        "航班：你匯入或填寫的日期、航班號、航空公司、航線、起降時間、座位、艙等和機型，以及每次匯入的記錄。",
+        "航班：你匯入或填寫的日期、航班號、航空公司、航線、起降時間、座位、艙等和機型，以及每次匯入的記錄。你填了住過的城市，也會存下來，用來劃分旅程。",
         "關係：你和誰聯動、各自選擇的共享範圍，以及公開主頁是否開啟。",
       ] },
       { heading: "匯入時發生甚麼", body: [
         "上載的檔案只在記憶體裡讀取，讀完即丟棄，不保存原件。",
         "截圖、PDF 和無法直接解析的內容會傳送給 Anthropic 的 Claude 識別航班，按 Anthropic 的商業服務條款處理。Flighty 等 App 的匯出、表格、登機證、日曆和條碼在我們的伺服器上解析；其中本站還不認識的機場和航空公司，只把它們的代碼（機場連同本站機場表裡的英文城市、機場和國家名）交給 Claude 取三種語言的名稱，不帶日期、航班號或你是誰。",
+        "出入境記錄的 PDF、表格和貼上的文字只在我們的伺服器上讀，不傳給 Claude。只取日期、口岸和航班號；姓名和證件號碼不保存。它的截圖和掃描件跟其他圖片一樣，會傳給 Claude 識別。",
         "識別結果先作為草稿給你核對，你確認後才保存；放棄匯入時草稿一併刪除。",
       ] },
       { heading: "誰能看到你的航班", body: [
-        "預設只有你自己。",
+        "在其他用戶裡，預設誰都看不到。",
+        "本站的維護者能看到存在伺服器上的帳戶資料、航班和匯入記錄（看不到密碼），用來排查問題、幫你修正或補上航班。維護者對你的資料做的每次改動都有記錄，保留 30 天，期間可以還原。",
         "聯動後，對方能看到你們兩人都記了的航班；只有雙方都選擇「全部航線」，才互相看到各自的其他航線。對方永遠看不到你的座位和艙等。任一方可以隨時解除。",
         "公開主頁需要你自己開啟。開啟後，拿到連結的人能看到你已經飛過的航線、由它們連成的旅程和城市、當地起降時刻和統計，看不到座位、艙等、和誰同飛和飛機註冊編號，也看不到還沒飛的行程；航班落地 3 天後才出現在公開主頁上。關閉後舊連結立即失效。",
       ] },
@@ -101,11 +106,12 @@ const hant: Legal = {
         "地圖和航空公司標誌都由本站提供，字體用你裝置內建的，不載入其他第三方腳本。",
       ] },
       { heading: "Cookie", body: [
-        "必要的三個：登入工作階段、介面語言、你的時區（用來按你的日曆計算到下一班的天數）。另有一個只在你點了帶來源標記的連結（網址裡有 ref=）進來時才出現：它記下來源的名稱，30 天後過期；本站只按來源累計每天的瀏覽、試用和註冊人數，不和你的帳戶關聯。沒有廣告或跨站追蹤。",
+        "必要的三個：登入工作階段、介面語言、你的時區（用來按你的日曆計算到下一班的天數）。另有一個只在你點了帶來源標記的連結（網址裡有 ref=）進來時才出現：它記下來源的名稱，30 天後過期；本站只按來源累計每天的瀏覽、試用和註冊人數，不和你的帳戶關聯。試用時瀏覽器還會記下試用到哪天結束，好在過期後告訴你。沒有廣告或跨站追蹤。",
       ] },
       { heading: "存放和保留", body: [
         "資料存放在 AWS 東京區域的伺服器上，傳輸全程加密。",
-        "資料庫每天備份一次，保留 7 天。刪除帳戶會立即刪除你的航班、匯入、工作階段和聯動；備份裡的副本最遲 7 天後隨備份輪換消失。",
+        "每個登入會記下最近一次使用的時間（精確到小時），用來清理長期沒用的登入。",
+        "資料庫每天備份一次，保留 7 天。刪除帳戶會立即刪除你的航班、匯入、工作階段和聯動；備份裡的副本最遲 7 天後隨備份輪換消失。你刪掉的單段航班會留 30 天，方便恢復，之後清除。如果是維護者替你刪除的，會另留一份可以還原的副本，7 天後清除。",
       ] },
       { heading: "你可以做甚麼", body: [
         "在帳戶設定裡隨時匯出全部航班、修改資料、改密碼、關閉公開主頁或刪除帳戶。",
@@ -145,16 +151,18 @@ const en: Legal = {
       { heading: "What we keep", body: [
         "Your account: email, the name you give, your route colour, and a salted hash of your password (never the password itself).",
         "A trial: if you import without signing up, your flights sit in a trial account with no email or password. Sign up or sign in within 7 days and they stay; otherwise they are deleted with their import records. Ending the trial deletes them at once.",
-        "Your flights: the dates, flight numbers, airlines, routes, times, seats, cabins and aircraft you import or enter, and a record of each import.",
+        "Your flights: the dates, flight numbers, airlines, routes, times, seats, cabins and aircraft you import or enter, and a record of each import. If you say where you have lived, that is kept too, to tell your trips apart.",
         "Your connections: who you are linked with, what each of you chose to share, and whether your public page is on.",
       ] },
       { heading: "What happens when you import", body: [
         "Uploaded files are read in memory and then dropped; the originals are never stored.",
         "Screenshots, PDFs and anything that can't be parsed directly are sent to Anthropic's Claude to read the flights, under Anthropic's commercial terms. Exports from apps like Flighty, spreadsheets, boarding passes, calendars and barcodes are parsed on our server; for airports and airlines the site doesn't know yet, only their codes (for an airport, with the English city, airport and country names from the site's own airport table) go to Claude for their names in three languages, with no dates, flight numbers or anything about you.",
+        "The PDF, spreadsheet or pasted text of a Chinese border record is read only on our server and never sent to Claude. We take the dates, ports and flight numbers; names and document numbers are not kept. A screenshot or scan of one goes to Claude like any other picture.",
         "What was read comes back as a draft for you to check, and is saved only when you confirm. Discarding an import deletes the draft.",
       ] },
       { heading: "Who can see your flights", body: [
-        "Only you, by default.",
+        "No other user, by default.",
+        "The person who runs this site can see the account details, flights and imports stored on the server (never your password), to look into problems and to correct or add flights for you. Every change they make to your data is recorded for 30 days and can be put back.",
         "Once you link with someone, they see the flights you both logged; only when both of you choose to share all routes do you see each other's other routes. They never see your seats or cabins. Either of you can unlink at any time.",
         "Your public page is off until you turn it on. Then anyone with the link sees the routes you've flown, the trips and cities they make up, their local take-off and landing times and their totals, but not seats, cabins, who you flew with, aircraft registrations or flights still ahead; a flight appears there only 3 days after it lands. Turning it off retires the link at once.",
       ] },
@@ -166,11 +174,12 @@ const en: Legal = {
         "The map and airline marks are served by this site, text uses your device's own fonts, and no other third-party scripts load.",
       ] },
       { heading: "Cookies", body: [
-        "Three that the site needs: your sign-in session, your language, and your time zone (to count days to your next flight on your own calendar). A fourth appears only if you arrived through a tagged link (one with ref= in it): it holds the name of that source for 30 days, and the site keeps daily totals of visits, trials and sign-ups per source, never tied to your account. No ads or cross-site tracking.",
+        "Three that the site needs: your sign-in session, your language, and your time zone (to count days to your next flight on your own calendar). A fourth appears only if you arrived through a tagged link (one with ref= in it): it holds the name of that source for 30 days, and the site keeps daily totals of visits, trials and sign-ups per source, never tied to your account. During a trial the browser also notes the day it ends, so the site can say so afterwards. No ads or cross-site tracking.",
       ] },
       { heading: "Where it lives and for how long", body: [
         "Data is stored on servers in AWS's Tokyo region and encrypted in transit.",
-        "The database is backed up daily and backups are kept for 7 days. Deleting your account removes your flights, imports, sessions and links at once; copies in backups are gone within 7 days as the backups roll over.",
+        "Each sign-in keeps the time it was last used, to the hour, so that ones nobody uses can be ended.",
+        "The database is backed up daily and backups are kept for 7 days. Deleting your account removes your flights, imports, sessions and links at once; copies in backups are gone within 7 days as the backups roll over. A single flight you delete is kept for 30 days so it can be put back, then cleared. If the person who runs the site deletes it for you, a copy that can be put back is kept for 7 days.",
       ] },
       { heading: "What you can do", body: [
         "In account settings you can export all your flights, edit your details, change your password, turn off your public page or delete your account at any time.",

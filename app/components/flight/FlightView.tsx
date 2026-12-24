@@ -26,6 +26,7 @@ import { countdownText, planUi } from "../../lib/copy-plan";
 import { accountUi, errorText } from "../../lib/copy-account";
 import { call } from "../account/api";
 import FlightForm from "./FlightForm";
+import { flightRemoved } from "../shell/removed";
 import { useScene, type Scene } from "../stage/StageContext";
 import { LegBoard } from "../common/LegBoard";
 import { FlightWeather } from "../common/Weather";
@@ -253,7 +254,7 @@ function FlightActions({ flight }: { flight: Flight }) {
     return (
       <section className={styles.editing} aria-label={text.flight.editTitle}>
         <h2 className={styles.editTitle}>{text.flight.editTitle}</h2>
-        <FlightForm key={flight.id} flight={flight} onCancel={() => setEditing(false)} onDone={() => { setEditing(false); router.refresh(); }} />
+        <FlightForm key={flight.id} flight={flight} onCancel={() => setEditing(false)} onStale={() => router.refresh()} onDone={() => { setEditing(false); router.refresh(); }} />
       </section>
     );
   }
@@ -264,7 +265,7 @@ function FlightActions({ flight }: { flight: Flight }) {
     const result = await call(`/api/flights/${encodeURIComponent(flight.id)}`, { method: "DELETE" });
     if (!result.ok) { setError(result.error); setState("idle"); return; }
     router.push("/log");
-    router.refresh();
+    flightRemoved(flight.id, [flight.flight, `${cityOf(flight.origin, locale)} → ${cityOf(flight.destination, locale)}`].filter(Boolean).join(" "));
   };
   return (
     <p className={styles.remove}>

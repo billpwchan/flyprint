@@ -3,6 +3,7 @@ import { invitations, linksOf } from "../../lib/server/links";
 import { database } from "../../lib/server/db";
 import { flightCount } from "../../lib/server/flights";
 import { importsOf } from "../../lib/server/imports";
+import { tidyLog } from "../../lib/server/admin/record";
 import { body, fail, isSecure, json, signedIn, text } from "../../lib/server/http";
 import { TONES, toneBeside } from "../../lib/palette";
 
@@ -36,5 +37,6 @@ export const DELETE = signedIn(async (request, user) => {
   const stored = findUserByEmail(user.email);
   if (!stored || !(await verifyPassword(text(input.password, 300), stored.password))) return fail("credentials", 401);
   database().prepare("DELETE FROM users WHERE id = ?").run(user.id);
+  tidyLog();
   return json({ ok: true }, 200, { "set-cookie": clearedCookie(isSecure(request)) });
 });

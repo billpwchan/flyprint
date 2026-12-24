@@ -1,5 +1,6 @@
 import carrierMarks from "./carrier-marks.json";
 import type { LngLat } from "./geo";
+import type { Trip } from "./trips";
 
 // One person's archive: every flight on their pages is one they logged.
 // tone indexes palette.tones; label is the short mark they go by.
@@ -18,10 +19,11 @@ export type TimeSource = "recorded" | "historical_schedule" | "estimated";
 // `airline` is the carrier's IATA code (or ICAO when it has none). Times are
 // local "HH:MM", empty when the source did not say; duration is then estimated.
 // `with`: the links who logged the same flight. `side`: set only on a page about two people.
+// `homes`: where they lived before and after it, when they said so themselves.
 // `departAt`: the take-off instant (ms since the epoch), when the departure time is known.
 // `arriveAt`: the landing instant, set only on flights still ahead or landed in
 // the last few days; a flight without it landed long ago.
-export type Flight = { id: string; date: string; year: number; airline: string; flight: string; origin: string; destination: string; depart: string; arrive: string; arrivalDayOffset: number; durationMinutes: number; timeSource: TimeSource; km: number; departAt?: number; arriveAt?: number; aircraft?:Aircraft; operation?:FlightOperation; seat?: string; cabin?: string; with?: string[]; side?: Side };
+export type Flight = { id: string; date: string; year: number; airline: string; flight: string; origin: string; destination: string; depart: string; arrive: string; arrivalDayOffset: number; durationMinutes: number; timeSource: TimeSource; km: number; departAt?: number; arriveAt?: number; aircraft?:Aircraft; operation?:FlightOperation; seat?: string; cabin?: string; with?: string[]; side?: Side; homes?: [before: string, after: string] };
 
 // Names in the three interface languages: Simplified, Traditional, English.
 export type Names = [hans: string, hant: string, en: string];
@@ -32,11 +34,18 @@ export type Place = { city: Names; name: Names; country: string; coordinates: Ln
 export type Atlas = { places: Record<string, Place>; carriers: Record<string, Names>; countries: Record<string, Names> };
 // `asOf`: the instant the server read it, so the first render on both sides
 // agrees on which flights are still ahead.
-export type Archive = Atlas & { owner: Person; links: Link[]; flights: Flight[]; asOf: number };
+// homes: where they said they lived, on their own pages only.
+// portrait: on a public page, its trips and cities, worked out on the server
+// so that nothing it is sent says where the owner lives.
+export type StatedHome = { code: string; from: string };
+export type Portrait = { trips: (Pick<Trip, "id" | "origin" | "stays" | "destination" | "gaps" | "start" | "end" | "nights" | "km" | "minutes" | "year"> & { flights: string[] })[] };
+export type Archive = Atlas & { owner: Person; links: Link[]; flights: Flight[]; asOf: number; homes?: StatedHome[]; portrait?: Portrait };
 
 // invites: link invitations waiting for this reader's answer.
 // trial: days left before an unkept trial account is deleted; null for an account.
-export type Viewer = { id: string; name: string; email: string; label: string; invites: number; trial: number | null };
+// admin: set only where the admin pages open: how many things wait there.
+// acting: the admin has this person's archive open as if it were their own.
+export type Viewer = { id: string; name: string; email: string; label: string; invites: number; trial: number | null; admin?: number; acting?: boolean };
 
 // The page two linked people share: the flights both logged, and each one's
 // own routes when both chose to share them.
