@@ -172,6 +172,10 @@ const MIGRATIONS = [
      key TEXT PRIMARY KEY,
      value TEXT NOT NULL
    );`,
+  // What the sender of an invite link offers to share with whoever accepts it,
+  // and who did: until it expires a used link still leads the two of them to their page.
+  `ALTER TABLE invites ADD COLUMN shares TEXT NOT NULL DEFAULT 'together';
+   ALTER TABLE invites ADD COLUMN used_by TEXT REFERENCES users(id) ON DELETE CASCADE;`,
 ];
 
 let handle: DatabaseSync | null = null;

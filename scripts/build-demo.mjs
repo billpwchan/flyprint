@@ -281,7 +281,8 @@ const free = (who, flights) => { const [from, to] = span(flights); return who.ev
 const archive = [];
 function book(who, flights) {
   for (const id of who) busy[id].push(span(flights));
-  for (const flight of flights) archive.push({ ...flight, who });
+  const trip = archive.at(-1)?.trip + 1 || 1;
+  for (const flight of flights) archive.push({ ...flight, who, trip });
 }
 
 // The story, at fixed points.
@@ -364,6 +365,21 @@ for (let year = 2017; year <= 2026; year++) {
   // Theo: Amsterdam throughout; together with Lin once she lives there.
   fill(["Z"], THEO, year === 2017 ? "2017-03-01" : start, year === 2026 ? ANCHOR : end, quiet ? 2 : 5);
   if (year >= 2023) fill(["B", "Z"], TOGETHER, year === 2023 ? "2023-09-20" : start, year === 2026 ? ANCHOR : end, year === 2023 ? 1 : 4);
+}
+
+// Three times they nearly met before Lisbon: on the same island one summer,
+// in the same terminal one April morning, and two days apart on one beach.
+// Whatever Lin was given for those days makes way.
+for (const [steps, date] of [
+  [[["SHA PEK", 0, 0], ["PEK SHA", 2, 0]], "2018-04-19"],
+  [[["PVG SIN"], ["SIN DPS", "conn", 0], ["DPS SIN", 5], ["SIN PVG", "conn"]], "2018-07-26"],
+  [[["PVG HKT"], ["HKT PVG", 5]], "2019-02-21"],
+]) {
+  const flights = plan(steps, date);
+  const [from, to] = span(flights);
+  const clash = new Set(archive.filter((flight) => flight.who.includes("B") && dayNumber(flight.landedOn) >= from && dayNumber(flight.date) <= to).map((flight) => flight.trip));
+  for (let index = archive.length - 1; index >= 0; index--) if (clash.has(archive[index].trip)) archive.splice(index, 1);
+  book(["B"], flights);
 }
 
 // Each person is in one place at a time: every flight leaves after the last

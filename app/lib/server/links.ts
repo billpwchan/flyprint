@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Sharing } from "../data";
-import { digest, normalizeEmail } from "./auth";
+import { digest, guestDaysLeft, normalizeEmail } from "./auth";
 import { database, now, transaction } from "./db";
 
 // Two accounts can link: one invites the other by email or with a one-time
@@ -9,21 +9,24 @@ import { database, now, transaction } from "./db";
 // other may also see the rest of their routes. Either side can unlink.
 
 type Person = { id: string; name: string; label: string; email: string; tone: number };
-export type Linked = Person & { mine: Sharing; theirs: Sharing };
+// daysLeft: set while the other is still on a trial, after which the link goes with it.
+export type Linked = Person & { mine: Sharing; theirs: Sharing; daysLeft?: number };
 
 // Links and unanswered invitations one account may hold.
 const MAX_LINKS = 20;
 const INVITE_DAYS = 7;
 
 export function linksOf(userId: string): Linked[] {
-  return database().prepare(
-    `SELECT u.id, u.name, u.label, u.email, u.tone, mine.shares AS mine, theirs.shares AS theirs
+  const rows = database().prepare(
+    `SELECT u.id, u.name, u.label, u.email, u.tone, u.guest, u.created_at, mine.shares AS mine, theirs.shares AS theirs
      FROM companions mine
      JOIN companions theirs ON theirs.user_id = mine.companion_id AND theirs.companion_id = mine.user_id AND theirs.status = 'linked'
      JOIN users u ON u.id = mine.companion_id
      WHERE mine.user_id = ? AND mine.status = 'linked'
      ORDER BY mine.created_at, u.id`,
-  ).all(userId) as Linked[];
+  ).all(userId) as (Linked & { guest: number; created_at: number })[];
+  // A trial has no address of its own, only a stand-in nobody should be shown.
+  return rows.map(({ guest, created_at, ...link }) => guest ? { ...link, email: "", daysLeft: guestDaysLeft({ created_at }) } : link);
 }
 
 export const linkBetween = (userId: string, otherId: string) => linksOf(userId).find((link) => link.id === otherId) ?? null;
@@ -41,11 +44,11 @@ export const waitingFor = (userId: string) => (database().prepare("SELECT COUNT(
 const held = (userId: string) => (database().prepare("SELECT COUNT(*) AS count FROM companions WHERE user_id = ?").get(userId) as { count: number }).count;
 const linked = (a: string, b: string) => !!database().prepare("SELECT 1 FROM companions WHERE user_id = ? AND companion_id = ? AND status = 'linked'").get(a, b);
 
-function link(a: string, b: string) {
+function link(a: string, b: string, shares: { a: Sharing; b: Sharing } = { a: "together", b: "together" }) {
   const db = database();
   db.prepare("DELETE FROM companions WHERE (user_id = ? AND companion_id = ?) OR (user_id = ? AND companion_id = ?)").run(a, b, b, a);
   const time = now();
-  db.prepare("INSERT INTO companions (user_id, companion_id, status, shares, created_at) VALUES (?, ?, 'linked', 'together', ?), (?, ?, 'linked', 'together', ?)").run(a, b, time, b, a, time);
+  db.prepare("INSERT INTO companions (user_id, companion_id, status, shares, created_at) VALUES (?, ?, 'linked', ?, ?), (?, ?, 'linked', ?, ?)").run(a, b, shares.a, time, b, a, shares.b, time);
 }
 
 export type InviteResult = "invited" | "linked" | "self" | "unknown" | "already" | "full";
@@ -95,36 +98,63 @@ export function setSharing(userId: string, otherId: string, shares: Sharing) {
 }
 
 // An address to send to someone, signed up or not. It works once, for a week;
-// making a new one retires the last. Only its hash is stored.
-export function inviteToken(userId: string) {
+// making a new one retires the last. Only its hash is stored. shares: what the
+// sender lets the person who accepts see.
+export function inviteToken(userId: string, shares: Sharing = "together") {
   const token = randomBytes(24).toString("base64url");
   const time = now();
   transaction((db) => {
-    db.prepare("DELETE FROM invites WHERE user_id = ? OR expires_at < ?").run(userId, time);
-    db.prepare("INSERT INTO invites (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)").run(digest(token), userId, time, time + INVITE_DAYS * 86_400_000);
+    db.prepare("DELETE FROM invites WHERE (user_id = ? AND used_by IS NULL) OR expires_at < ?").run(userId, time);
+    db.prepare("INSERT INTO invites (token, user_id, created_at, expires_at, shares) VALUES (?, ?, ?, ?, ?)").run(digest(token), userId, time, time + INVITE_DAYS * 86_400_000, shares);
   });
   return token;
 }
 
-export function inviterOf(token: string): { id: string; name: string } | null {
+export type Inviter = { id: string; name: string; shares: Sharing };
+export function inviterOf(token: string): Inviter | null {
   if (!token || token.length > 100) return null;
-  const row = database().prepare("SELECT u.id, u.name, i.expires_at FROM invites i JOIN users u ON u.id = i.user_id WHERE i.token = ?").get(digest(token)) as { id: string; name: string; expires_at: number } | undefined;
-  return row && row.expires_at > now() ? { id: row.id, name: row.name } : null;
+  const row = database().prepare("SELECT u.id, u.name, i.expires_at, i.shares FROM invites i JOIN users u ON u.id = i.user_id WHERE i.token = ? AND i.used_by IS NULL").get(digest(token)) as (Inviter & { expires_at: number }) | undefined;
+  return row && row.expires_at > now() ? { id: row.id, name: row.name, shares: row.shares } : null;
 }
 
-export type JoinResult = { result: "linked" | "already"; with: string } | { result: "self" | "gone" | "full" };
+// The other person, for either of the two a used link brought together.
+export function broughtTogether(token: string, userId: string): string | null {
+  if (!token || token.length > 100) return null;
+  const row = database().prepare("SELECT user_id, used_by FROM invites WHERE token = ? AND used_by IS NOT NULL").get(digest(token)) as { user_id: string; used_by: string } | undefined;
+  const other = row && (row.used_by === userId ? row.user_id : row.user_id === userId ? row.used_by : null);
+  return other && linked(userId, other) ? other : null;
+}
 
-export function join(userId: string, token: string): JoinResult {
+export type JoinResult = { result: "linked" | "already"; with: string } | { result: "self" | "gone" | "full" | "name" };
+
+// Accepting an invite link. shares: what the one accepting lets the sender
+// see. A trial can accept too, once it says what to call it; the link lasts as
+// long as the trial does, or for good once it is kept.
+export function join(user: { id: string; name: string; guest: boolean }, token: string, shares: Sharing = "together", name = ""): JoinResult {
+  const userId = user.id;
   return transaction((db) => {
     const inviter = inviterOf(token);
     if (!inviter) return { result: "gone" };
     if (inviter.id === userId) return { result: "self" };
     if (linked(userId, inviter.id)) return { result: "already", with: inviter.id };
     if (held(userId) >= MAX_LINKS || held(inviter.id) >= MAX_LINKS) return { result: "full" };
-    link(inviter.id, userId);
-    db.prepare("DELETE FROM invites WHERE token = ?").run(digest(token));
+    if (user.guest && !user.name) {
+      const called = name.trim().slice(0, 40);
+      if (!called) return { result: "name" };
+      db.prepare("UPDATE users SET name = ?, label = ? WHERE id = ? AND guest = 1").run(called, Array.from(called)[0].toUpperCase(), userId);
+    }
+    link(inviter.id, userId, { a: inviter.shares, b: shares });
+    db.prepare("UPDATE invites SET used_by = ? WHERE token = ?").run(userId, digest(token));
     return { result: "linked", with: inviter.id };
   });
+}
+
+// A trial's links go to the account it signs in to; one the account already
+// has, or one to itself, stays as it was. The account may hold far more than
+// the trial did, so it starts by sharing only what both logged.
+export function moveLinks(fromId: string, toId: string) {
+  for (const other of linksOf(fromId)) if (other.id !== toId && !linked(toId, other.id) && held(toId) < MAX_LINKS) link(other.id, toId, { a: other.theirs, b: "together" });
+  database().prepare("UPDATE invites SET used_by = ? WHERE used_by = ?").run(toId, fromId);
 }
 
 // Used by the first-run seed, which links two accounts it just created.

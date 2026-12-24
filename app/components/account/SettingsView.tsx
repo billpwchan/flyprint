@@ -17,6 +17,7 @@ import { useScene, type Scene } from "../stage/StageContext";
 import { useTitle } from "../common/Lens";
 import { call, reload } from "./api";
 import styles from "./Account.module.css";
+import InviteLink from "../pair/InviteLink";
 
 type Person = { id: string; name: string; label: string; email: string };
 type ImportSummary = { id: string; createdAt: number; status: "reading" | "ready" | "failed" | "saved" | "undone" | "discarded"; sources: { name: string }[]; added: number; updated?: number; removed?: number };
@@ -195,25 +196,12 @@ function Links({ text, locale, account, onChanged }: { text: AccountCopy; locale
   const [email, setEmail] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const [armed, setArmed] = useState<string | null>(null);
-  const [invite, setInvite] = useState<{ state: "idle" | "making" | "copied" | "shown"; url: string }>({ state: "idle", url: "" });
   const act = async (body: Record<string, string>, done: string | null = null) => {
     setState({ busy: true, error: null, done: null });
     const result = await call<{ result?: string }>("/api/links", { body });
     setState({ busy: false, error: result.ok ? null : result.error, done: result.ok ? (result.data.result === "linked" ? text.settings.linked : done) : null });
     setArmed(null);
     if (result.ok) { setEmail(""); onChanged(); }
-  };
-  const makeLink = async () => {
-    setInvite({ state: "making", url: "" });
-    const result = await call<{ token: string }>("/api/links", { body: { action: "token" } });
-    if (!result.ok) { setInvite({ state: "idle", url: "" }); setState({ busy: false, error: result.error, done: null }); return; }
-    const url = `${window.location.origin}/join/${result.data.token}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setInvite({ state: "copied", url });
-    } catch {
-      setInvite({ state: "shown", url });
-    }
   };
   const { links, sent, received } = account;
   return (
@@ -254,23 +242,16 @@ function Links({ text, locale, account, onChanged }: { text: AccountCopy; locale
           ))}
         </div>
       ) : null}
-      <form className={styles.form} style={{ marginTop: 18 }} onSubmit={(event) => { event.preventDefault(); void act({ action: "invite", email }, text.settings.invited); }}>
+      <InviteLink locale={locale} />
+      <form className={styles.form} style={{ marginTop: 26 }} onSubmit={(event) => { event.preventDefault(); void act({ action: "invite", email }, text.settings.invited); }}>
         <label className={styles.field}>
           <span>{text.settings.linkEmail}</span>
           <input className={styles.input} type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" inputMode="email" autoCapitalize="off" spellCheck={false} />
         </label>
         <div className={styles.actions}>
           <button type="submit" className={styles.primary} disabled={state.busy || !email.includes("@")}>{text.settings.invite}</button>
-          <button type="button" className={styles.quiet} onClick={makeLink} disabled={invite.state === "making"}><Link2 aria-hidden="true" />{invite.state === "making" ? text.settings.inviteLinkMaking : text.settings.inviteLink}</button>
         </div>
       </form>
-      {invite.state === "copied" ? <p className={styles.ok} style={{ marginTop: 10 }}>{text.settings.inviteLinkCopied}</p>
-        : invite.state === "shown" ? (
-          <div className={styles.field} style={{ marginTop: 12 }}>
-            <span>{text.settings.inviteLinkShown}</span>
-            <input className={`${styles.input} ${styles.mono}`} value={invite.url} readOnly onFocus={(event) => event.currentTarget.select()} />
-          </div>
-        ) : <p className={styles.fine} style={{ marginTop: 10 }}>{text.settings.inviteLinkHint}</p>}
       {state.done ? <p className={styles.ok} style={{ marginTop: 10 }}>{state.done}</p> : null}
       {state.error ? <p className={styles.error} style={{ marginTop: 10 }}>{errorText(text, state.error)}</p> : null}
     </section>

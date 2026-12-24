@@ -25,7 +25,8 @@ export default function AuthView({ mode, next, canReset }: { mode: "signin" | "s
   const signup = mode === "signup";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
+  // A trial that linked with someone has already said what to call it.
+  const [name, setName] = useState(viewer?.trial != null ? viewer.name : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const title = signup ? (kept ? text.auth.keepTitle : text.auth.signUpTitle) : text.auth.signInTitle;

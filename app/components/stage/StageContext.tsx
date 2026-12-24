@@ -33,7 +33,38 @@ export type Scene = {
 // The part of the stage hidden behind the panel or the sheet, in CSS pixels.
 export type Inset = { top: number; right: number; bottom: number; left: number };
 
+// Two people on one day: where each was, and how far apart. The page about
+// them sets it many times a second while its reader drags through the years,
+// so it goes to the globe directly instead of through a render.
+export type Body = { at: LngLat; name: string; place: string; color: string };
+export type Moment = {
+  me: Body | null;
+  them: Body | null;
+  // In one place: one mark for both, in the colour of flights shared.
+  together: string | null;
+  // In one place, each on their own: two marks side by side under one name.
+  beside: boolean;
+  // The distance between them, in words.
+  apart: string;
+  // Move there from the last moment and frame the two of them, rather than follow a finger.
+  glide: boolean;
+  // Where the flights that led there began, kept in the frame too.
+  frame?: LngLat[];
+};
+type Listener = (moment: Moment | null) => void;
+export type Moments = { get: () => Moment | null; set: (moment: Moment | null) => void; subscribe: (listener: Listener) => () => void };
+function createMoments(): Moments {
+  let current: Moment | null = null;
+  const listeners = new Set<Listener>();
+  return {
+    get: () => current,
+    set: (moment) => { if (!moment && !current) return; current = moment; for (const listener of listeners) listener(moment); },
+    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+}
+
 type StageValue = {
+  moments: Moments;
   scene: Scene | null;
   preview: Flight[] | null;
   inset: Inset;
@@ -54,11 +85,12 @@ export function StageProvider({ children }: { children: React.ReactNode }) {
   const [scene, setSceneState] = useState<Scene | null>(null);
   const [preview, setPreviewState] = useState<Flight[] | null>(null);
   const [inset, setInsetState] = useState<Inset>(NO_INSET);
+  const [moments] = useState(createMoments);
   const setScene = useCallback((next: Scene) => setSceneState(next), []);
   const setPreview = useCallback((next: Flight[] | null) => setPreviewState(next), []);
   const setInset = useCallback((next: Inset) => setInsetState((current) =>
     current.top === next.top && current.right === next.right && current.bottom === next.bottom && current.left === next.left ? current : next), []);
-  const value = useMemo(() => ({ scene, preview, inset, setScene, setPreview, setInset }), [scene, preview, inset, setScene, setPreview, setInset]);
+  const value = useMemo(() => ({ moments, scene, preview, inset, setScene, setPreview, setInset }), [moments, scene, preview, inset, setScene, setPreview, setInset]);
   return <StageContext.Provider value={value}>{children}</StageContext.Provider>;
 }
 

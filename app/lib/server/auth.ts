@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { database, newId, now, transaction, whenOpened } from "./db";
 import { matchOf } from "./import/normalize";
+import { moveLinks } from "./links";
 import { TONES } from "../palette";
 
 // Email and password accounts. Passwords are scrypt hashes; a session is a
@@ -163,6 +164,7 @@ export function absorbGuest(guestId: string, userId: string) {
       if (matchOf(flight, logged)?.likely === false) continue;
       if (move.run(userId, guestId, flight.id).changes) logged.push(flight);
     }
+    moveLinks(guestId, userId);
     db.prepare("DELETE FROM users WHERE id = ? AND guest = 1").run(guestId);
   });
 }

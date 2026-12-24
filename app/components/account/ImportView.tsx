@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardPaste, PenLine, Plus } from "lucide-react";
 import { accountUi, errorText, type AccountCopy } from "../../lib/copy-account";
+import { pairUi } from "../../lib/copy-pair";
 import { formatDate, formatNumber } from "../../lib/copy";
 import { citiesIn, countriesIn } from "../../lib/footprint";
 import { registerAtlas } from "../../lib/atlas";
@@ -81,12 +82,16 @@ const asFlight = (row: DraftRow): Flight => ({
   ...(row.upcoming ? { arriveAt: Date.parse(`${row.fields.date}T00:00:00Z`) + 2 * 86_400_000 } : {}),
 });
 
-export default function ImportView({ initialId, byHand = false }: { initialId: string | null; byHand?: boolean }) {
+// join: the invitation these flights are for, and the page to go back to with them.
+export default function ImportView({ initialId, byHand = false, join = null }: { initialId: string | null; byHand?: boolean; join?: { token: string; name: string } | null }) {
   const { locale } = useLocale();
   const text = accountUi[locale];
   const router = useRouter();
-  const { flights } = useArchive();
+  const { flights, all, links } = useArchive();
   const viewer = useViewer();
+  const words = pairUi[locale];
+  const forTwo = join ? `join=${encodeURIComponent(join.token)}` : "";
+  const waiting = join ? `/join/${encodeURIComponent(join.token)}` : null;
   // A visitor's first upload starts a trial; the map it draws is theirs to keep by signing up.
   const trial = !viewer || viewer.trial !== null;
   const { setPreview } = useStage();
@@ -188,7 +193,7 @@ export default function ImportView({ initialId, byHand = false }: { initialId: s
     setEdits({});
     setDraft(null);
     setId(result.data.id);
-    router.replace(`/import?id=${result.data.id}`, { scroll: false });
+    router.replace(`/import?id=${result.data.id}${forTwo && `&${forTwo}`}`, { scroll: false });
   };
 
   // Each edit carries the state the reader was shown, so the server acts only on that.
@@ -257,7 +262,7 @@ export default function ImportView({ initialId, byHand = false }: { initialId: s
     setEdits({});
     setOpen(null);
     setError(null);
-    router.replace("/import", { scroll: false });
+    router.replace(`/import${forTwo && `?${forTwo}`}`, { scroll: false });
   };
 
   const setInclude = (key: string, include: boolean) => setEdits((current) => ({ ...current, [key]: { ...current[key], include, fields: current[key]?.fields ?? {} } }));
@@ -270,7 +275,8 @@ export default function ImportView({ initialId, byHand = false }: { initialId: s
       {phase === "pick" ? (
         <>
           <h1 className={base.title}>{text.import.title}</h1>
-          <p className={base.lead}>{viewer ? text.import.lead : text.trial.importLead}</p>
+          <p className={base.lead}>{join ? words.join.importLead(join.name) : viewer ? text.import.lead : text.trial.importLead}</p>
+          {waiting && viewer && all.length ? <p style={{ marginTop: 14 }}><Link href={waiting} className={base.primary}>{words.join.back(join!.name)}</Link></p> : null}
           {undone !== null ? <p className={base.ok} style={{ marginTop: 14 }}>{undone.removed || !undone.restored ? text.import.undone(formatNumber(undone.removed, locale)) : text.import.restored(formatNumber(undone.restored, locale))}</p> : null}
           <div className={styles.start}>
             <button type="button" className={base.primary} onClick={() => picker.current?.click()}><Plus aria-hidden="true" />{text.import.choose}</button>
@@ -318,7 +324,7 @@ export default function ImportView({ initialId, byHand = false }: { initialId: s
               {files.length ? <span className={base.note}>{text.import.files(formatNumber(files.length, locale))}</span> : null}
             </div>
           ) : null}
-          {!viewer && (files.length || pasted.trim() || adding) ? <Consent parts={publicUi[locale].legal.agreeImport} /> : null}
+          {!viewer && (files.length || pasted.trim() || adding) ? <div style={{ marginTop: 12 }}><Consent parts={publicUi[locale].legal.agreeImport} /></div> : null}
           {error ? <p className={base.error} style={{ marginTop: 14 }}>{errorText(text, error)}</p> : null}
 
           <section className={base.section}>
@@ -422,7 +428,12 @@ export default function ImportView({ initialId, byHand = false }: { initialId: s
           <h1 className={base.title}>{draft.updated || draft.removed ? text.import.savedAll(formatNumber(draft.added, locale), formatNumber(draft.updated ?? 0, locale), formatNumber(draft.removed ?? 0, locale)) : text.import.saved(formatNumber(draft.added, locale))}</h1>
           {draft.added ? <Tally key={draft.id} flights={lit} text={text} locale={locale} onPlay={setPreview} /> : null}
           <p className={base.lead}>{trial ? text.trial.savedLead : text.import.savedLead}</p>
-          {trial ? (
+          {waiting ? (
+            <div className={styles.start}>
+              <Link href={waiting} className={base.primary}>{words.join.back(join!.name)}</Link>
+              <button type="button" className={base.quiet} onClick={reset}>{text.import.again}</button>
+            </div>
+          ) : trial ? (
             <div className={styles.start}>
               <Link href="/signup" className={base.primary}>{text.trial.keep}</Link>
               <Link href="/" className={base.quiet}>{text.trial.view}</Link>
@@ -431,6 +442,7 @@ export default function ImportView({ initialId, byHand = false }: { initialId: s
           ) : (
             <div className={styles.start}>
               <Link href="/log" className={base.primary}>{text.import.view}</Link>
+              {links.length ? null : <Link href="/with" className={base.quiet}>{words.index.menu}</Link>}
               <button type="button" className={base.quiet} onClick={reset}>{text.import.again}</button>
               <button type="button" className={base.quiet} onClick={withdraw} disabled={!!busy}>{text.import.undo}</button>
             </div>

@@ -3,6 +3,8 @@ import demoSource from "../../data/flights.example.json";
 import { registerAtlas } from "../atlas";
 import type { Aircraft, Archive, Flight, FlightOperation, Link, Pair, Person, Portrait, StatedHome, TimeSource, Viewer } from "../data";
 import { toneBeside } from "../palette";
+import { storyOf } from "../between";
+import { hasLanded } from "../plan";
 import { buildTrips } from "../trips";
 import { atlasFor } from "./gazetteer";
 import { departureOf, landingOf } from "./landing";
@@ -108,7 +110,7 @@ function atHome(flights: Flight[], homes: StatedHome[]) {
 const personOf = (user: Pick<User, "id" | "name" | "label" | "tone">): Person => ({ id: user.id, name: user.name, label: user.label, tone: user.tone });
 
 function linkOf(owner: Person, linked: Linked, together: number): Link {
-  return { id: linked.id, name: linked.name, label: linked.label, tone: toneBeside(owner.tone, linked.tone), together, mine: linked.mine, theirs: linked.theirs };
+  return { id: linked.id, name: linked.name, label: linked.label, tone: toneBeside(owner.tone, linked.tone), together, mine: linked.mine, theirs: linked.theirs, ...(linked.daysLeft ? { daysLeft: linked.daysLeft } : {}) };
 }
 
 // The reader's own flights, each marked with the links who logged it too.
@@ -126,7 +128,7 @@ function archiveFor(owner: Person, mine: FlightRecord[], links: { linked: Linked
 
 // Two people's page: the flights both logged (as the reader's copies), and,
 // when both share everything, each one's other routes.
-function pairFor(owner: Person, mine: FlightRecord[], linked: Linked, theirs: FlightRecord[], demo: boolean, asOf: number): Pair {
+function pairFor(owner: Person, mine: FlightRecord[], linked: Linked, theirs: FlightRecord[], demo: boolean, asOf: number, homes: { mine: StatedHome[]; theirs: StatedHome[] } = { mine: [], theirs: [] }): Pair {
   const pairs = sharedFlights(mine, theirs);
   const matched = new Set(pairs.values());
   const overlay = linked.mine === "all" && linked.theirs === "all";
@@ -136,7 +138,11 @@ function pairFor(owner: Person, mine: FlightRecord[], linked: Linked, theirs: Fl
     ...(overlay ? theirs.filter((record) => !matched.has(record.id)).map((record) => theirFlight(record, asOf)) : []),
   ].sort(newestFirst);
   const { places, carriers, countries } = withAtlas({ flights });
-  return { other: linkOf(owner, linked, landedPairs(pairs, flights, asOf)), flights, overlay, atlas: { places, carriers, countries }, demo };
+  // Each one's homes, in their own words where they gave them, divide their
+  // days; neither the homes nor the words are sent.
+  const flown = flights.filter((flight) => hasLanded(flight, asOf));
+  const story = overlay ? storyOf(atHome(flown.filter((flight) => flight.side !== "them"), homes.mine), atHome(flown.filter((flight) => flight.side !== "me"), homes.theirs), Math.floor(asOf / 86_400_000)) : null;
+  return { other: linkOf(owner, linked, landedPairs(pairs, flights, asOf)), flights, overlay, atlas: { places, carriers, countries }, demo, story };
 }
 
 // The sample: one traveller's flights, linked with a second sample traveller.
@@ -205,13 +211,13 @@ export function userArchive(user: User): Archive {
 }
 
 export function pairOf(user: User | null, otherId: string): Pair | null {
-  if (!user) {
-    if (otherId !== DEMO_LINK) return null;
+  if (otherId === DEMO_LINK) {
     const sample = demoSet();
     return pairFor(sample.owner, sample.mine, sample.linked, sample.theirs, true, Date.now());
   }
+  if (!user) return null;
   const linked = linkBetween(user.id, otherId);
-  return linked ? pairFor(personOf(user), recordsOf(user.id), linked, recordsOf(linked.id), false, Date.now()) : null;
+  return linked ? pairFor(personOf(user), recordsOf(user.id), linked, recordsOf(linked.id), false, Date.now(), { mine: statedHomes(user.id), theirs: statedHomes(linked.id) }) : null;
 }
 
 export function viewerOf(user: User): Viewer {

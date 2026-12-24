@@ -1,6 +1,7 @@
 import carrierMarks from "./carrier-marks.json";
 import type { LngLat } from "./geo";
 import type { Trip } from "./trips";
+import type { Story } from "./between";
 
 // One person's archive: every flight on their pages is one they logged.
 // tone indexes palette.tones; label is the short mark they go by.
@@ -10,7 +11,8 @@ export type Person = { id: string; name: string; label: string; tone: number };
 export type Sharing = "together" | "all";
 // Someone the reader linked with: how many flights both logged and what each
 // side shares. Their tone is already moved off the reader's own.
-export type Link = Person & { together: number; mine: Sharing; theirs: Sharing };
+// daysLeft: how long a link to someone still on a trial has, unless they sign up.
+export type Link = Person & { together: number; mine: Sharing; theirs: Sharing; daysLeft?: number };
 // Where a flight sits on a page about two people.
 export type Side = "me" | "both" | "them";
 export type Aircraft = { model:string; icao:string; registration?:string; source:"operated"|"scheduled"|"typical"; body:"widebody"|"narrowbody" };
@@ -49,7 +51,9 @@ export type Viewer = { id: string; name: string; email: string; label: string; i
 
 // The page two linked people share: the flights both logged, and each one's
 // own routes when both chose to share them.
-export type Pair = { other: Link; flights: Flight[]; overlay: boolean; atlas: Atlas; demo: boolean };
+// story: when both share every route, what the two records say about where they
+// were: worked out on the server, and null until both agree.
+export type Pair = { other: Link; flights: Flight[]; overlay: boolean; atlas: Atlas; demo: boolean; story: Story | null };
 
 // Ties in a ranking break by code point: localeCompare collates Chinese
 // differently on the server and in the browser, and the first render must match.

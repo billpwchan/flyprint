@@ -356,10 +356,93 @@ test("linked accounts keep their own flights and meet on a page of the ones both
 
   // An invite link links once, and sharing starts over at the flights both logged.
   const { token } = (await link(a, { action: "token" })).data;
-  assert.match(await page(`/join/${token}`, b), /First 邀请你联动/);
+  assert.match(await page(`/join/${token}`, b), /First 想和你看两个人的飞行史/);
   assert.equal((await link(b, { action: "join", token })).data.result, "linked");
   assert.equal((await link(b, { action: "join", token })).data.error, "gone");
   assert.deepEqual((await api("/api/account", { cookie: a })).data.links.map((entry) => [entry.name, entry.mine, entry.theirs]), [["Second", "together", "together"]]);
+});
+
+test("an invite link carries what its sender shares; whoever opens it joins without an account, on their own terms", async () => {
+  const network = "198.51.100.90";
+  const a = await signUp("sender@example.com", "Sender", "a-long-password", network);
+  const link = (cookie, body) => api("/api/links", { cookie, body });
+  const csv = (...flights) => Buffer.from(["date,flight,from,to,dep,arr", ...flights].join("\n"));
+  const put = async (cookie, ...flights) => saveAll(cookie, await importBuffers(cookie, [["log.csv", csv(...flights)]]));
+  await put(a, "2023-03-01,SQ890,SIN,HKG,08:00,12:00", "2023-03-09,SQ891,HKG,SIN,14:00,18:00", "2023-06-01,SQ306,SIN,LHR,09:00,15:30", "2023-06-20,SQ305,LHR,SIN,22:00,17:50+1");
+  const { token } = (await link(a, { action: "token", shares: "all" })).data;
+
+  // Opened signed out: who sent it and one way in, through the import and back.
+  const opened = await page(`/join/${token}`, "");
+  assert.match(opened, /Sender 想和你看两个人的飞行史/);
+  assert.match(opened, new RegExp(`/import\\?join=${token}`));
+  assert.match(opened, /property="og:title" content="Sender 想和你看两个人的飞行史/);
+  assert.doesNotMatch(opened, /sender@example\.com|SQ890/);
+  assert.match(await page(`/import?join=${token}`, ""), /就能和 Sender 的放在一起看/);
+  assert.equal((await link("", { action: "join", token })).status, 401);
+
+  const trial = await tryImport([["trip.ics", "text/calendar"]], { network: "198.51.100.91" });
+  await saveAll(trial.cookie, trial.draft);
+  await put(trial.cookie, "2023-03-05,CX700,BKK,HKG,09:00,13:00", "2023-03-12,CX701,HKG,BKK,09:00,11:00");
+  assert.match(await page(`/join/${token}`, trial.cookie), /互相看全部航线/);
+  assert.equal((await link(trial.cookie, { action: "join", token, shares: "all" })).data.error, "name", "a trial says what to call it first");
+  const joined = await link(trial.cookie, { action: "join", token, shares: "together", name: "Visitor" });
+  assert.equal(joined.data.result, "linked");
+  const sender = joined.data.with, visitor = (await api("/api/account", { cookie: a })).data.links[0];
+  assert.deepEqual([visitor.name, visitor.email, visitor.mine, visitor.theirs], ["Visitor", "", "all", "together"], "no stand-in address is shown");
+
+  // The link in the chat still opens their page for the two of them, and for nobody else.
+  for (const [cookie, other] of [[a, visitor.id], [trial.cookie, sender]]) {
+    const again = await api(`/join/${token}`, { cookie });
+    assert.equal(again.status, 307);
+    assert.equal(new URL(again.response.headers.get("location"), origin).pathname, `/with/${other}`);
+  }
+  assert.match(await page(`/join/${token}`, ""), /这个邀请链接已经失效/);
+  assert.equal((await link(trial.cookie, { action: "join", token })).data.error, "gone");
+
+  // One side keeping its routes keeps the story, and every other flight, from both.
+  for (const [cookie, other] of [[a, visitor.id], [trial.cookie, sender]]) {
+    const kept = await page(`/with/${other}`, cookie);
+    assert.match(kept, /看看你们之间的距离/);
+    assert.doesNotMatch(kept, /同时在香港/);
+  }
+  assert.doesNotMatch(await page(`/with/${sender}`, trial.cookie), /SQ890/);
+  assert.doesNotMatch(await page(`/with/${visitor.id}`, a), /CX700/);
+  assert.match(await page(`/with/${visitor.id}`, a), /Visitor 还没有注册/);
+
+  assert.equal((await link(trial.cookie, { action: "share", with: sender, shares: "all" })).status, 200);
+  for (const [cookie, other] of [[a, visitor.id], [trial.cookie, sender]]) assert.match(await page(`/with/${other}`, cookie), /同时在香港，4 天/);
+  for (const action of ["token", "invite", "accept"]) assert.equal((await link(trial.cookie, { action, email: "sender@example.com", from: sender })).data.error, "guest", action);
+
+  // Signing in brings the link along, but the account's own flights are for its owner to offer.
+  const account = await signUp("visitor@example.com", "Real Visitor", "a-long-password", network);
+  await api("/api/auth/login", { cookie: trial.cookie, body: { email: "visitor@example.com", password: "a-long-password" }, network });
+  const moved = (await api("/api/account", { cookie: account })).data.links;
+  assert.deepEqual(moved.map((entry) => [entry.name, entry.mine, entry.theirs]), [["Sender", "together", "all"]]);
+  assert.deepEqual((await api("/api/account", { cookie: a })).data.links.map((entry) => entry.name), ["Real Visitor"]);
+  assert.equal(new URL((await api(`/join/${token}`, { cookie: account })).response.headers.get("location"), origin).pathname, `/with/${sender}`);
+});
+
+test("homes someone stated shape the story for two and are not sent with it", async () => {
+  const network = "198.51.100.92";
+  const a = await signUp("home-a@example.com", "Ada", "a-long-password", network), b = await signUp("home-b@example.com", "Ben", "a-long-password", network);
+  const csv = (...flights) => Buffer.from(["date,flight,from,to,dep,arr", ...flights].join("\n"));
+  const put = async (cookie, ...flights) => saveAll(cookie, await importBuffers(cookie, [["log.csv", csv(...flights)]]));
+  await put(a, "2023-03-01,SQ890,SIN,HKG,08:00,12:00", "2023-03-09,SQ891,HKG,SIN,14:00,18:00");
+  await put(b, "2023-01-05,CX700,HKG,BKK,09:00,11:00", "2023-01-12,CX701,BKK,HKG,09:00,13:00");
+  const { token } = (await api("/api/links", { cookie: a, body: { action: "token", shares: "all" } })).data;
+  const { data } = await api("/api/links", { cookie: b, body: { action: "join", token, shares: "all" } });
+  assert.match(await page(`/with/${data.with}`, b), /Ada 来过香港，那时你住在那里/);
+  const other = (await api("/api/account", { cookie: a })).data.links[0].id;
+  const stated = (homes) => api("/api/account/homes", { method: "PUT", cookie: b, body: { homes } });
+  // Said to live across the water, still near enough for the visit; the place itself stays with its owner.
+  assert.equal((await stated([{ code: "MFM", from: null }])).status, 200);
+  const near = await page(`/with/${other}`, a);
+  assert.match(near, /你去过香港，那时 Ben 住在那里/);
+  assert.doesNotMatch(near, /MFM|home-b@example\.com/);
+  // Said to live elsewhere, Hong Kong is not where Ben lived.
+  assert.equal((await stated([{ code: "NRT", from: null }])).status, 200);
+  const away = await page(`/with/${other}`, a);
+  assert.doesNotMatch(away, /Ben 住在那里|NRT/);
 });
 
 // A zip written by hand, so a test can make one no real tool would.
@@ -659,7 +742,7 @@ test("a visitor imports without an account, sees their own map, and keeps it by 
   const trialId = (await api("/api/account", { cookie })).data.user.id;
 
   assert.equal((await api("/api/account/share", { cookie, body: { on: true } })).data.error, "guest", "a trial has no public page");
-  assert.equal((await api("/api/links", { cookie, body: { action: "token" } })).data.error, "guest", "nor links");
+  assert.equal((await api("/api/links", { cookie, body: { action: "token" } })).data.error, "guest", "nor an invitation of its own");
   const settings = await fetch(`${origin}/settings`, { headers: { cookie }, redirect: "manual" });
   assert.equal(new URL(settings.headers.get("location"), origin).pathname, "/signup");
   assert.match(await page("/signup", cookie), /保存你的地图/);

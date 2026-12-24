@@ -13,6 +13,7 @@ import { brandName, localeOptions, type Locale } from "../../lib/i18n";
 import { useArchive, useViewer } from "../ArchiveProvider";
 import { toneColor } from "../../lib/palette";
 import { accountUi, errorText } from "../../lib/copy-account";
+import { pairUi } from "../../lib/copy-pair";
 import { publicUi } from "../../lib/copy-public";
 import { call, reload, showing } from "../account/api";
 import { arrive, rememberScroll, scrollFor } from "./navigation";
@@ -241,6 +242,11 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
   // A trial has no name yet: it shows as the visitor's figure, with its own menu.
   const trial = viewer?.trial ?? null;
   const initial = viewer && trial === null ? (Array.from(viewer.name.trim())[0] ?? "·").toUpperCase() : "";
+  const people = links.map((link) => (
+    <Link key={link.id} role="menuitem" href={`/with/${encodeURIComponent(link.id)}`} className={styles.person} style={{ "--tone": toneColor(link.tone) } as React.CSSProperties}>
+      <i aria-hidden="true" />{words.pair.title(link.name)}{link.together ? <small>{formatNumber(link.together, locale)}</small> : null}
+    </Link>
+  ));
   return (
     <div ref={host} className={styles.account} data-signed={viewer ? "in" : "out"}>
       {viewer ? null : <Link href={`/login${here !== "/" ? `?next=${encodeURIComponent(here)}` : ""}`} className={styles.signIn}>{text.menu.signIn}</Link>}
@@ -253,6 +259,7 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
           {trial !== null ? (
             <>
               <div className={styles.who}><strong>{text.trial.name}</strong><span>{text.trial.line(formatNumber(trial, locale))}</span></div>
+              {people}
               <Link role="menuitem" href="/signup">{text.trial.keep}</Link>
               <Link role="menuitem" href="/import">{text.menu.import}</Link>
               <Link role="menuitem" href={`/login${here !== "/" ? `?next=${encodeURIComponent(here)}` : ""}`}>{text.menu.signIn}</Link>
@@ -261,11 +268,8 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
           ) : viewer ? (
             <>
               <div className={styles.who}><strong>{viewer.name}</strong><span>{viewer.email}</span></div>
-              {links.map((link) => (
-                <Link key={link.id} role="menuitem" href={`/with/${encodeURIComponent(link.id)}`} className={styles.person} style={{ "--tone": toneColor(link.tone) } as React.CSSProperties}>
-                  <i aria-hidden="true" />{words.pair.title(link.name)}<small>{formatNumber(link.together, locale)}</small>
-                </Link>
-              ))}
+              {people}
+              {links.length ? null : <Link role="menuitem" href="/with">{pairUi[locale].index.menu}</Link>}
               {viewer.admin !== undefined ? <Link role="menuitem" href="/admin" className={styles.admin}>{text.menu.admin}{viewer.admin ? <small>{formatNumber(viewer.admin, locale)}</small> : null}</Link> : null}
               {viewer.invites ? <Link role="menuitem" href="/settings#links" className={styles.invites}>{text.menu.invites(formatNumber(viewer.invites, locale))}</Link> : null}
               <Link role="menuitem" href="/import">{text.menu.import}</Link>
@@ -379,7 +383,7 @@ function usePanel(pathname: string) {
     const report = () => {
       if (query.matches) {
         const top = document.querySelector(`.${styles.chrome}`)?.getBoundingClientRect().bottom ?? 56;
-        setInset({ top: Math.round(top), right: 0, bottom: Math.round(sheet.offsetHeight - offset), left: 0 });
+        setInset({ top: Math.max(0, Math.round(top)), right: 0, bottom: Math.max(0, Math.round(sheet.offsetHeight - offset)), left: 0 });
       } else {
         setInset({ top: 0, right: 0, bottom: 0, left: Math.round(sheet.getBoundingClientRect().right) });
       }
@@ -405,6 +409,12 @@ function usePanel(pathname: string) {
     apply();
     const onSheet = (event: Event) => { if (query.matches) rest((event as CustomEvent<number>).detail); };
     window.addEventListener("flyprint:sheet", onSheet);
+    // Moving by keyboard onto something below the screen raises the sheet to it.
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target as HTMLElement;
+      if (query.matches && detent !== 2 && target.matches(":focus-visible") && target.getBoundingClientRect().bottom > window.innerHeight) rest(2);
+    };
+    list.addEventListener("focusin", onFocus);
     query.addEventListener("change", apply);
     window.addEventListener("resize", apply);
     const observer = new ResizeObserver(() => { if (!query.matches) report(); });
@@ -489,6 +499,7 @@ function usePanel(pathname: string) {
       query.removeEventListener("change", apply);
       window.removeEventListener("resize", apply);
       window.removeEventListener("flyprint:sheet", onSheet);
+      list.removeEventListener("focusin", onFocus);
       observer.disconnect();
       handle.removeEventListener("pointerdown", onPointerDown);
       handle.removeEventListener("pointermove", onPointerMove);

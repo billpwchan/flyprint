@@ -14,7 +14,7 @@
 
 ![Flyprint in English: the photographed Earth with Europe and Africa in daylight and the routes crossing Asia at night among the city lights; the side panel lists the sample traveller's trips by year, each with a satellite picture](docs/assets/overview-en.webp)
 
-<sub>All screenshots show the live demo. Lin and Theo are fictional travellers with 305 generated flights between 2017 and 2027.</sub>
+<sub>All screenshots show the live demo. Lin and Theo are fictional travellers with 311 generated flights between 2017 and 2027.</sub>
 
 ---
 
@@ -29,8 +29,8 @@ You can [try it on your own flights](https://flyprint.billpwchan.art/import?ref=
 
 - **One globe, always there.** It is the Earth as photographed, NASA's Blue Marble by day and city lights by night, lit by the sun where it really is. Pick a year, open a trip or search for a flight, and the globe turns to it and draws the routes in order. It never reloads between pages.
 - **Trips, worked out.** Flyprint finds where you lived in each period from where you spent your nights. It then chains flights into trips and names each one after the place you stayed longest. Moves abroad, stopovers and multi-city trips come out right.
-- **Cards worth sharing.** A year, a trip or a single flight becomes a 3:4 image (1440×1920), drawn on your device. Each card shows the globe at night with real city lights and your routes. The year card also shows the colour of the sky outside the window for every hour you were in the air, and it can be saved as a 14-second film in which each flight crosses the globe in the order you flew it.
-- **Two people, one map.** Link two accounts to get a page for the flights you took together. It also shows who got where first and where you will meet next.
+- **Cards worth sharing.** A year, a trip, a single flight or two people become a 3:4 image (1440×1920), drawn on your device. Each card shows the globe at night with real city lights and your routes. The year card also shows the colour of the sky outside the window for every hour you were in the air, and it can be saved as a 14-second film in which each flight crosses the globe in the order you flew it.
+- **Two people, one map.** Send someone a link, and they can add their flights without an account. When you both share your routes, the page tells the story of the two of you: the day you were both at one airport before you ever flew together, the city you missed each other in by three days, how long you were apart and who flew to whom. Drag along the years, and the globe shows where each of you was on that day. It only says what the flights show, and leaves a day blank when they don't.
 - **Details you can look at.** These include:
   - aircraft side profiles drawn to scale;
   - real runway layouts for each airport;
@@ -54,10 +54,14 @@ The interface is in English, Simplified Chinese and Traditional Chinese, and it 
   </tr>
 </table>
 
+![The page for two: a pair of strands over the years, close when the two were near and one line when they were in one city; a list of near misses, reunions and first flights; on the globe, Theo in Barcelona and the reader in Shanghai, 9,864 km apart](docs/assets/two-en.webp)
+
 <p align="center">
-  <img src="docs/assets/card-year-en.webp" alt="Year card for 2025: a night globe with the year's routes, totals, and a strip of every hour in the air coloured like the sky outside" width="36%" />
+  <img src="docs/assets/card-year-en.webp" alt="Year card for 2025: a night globe with the year's routes, totals, and a strip of every hour in the air coloured like the sky outside" width="31%" />
   &nbsp;
-  <img src="docs/assets/card-flight-en.webp" alt="Flight card for UA1158 San Francisco to Honolulu, with the aircraft drawn in profile" width="36%" />
+  <img src="docs/assets/card-flight-en.webp" alt="Flight card for UA1158 San Francisco to Honolulu, with the aircraft drawn in profile" width="31%" />
+  &nbsp;
+  <img src="docs/assets/card-two-en.webp" alt="Card for two: Lin and Theo, 56 flights together in gold, 1,117 days apart, and the two strands of distance over the years" width="31%" />
 </p>
 
 <a id="what-it-reads"></a>

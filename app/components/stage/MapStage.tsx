@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { GeoJSONSource, LngLat as MapLngLat, Map as MapLibreMap, PointLike, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Minus, Plus, Globe2 } from "lucide-react";
-import { useStage, type Camera, type Inset } from "./StageContext";
+import { useStage, type Body, type Camera, type Inset, type Moment } from "./StageContext";
 import { swap } from "../shell/navigation";
 import { ArcLayer, liftOf, type Arc } from "./arcs";
 import { EarthLayer } from "./earth";
@@ -14,7 +14,7 @@ import { formatDay, formatNumber, ui } from "../../lib/copy";
 import { BASEMAP_MAX_ZOOM, BASEMAP_PROTOCOL, loadBasemapTile } from "../../lib/basemap";
 import { airportFeatures, bowsOf, sideOf } from "../../lib/network";
 import { palette, toneColor } from "../../lib/palette";
-import { angularDistance, centroid, enclosingCap, type LngLat } from "../../lib/geo";
+import { angularDistance, centroid, enclosingCap, fromVector, toVector, type LngLat, type Vec3 } from "../../lib/geo";
 import { airportsIn, cityOf, coordinatesOf, metroOf } from "../../lib/places";
 import type { Flight } from "../../lib/data";
 import { useArchive, useClock } from "../ArchiveProvider";
@@ -212,7 +212,7 @@ const candidates = (x: number, y: number, w: number): { box: Box; side: string }
 ];
 
 export default function MapStage() {
-  const { scene, preview, inset } = useStage();
+  const { scene, preview, inset, moments } = useStage();
   const { locale } = useLocale();
   const text = ui[locale].stage;
   const mapText = ui[locale].map;
@@ -358,6 +358,10 @@ export default function MapStage() {
     (map.getSource("airports") as GeoJSONSource).setData(airportFeatures(base));
   }, [ready, base, colorOf]);
 
+  // Two people on one day, on a page about them: the network recedes while they are shown.
+  const [paired, setPaired] = useState(false);
+  useEffect(() => moments.subscribe((moment) => setPaired(!!moment)), [moments]);
+
   // Focus: the subset is drawn in bright and the base recedes.
   useEffect(() => {
     const map = mapRef.current, arcs = arcsRef.current;
@@ -367,12 +371,12 @@ export default function MapStage() {
     else if (focus) arcs.set("focus", flightArcs(focus, true, colorOf, planOf), { directed: true, reveal: 620 });
     else arcs.set("focus", []);
     // Every flight is drawn, so the context recedes further than a route map's would.
-    arcs.fade("base", focus ? 0.12 : 1);
+    arcs.fade("base", focus || paired ? 0.12 : 1);
     (map.getSource("focus-airports") as GeoJSONSource).setData(focus ? airportFeatures(focus) : EMPTY);
-    map.setPaintProperty("airports", "circle-opacity", focus ? 0.3 : 0.92);
-    map.setPaintProperty("airports-glow", "circle-opacity", focus ? 0.03 : 0.1);
-    map.setPaintProperty("airports", "circle-stroke-opacity", focus ? 0.3 : 0.92);
-  }, [ready, focus, directed, colorOf, planOf]);
+    map.setPaintProperty("airports", "circle-opacity", focus || paired ? 0.3 : 0.92);
+    map.setPaintProperty("airports-glow", "circle-opacity", focus || paired ? 0.03 : 0.1);
+    map.setPaintProperty("airports", "circle-stroke-opacity", focus || paired ? 0.3 : 0.92);
+  }, [ready, focus, directed, colorOf, planOf, paired]);
 
   // One leg of a trip previewed from the list, or the flight under the
   // pointer: drawn wider over its own arc, in its direction of travel.
@@ -402,6 +406,154 @@ export default function MapStage() {
     place();
     return () => { map.off("render", place); };
   }, [ready, airborne, planNow]);
+
+  // Two people on the globe: a point each, a thread between them that shortens
+  // as they near, and one point once they are together. The globe turns to
+  // keep both in view.
+  const people = useRef<HTMLDivElement>(null);
+  const follow = useRef<() => void>(() => {});
+  useEffect(() => {
+    const map = mapRef.current, host = people.current;
+    if (!ready || !map || !host) return;
+    const [mine, theirs, apart] = [...host.querySelectorAll<HTMLSpanElement>("[data-body]")];
+    const [near, far] = [...host.querySelectorAll<SVGPathElement>("path")];
+    const still = prefersReducedMotion();
+    let shown: { me: Vec3 | null; them: Vec3 | null } = { me: null, them: null };
+    let frame = 0, last = 0;
+    const widths = new Map<Element, number>();
+    const write = (element: HTMLSpanElement, body: Body | null, together: string | null) => {
+      const [name, place] = [...element.querySelectorAll("b, i")];
+      if (!body) { element.dataset.visible = "false"; return; }
+      element.style.setProperty("--tone", together ?? body.color);
+      if (name.textContent !== body.name) name.textContent = body.name;
+      if (place.textContent !== body.place) place.textContent = body.place;
+      widths.set(element, element.querySelector("span")?.offsetWidth ?? 0);
+    };
+    // A name that would run off the edge of the screen goes on the inner side of its mark.
+    const sided = (element: HTMLSpanElement, point: { x: number } | null, side: "left" | "right") => {
+      const reach = 22 + (widths.get(element) ?? 0), left = insetRef.current.left;
+      if (point && side === "left" && point.x - reach < left && point.x + reach < map.getContainer().clientWidth) return "right";
+      if (point && side === "right" && point.x + reach > map.getContainer().clientWidth && point.x - reach > left) return "left";
+      return side;
+    };
+    const draw = () => {
+      const moment = moments.get();
+      if (!moment) return;
+      const transform = (map as unknown as { transform?: { isLocationOccluded?: (lngLat: MapLngLat) => boolean } }).transform;
+      const hidden = (lngLat: LngLat) => !!transform?.isLocationOccluded?.({ lng: lngLat[0], lat: lngLat[1] } as MapLngLat);
+      const seen = (at: Vec3 | null) => {
+        const lngLat = at && fromVector(at);
+        return lngLat && !hidden(lngLat) ? map.project(lngLat) : null;
+      };
+      const place = (element: HTMLSpanElement, point: { x: number; y: number } | null) => {
+        element.dataset.visible = point ? "true" : "false";
+        if (point) element.style.transform = `translate3d(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px, 0)`;
+      };
+      const { me, them } = shown;
+      let a: { x: number; y: number } | null = seen(me), b: { x: number; y: number } | null = seen(moment.together ? null : them);
+      // Two marks on one spot stand side by side, so neither hides the other.
+      if (a && b && Math.hypot(a.x - b.x, a.y - b.y) < 13) {
+        const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+        a = { x: x - 6.5, y };
+        b = { x: x + 6.5, y };
+      }
+      place(mine, a);
+      place(theirs, b);
+      // Each name on its own side of the pair, so the two never cover each other.
+      const turned = !!a && !!b && a.x > b.x;
+      mine.dataset.side = sided(mine, a, moment.together || turned ? "right" : "left");
+      theirs.dataset.side = sided(theirs, b, turned ? "left" : "right");
+      const path = ["", ""];
+      apart.dataset.visible = "false";
+      if (me && them && !moment.together) {
+        const steps = 48;
+        let open = false, middle: { x: number; y: number } | null = null;
+        for (let index = 0; index <= steps; index++) {
+          const lngLat = fromVector(between(me, them, index / steps)), half = index <= steps / 2 ? 0 : 1;
+          if (hidden(lngLat)) { open = false; continue; }
+          const point = map.project(lngLat);
+          if (index === steps / 2) middle = point;
+          path[half] += `${open && path[half] ? "L" : "M"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+          if (index === steps / 2) path[1] = `M${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+          open = true;
+        }
+        // The distance is written where there is room for it between the two.
+        const inward = !turned && (mine.dataset.side === "right" || theirs.dataset.side === "left") || turned && (mine.dataset.side === "left" || theirs.dataset.side === "right");
+        if (middle && a && b && Math.hypot(a.x - b.x, a.y - b.y) > (inward ? 96 + (widths.get(mine) ?? 0) + (widths.get(theirs) ?? 0) + (widths.get(apart) ?? 0) : 96)) {
+          apart.style.transform = `translate3d(${middle.x.toFixed(1)}px, ${middle.y.toFixed(1)}px, 0)`;
+          apart.dataset.visible = "true";
+        }
+      }
+      near.setAttribute("d", path[0]);
+      far.setAttribute("d", path[1]);
+    };
+    const step = (now: number) => {
+      frame = 0;
+      const moment = moments.get();
+      if (!moment) return;
+      const passed = Math.min(64, now - last || 16);
+      last = now;
+      const share = still ? 1 : 1 - Math.exp(-passed / (moment.glide ? 260 : 70));
+      let moving = false, travelling = false;
+      const toward = (from: Vec3 | null, body: Body | null) => {
+        if (!body) return null;
+        const goal = toVector(body.at);
+        if (!from) return goal;
+        if (angleOf(from, goal) < 0.0006) return goal;
+        moving = true;
+        travelling = travelling || angleOf(from, goal) > 0.02;
+        return between(from, goal, share);
+      };
+      shown = { me: toward(shown.me, moment.me), them: toward(shown.them, moment.them) };
+      // A place is named on arrival, not over whatever lies on the way.
+      host.dataset.travelling = travelling && moment.glide ? "true" : "false";
+      const targets = [moment.me, moment.them].flatMap((body) => body ? [body.at] : []);
+      if (targets.length && !userMoved.current) {
+        const container = map.getContainer(), cap = enclosingCap(moment.glide ? [...targets, ...(moment.frame ?? [])] : targets);
+        const goal: LngLat = [cap.center[0], Math.max(-30, Math.min(48, cap.center[1]))];
+        const world = worldZoom(container.clientWidth, container.clientHeight, insetRef.current, goal[1]);
+        const { w, h } = visibleFrame(container.clientWidth, container.clientHeight, insetRef.current);
+        const fitted = moment.glide ? capZoom(Math.max(cap.radius, 0.16), (Math.min(w, h) / 2) * 0.62, container.clientHeight, goal[1]) : null;
+        const zoom = fitted === null ? world : Math.max(world, Math.min(fitted, 3.4));
+        const centre = map.getCenter(), from = toVector([centre.lng, centre.lat]), to = toVector(goal);
+        const pace = still ? 1 : 1 - Math.exp(-passed / (moment.glide ? 340 : 420));
+        if (angleOf(from, to) > 0.002 || Math.abs(map.getZoom() - zoom) > 0.01) {
+          moving = true;
+          map.jumpTo({ center: fromVector(between(from, to, pace)), zoom: map.getZoom() + (zoom - map.getZoom()) * pace, padding: insetRef.current });
+        }
+      }
+      draw();
+      if (moving) frame = requestAnimationFrame(step);
+    };
+    const show = (moment: Moment | null) => {
+      host.dataset.visible = moment ? "true" : "false";
+      host.dataset.beside = moment?.beside ? "true" : "false";
+      if (!moment) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        shown = { me: null, them: null };
+        const current = sceneRef.current;
+        if (current && !userMoved.current) moveCamera(map, current.camera, current.flights, insetRef.current, false, 1100);
+        return;
+      }
+      if (moment.glide) userMoved.current = false;
+      map.stop();
+      write(mine, moment.me, moment.together);
+      write(theirs, moment.them, null);
+      const [words] = [...apart.querySelectorAll("b")];
+      words.textContent = moment.apart;
+      widths.set(apart, words.offsetWidth);
+      near.style.stroke = moment.me?.color ?? "";
+      far.style.stroke = moment.them?.color ?? "";
+      if (!frame) { last = 0; frame = requestAnimationFrame(step); }
+    };
+    // The space around the globe changed: keep both in view in what is left.
+    follow.current = () => { map.stop(); if (!frame) { last = 0; frame = requestAnimationFrame(step); } };
+    map.on("move", draw);
+    show(moments.get());
+    const leave = moments.subscribe(show);
+    return () => { leave(); cancelAnimationFrame(frame); map.off("move", draw); };
+  }, [ready, moments]);
 
   // The sun where it is now, or where it stood when the flight in view took off.
   useEffect(() => {
@@ -434,9 +586,10 @@ export default function MapStage() {
     if (!ready || !map) return;
     const moved = Math.abs(previous.left - inset.left) + Math.abs(previous.bottom - inset.bottom) + Math.abs(previous.top - inset.top) + Math.abs(previous.right - inset.right);
     if (!moved) { map.setPadding(inset); return; }
+    if (moments.get()) { follow.current(); return; }
     if (current && !userMoved.current) moveCamera(map, current.camera, current.flights, inset, false, 520);
     else map.easeTo({ padding: inset, duration: 520 });
-  }, [ready, inset]);
+  }, [ready, inset, moments]);
 
   // Airport labels are DOM so they use the interface typeface; placement is
   // greedy by priority with collision boxes, recomputed on every camera frame.
@@ -594,6 +747,7 @@ export default function MapStage() {
     const map = mapRef.current;
     if (!ready || !map || !preview?.length || directed || prefersReducedMotion() || map.getZoom() > 3) return;
     const timer = setTimeout(() => {
+      if (moments.get()) return;
       const transform = (map as unknown as { transform?: { isLocationOccluded?: (lngLat: MapLngLat) => boolean } }).transform;
       const ends = preview.flatMap((flight) => [coordinatesOf(flight.origin), coordinatesOf(flight.destination)]);
       const hidden = ends.filter((lngLat) => transform?.isLocationOccluded?.({ lng: lngLat[0], lat: lngLat[1] } as MapLngLat)).length;
@@ -601,7 +755,7 @@ export default function MapStage() {
       map.easeTo({ center: weightedCenter(preview), duration: 900, easing: easeOut, essential: false });
     }, 450);
     return () => clearTimeout(timer);
-  }, [ready, preview, directed]);
+  }, [ready, preview, directed, moments]);
 
   const zoomBy = (delta: number) => mapRef.current?.easeTo({ zoom: (mapRef.current?.getZoom() ?? 2) + delta, duration: 220 });
   const reset = () => { const map = mapRef.current; if (map && scene) moveCamera(map, scene.camera, scene.flights, insetRef.current, false); };
@@ -610,8 +764,14 @@ export default function MapStage() {
     <div className={styles.stage} data-ready={ready ? "true" : "false"} data-failed={failed ? "true" : undefined}>
       <div className={styles.outline} aria-hidden="true" />
       <div ref={host} className={styles.map} />
-      <div ref={labelHost} className={styles.labels} aria-hidden="true">
+      <div ref={labelHost} className={styles.labels} data-paired={paired ? "true" : undefined} aria-hidden="true">
         <span ref={marker} className={styles.aircraft} data-visible="false" />
+      </div>
+      <div ref={people} className={styles.people} data-visible="false" aria-hidden="true">
+        <svg><path /><path /></svg>
+        <span data-body="" className={styles.body}><em /><span><b /><i /></span></span>
+        <span data-body="" className={styles.body}><em /><span><b /><i /></span></span>
+        <span data-body="" className={styles.apart}><b /></span>
       </div>
       <div ref={tooltip} className={styles.tooltip} data-visible="false" aria-hidden="true" />
       {failed ? <p className={styles.notice}>{text.unsupported}</p> : null}
@@ -622,6 +782,16 @@ export default function MapStage() {
       </div>
     </div>
   );
+}
+
+const angleOf = (a: Vec3, b: Vec3) => Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+
+// A point part of the way along the shortest line between two others on the sphere.
+function between(a: Vec3, b: Vec3, share: number): Vec3 {
+  const angle = angleOf(a, b), sin = Math.sin(angle);
+  if (sin < 1e-6) return share < 0.5 ? a : b;
+  const wa = Math.sin((1 - share) * angle) / sin, wb = Math.sin(share * angle) / sin;
+  return [a[0] * wa + b[0] * wb, a[1] * wa + b[1] * wb, a[2] * wa + b[2] * wb];
 }
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);

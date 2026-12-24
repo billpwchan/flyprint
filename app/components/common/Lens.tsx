@@ -18,12 +18,14 @@ import styles from "./common.module.css";
 // A section screen: the time bar stays at the top while the rest scrolls under it.
 // ownFlights: the screen measures the reader's own flights, so with none it
 // points to importing instead.
-export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, children }: {
+export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, bar, children }: {
   counts: YearCount[];
   year: number | null;
   onYear: (year: number | null) => void;
   onPreviewYear: (year: number | null) => void;
   ownFlights?: boolean;
+  // What stands in for the year bar, on a page with a time line of its own.
+  bar?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { locale } = useLocale();
@@ -79,9 +81,9 @@ export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, c
             : <><strong>{words.shared.title(owner.name)}</strong>{viewer ? <><span aria-hidden="true"> · </span><Link href="/">{words.shared.mine}</Link></> : null}</>}
         </p>
       ) : null}
-      {counts.length ? (
-        <div className={styles.lensHead} data-lens-head>
-          <TimeBar counts={counts} year={year} locale={locale} onSelect={onYear} onPreview={onPreviewYear} />
+      {bar || counts.length ? (
+        <div className={styles.lensHead} data-lens-head data-tall={bar ? "true" : undefined}>
+          {bar ?? <TimeBar counts={counts} year={year} locale={locale} onSelect={onYear} onPreview={onPreviewYear} />}
         </div>
       ) : null}
       {shared ? null : intro ? (

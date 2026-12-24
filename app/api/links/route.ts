@@ -3,11 +3,11 @@ import { accept, cancelInvitation, decline, invite, inviteToken, join, setSharin
 import { body, fail, json, signedIn, text } from "../../lib/server/http";
 
 // invite { email } · accept { from } · decline { from } · cancel { to } ·
-// unlink { with } · share { with, shares } · token · join { token }
+// unlink { with } · share { with, shares } · token { shares } · join { token, shares, name }
 export const POST = signedIn(async (request, user) => {
-  // Linking is between two people with accounts.
-  if (user.guest) return fail("guest", 403);
-  const input = await body<{ action: string; email: string; from: string; to: string; with: string; shares: string; token: string }>(request);
+  const input = await body<{ action: string; email: string; from: string; to: string; with: string; shares: string; token: string; name: string }>(request);
+  // A trial can accept an invite link and run the page it opens; asking others takes an account.
+  if (user.guest && !["join", "share", "unlink"].includes(text(input.action, 20))) return fail("guest", 403);
   switch (input.action) {
     case "invite": {
       // An answer says whether an address has an account; asking costs time.
@@ -27,10 +27,10 @@ export const POST = signedIn(async (request, user) => {
       if (!shares) return fail("action");
       return setSharing(user.id, text(input.with, 40), shares) ? json({ ok: true }) : fail("gone");
     }
-    case "token": return json({ ok: true, token: inviteToken(user.id) });
+    case "token": return json({ ok: true, token: inviteToken(user.id, input.shares === "all" ? "all" : "together") });
     case "join": {
       if (!allowAttempt([[`join:${user.id}`, 20]], 60 * 60_000)) return fail("throttled", 429);
-      const joined = join(user.id, text(input.token, 100));
+      const joined = join(user, text(input.token, 100), input.shares === "all" ? "all" : "together", text(input.name, 80));
       return "with" in joined ? json({ ok: true, ...joined }) : fail(joined.result);
     }
     default: return fail("action");

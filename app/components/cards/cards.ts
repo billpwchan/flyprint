@@ -8,8 +8,10 @@ import { MARK } from "../../lib/mark.mjs";
 import { bowsOf, sideOf } from "../../lib/network";
 import { toneColor } from "../../lib/palette";
 import { airportOfMetro, cityOf, coordinatesOf, countriesIn, countryOf, metroOf, positionOf } from "../../lib/places";
-import { residenceOf } from "../../lib/residence";
+import { dayOf, residenceOf } from "../../lib/residence";
 import type { Trip } from "../../lib/trips";
+import { dayText, FAR_KM, type Reunion, type Story } from "../../lib/between";
+import { H, hasStrands, january, strandsOf, W, yearsOf } from "../pair/shape";
 import { aircraftType } from "../../lib/aircraft/catalog";
 import { draw as drawAircraft } from "../../lib/aircraft/profile";
 import type { LngLat } from "../../lib/geo";
@@ -22,7 +24,24 @@ import { ARC_SETTLE, ease, flown, FPS, planFilm, ramp, travelOrder } from "./tim
 // (ios/Flyprint/Features/Cards.swift), laid out on a 360 × 480 point card and
 // printed at four times that, 1440 × 1920.
 
-export type CardRequest = { kind: "year"; year: number | null } | { kind: "trip"; trip: Trip } | { kind: "flight"; flight: Flight; ordinal: number | null };
+export type CardRequest = { kind: "year"; year: number | null } | { kind: "trip"; trip: Trip } | { kind: "flight"; flight: Flight; ordinal: number | null } | { kind: "pair"; pair: PairCard };
+// Two people on one card: the flights they shared, and the distance between
+// them over the years. Neither one's own flights are on it, unless they have
+// never flown together: then the two that brought them nearest are.
+export type PairCard = {
+  id: string;
+  names: [string, string];
+  colors: { me: string; both: string; them: string };
+  flown: Flight[];
+  near: Flight[];
+  story: Story;
+  me: (string | undefined)[];
+  them: (string | undefined)[];
+  since: number;
+  // The nearest they came before flying together, in words that suit either reader.
+  crossing: { title: string; date: string } | null;
+  crossed: number;
+};
 export type CardContext = { locale: Locale; owner: Person; flown: Flight[] };
 
 type Ctx = CanvasRenderingContext2D & { letterSpacing?: string };
@@ -308,12 +327,12 @@ function names(ctx: Ctx, wanted: Wanted[], still: Still, avoid: Box[], limit: nu
 const bands = (top: number, bottom: number): Box[] => [[0, 0, CARD.width, top], [0, bottom - 4, CARD.width, CARD.height]];
 
 // The flights as light on the globe, framed in the band between the card's text.
-function still(flights: Flight[], owner: Person, top: number, bottom: number, directed: boolean, width: number): Still {
-  const color = toneColor(owner.tone);
+function still(flights: Flight[], owner: Person | ((flight: Flight) => string), top: number, bottom: number, directed: boolean, width: number): Still {
+  const colorOf = typeof owner === "function" ? owner : () => toneColor(owner.tone);
   const bows = bowsOf(flights);
   const arcs: ArcSpec[] = flights.flatMap((flight) => {
     const from = positionOf(flight.origin), to = positionOf(flight.destination);
-    return from && to ? [{ from, to, bow: bows.get(flight.id) ?? 0.07, color, alpha: directed ? 1 : 0.75, width }] : [];
+    return from && to ? [{ from, to, bow: bows.get(flight.id) ?? 0.07, color: colorOf(flight), alpha: directed ? 1 : 0.75, width }] : [];
   });
   const visits = new Map<string, number>();
   for (const flight of flights) for (const code of [flight.origin, flight.destination]) visits.set(code, (visits.get(code) ?? 0) + 1);
@@ -414,13 +433,13 @@ function yearStory(flown: Flight[], year: number | null, locale: Locale) {
   };
 }
 
-type Story = ReturnType<typeof yearStory>;
+type YearStory = ReturnType<typeof yearStory>;
 type Bar = { flight: number; x: number; y: number; h: number; stops: Stops; suns: number[] };
 type SkyLayout = { left: number; full: number; top: number; height: number; width: number; bars: Bar[]; ticks: [number, string][] };
 
 // Flights placed on a run of days: a column per day, as tall as the time
 // aloft, coloured from take-off up to landing by the sky outside.
-function skyLayout(story: Story, top: number, height: number, width: number): SkyLayout {
+function skyLayout(story: YearStory, top: number, height: number, width: number): SkyLayout {
   const left = CARD.margin, full = CARD.width - CARD.margin * 2;
   const perDay = full / Math.max(1, story.days);
   // Fourteen hours fill the band, unless a day held more: then that day does,
@@ -1148,6 +1167,85 @@ async function flightCard(ctx: Ctx, flight: Flight, ordinal: number | null, cont
   footer(ctx, t(locale, "线的颜色是沿途窗外的天色", "線的顏色是沿途窗外的天色", "The line is the colour of the sky outside, all the way"));
 }
 
+// MARK: Two people
+
+async function pairCard(ctx: Ctx, card: PairCard, { locale }: CardContext) {
+  const { colors, story } = card;
+  const flown = [...card.flown].sort(travelOrder), flights = flown.length ? flown : card.near;
+  if (!flights.length) throw new Error("empty");
+  const top = 118, bottom = 366, count = flown.length;
+  const view = still(flights, (flight) => flown.length ? colors.both : flight.side === "them" ? colors.them : colors.me, top, bottom, false, count && count < 12 ? 1.15 : count < 40 ? 1 : 0.8);
+  await drawStill(ctx, view);
+  fades(ctx, top, bottom);
+  const visits = new Map<string, number>();
+  for (const flight of flights) for (const code of [flight.origin, flight.destination]) visits.set(metroOf(code), (visits.get(metroOf(code)) ?? 0) + 1);
+  names(ctx, [...visits].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 14).flatMap(([metro], index) => {
+    const code = airportOfMetro(metro), at = positionOf(code);
+    return at ? [{ code: metro, text: cityOf(code, locale), at, strong: index < 6 }] : [];
+  }), view, bands(top, bottom), 11);
+  const dates = flown.map((flight) => flight.date.replaceAll("-", "."));
+  header(ctx, locale, dates.length > 1 ? `${dates[0]} – ${dates.at(-1)}` : dates[0] ?? "");
+
+  // Both names, each in its own colour, as large as they fit.
+  const between = t(locale, " 和 ", " 和 ", " & "), room = CARD.width - CARD.margin * 2, titleTop = HEADER.top + HEADER.height + 10;
+  const [mine, theirs] = card.names;
+  let size = 34;
+  while (size > 15 && measure(ctx, mine + between + theirs, size, 600, -size * 0.02) > room) size--;
+  const baseline = titleTop + ascent(34);
+  let x = CARD.margin;
+  for (const [word, color] of [[mine, colors.me], [between, white(0.42)], [theirs, colors.them]] as const) {
+    font(ctx, size, 600, -size * 0.02);
+    ctx.textAlign = "left";
+    ctx.fillStyle = color;
+    ctx.fillText(word, x, baseline, room);
+    x += ctx.measureText(word).width;
+  }
+  const figuresTop = titleTop + lineHeight(34) + 5, figures = figuresTop + ascent(15);
+  if (count) {
+    const km = flown.reduce((sum, flight) => sum + flight.km, 0), cities = new Set(flown.flatMap((flight) => [metroOf(flight.origin), metroOf(flight.destination)])).size;
+    const w = text(ctx, String(count), CARD.margin, figures, 15, 600, 0.95);
+    text(ctx, t(locale, "次一起飞", "次一起飛", count === 1 ? "flight together" : "flights together"), CARD.margin + w + 4, figures, 10, 500, 0.62);
+    text(ctx, yearFacts({ km, cities, countries: countriesIn(flown).size } as Figures, locale).join(" · "), CARD.margin, figuresTop + lineHeight(15) + 3 + ascent(8.5), 8.5, 500, 0.62);
+  } else {
+    text(ctx, card.crossed ? t(locale, "还没有一起飞过，但在同一个地方碰上过", "還沒有一起飛過，但在同一個地方碰上過", "Not on one flight yet, but in one place before") : t(locale, "还没有一起飞过", "還沒有一起飛過", "Not on one flight yet"), CARD.margin, figures, 10, 500, 0.62);
+  }
+
+  // The distance between them, day by day, under what it held.
+  const footerTop = FOOTER_BASELINE - ascent(6.5), bandHeight = 46, bandTop = footerTop - 7 - 12 - bandHeight, drawn = hasStrands(card.me, card.them), noteAt = (drawn ? bandTop - 8 : footerTop - 14) - (lineHeight(7.5) - ascent(7.5)), wordsAt = noteAt - ascent(7.5) - 3 - (lineHeight(9) - ascent(9));
+  const { crossing } = card, n = (value: number) => formatNumber(value, locale), dotted = (date: string) => date.replaceAll("-", ".");
+  // Each side says one thing: how near they came before they flew together, and how long or how far they were apart since.
+  const said = (title: string, note: string, align: "left" | "right") => {
+    const at = align === "left" ? CARD.margin : CARD.width - CARD.margin;
+    text(ctx, title, at, wordsAt, 9, 600, 0.92, align);
+    text(ctx, note, at, noteAt, 7.5, 500, 0.5, align);
+  };
+  if (crossing) {
+    const months = flown.length ? Math.round(dayIndex(crossing.date, flown[0].date) / 30.44) : 0;
+    said(crossing.title, months > 0 ? t(locale, `第一次一起飞的 ${months} 个月前`, `第一次一起飛的 ${months} 個月前`, `${months === 1 ? "1 month" : `${months} months`} before their first flight together`) : dotted(crossing.date), "left");
+  } else if (flown.length) said(t(locale, "第一次一起飞", "第一次一起飛", "First flight together"), `${dotted(flown[0].date)} · ${cityOf(flown[0].origin, locale)}—${cityOf(flown[0].destination, locale)}`, "left");
+  const longest = story.reunions.reduce<Reunion | null>((best, reunion) => !best || reunion.days > best.days ? reunion : best, null);
+  if (longest) said(t(locale, `分开最久 ${n(longest.days)} 天`, `分開最久 ${n(longest.days)} 天`, `${n(longest.days)} days apart`), `${dotted(dayText(dayOf(longest.date) - longest.days))} – ${dotted(longest.date)}`, "right");
+  else if (story.farthest && story.farthest.km > FAR_KM) said(t(locale, `相隔最远 ${n(story.farthest.km)} 公里`, `相隔最遠 ${n(story.farthest.km)} 公里`, `${n(story.farthest.km)} km apart`), dotted(story.farthest.date), "right");
+  if (!drawn) return footer(ctx, "");
+  const shape = strandsOf(story, card.me, card.them, card.since), years = yearsOf(story);
+  const placed = (path: string) => { const made = new Path2D(); made.addPath(new Path2D(path), new DOMMatrix([room / W, 0, 0, bandHeight / H, CARD.margin, bandTop])); return made; };
+  const wash = ctx.createLinearGradient(0, bandTop, 0, bandTop + bandHeight);
+  for (const [at, color, alpha] of [[0, colors.me, "4d"], [0.5, colors.me, "05"], [0.5, colors.them, "05"], [1, colors.them, "4d"]] as const) wash.addColorStop(at, color + alpha);
+  ctx.save();
+  ctx.fillStyle = wash;
+  ctx.fill(placed(shape.gap));
+  ctx.lineJoin = "round";
+  for (const [path, color, width] of [[shape.me, colors.me, 0.9], [shape.them, colors.them, 0.9], [shape.joined, colors.both, 1.8]] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke(placed(path));
+  }
+  ctx.restore();
+  const step = years.last - years.first > 11 ? 2 : 1;
+  for (let year = years.first; year <= years.last; year += step) text(ctx, String(year), CARD.margin + ((january(year) - years.start) / years.span) * room, bandTop + bandHeight + 4 + ascent(6.5), 6.5, 500, 0.42);
+  footer(ctx, t(locale, "两条线之间是两个人的距离，合在一起时在同一座城市", "兩條線之間是兩個人的距離，合在一起時在同一座城市", "The gap is the distance between them; one line is one city"));
+}
+
 // MARK: Printing
 
 async function prepare() {
@@ -1164,7 +1262,8 @@ export async function printCard(request: CardRequest, context: CardContext): Pro
   ctx.scale(CARD.scale, CARD.scale);
   if (request.kind === "year") await yearCard(ctx, request, context);
   else if (request.kind === "trip") await tripCard(ctx, request.trip, context);
-  else await flightCard(ctx, request.flight, request.ordinal, context);
+  else if (request.kind === "flight") await flightCard(ctx, request.flight, request.ordinal, context);
+  else await pairCard(ctx, request.pair, context);
   return new Promise((resolve, reject) => canvas.toBlob((blob) => {
     canvas.width = canvas.height = 0;
     if (blob) resolve(blob); else reject(new Error("card"));
@@ -1178,6 +1277,7 @@ export function cardName(request: CardRequest, locale: Locale) {
     ? request.year === null ? t(locale, "全部年份", "全部年份", "All years") : String(request.year)
     : request.kind === "trip"
       ? `${cardTitle(request.trip, locale)} ${request.trip.start.slice(0, 7)}`
+      : request.kind === "pair" ? request.pair.names.join(t(locale, "和", "和", " & "))
       : `${request.flight.flight || `${request.flight.origin}-${request.flight.destination}`} ${request.flight.date}`;
   return `${brand} ${subject}`.replace(/[/:\\]/g, "-");
 }

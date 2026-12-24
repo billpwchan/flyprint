@@ -5,6 +5,8 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* clip, so nothing brought into view inside can scroll the shell itself. */
+  overflow: clip;
   background: var(--bg);
 }
 

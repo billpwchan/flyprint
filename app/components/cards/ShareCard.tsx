@@ -76,7 +76,7 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
   const trigger = useRef<HTMLButtonElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
-  const key = request.kind === "year" ? `year-${request.year ?? "all"}` : request.kind === "trip" ? `trip-${request.trip.id}` : `flight-${request.flight.id}`;
+  const key = request.kind === "year" ? `year-${request.year ?? "all"}` : request.kind === "trip" ? `trip-${request.trip.id}` : request.kind === "pair" ? `pair-${request.pair.id}` : `flight-${request.flight.id}`;
   const offerFilm = request.kind === "year" && encoding && filmable !== false && made !== "failed";
   const video = open && kind === "video" && offerFilm;
   // In a chat app's browser the film couldn't be saved, so it isn't made there.
