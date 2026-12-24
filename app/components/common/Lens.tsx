@@ -9,6 +9,7 @@ import { accountUi } from "../../lib/copy-account";
 import { useLocale } from "../LocaleProvider";
 import { brandName } from "../../lib/i18n";
 import { publicUi } from "../../lib/copy-public";
+import { pairUi } from "../../lib/copy-pair";
 import { useArchive, useClock, useShared, useViewer } from "../ArchiveProvider";
 import { toneColor } from "../../lib/palette";
 import { formatNumber } from "../../lib/copy";
@@ -18,8 +19,10 @@ import styles from "./common.module.css";
 // A section screen: the time bar stays at the top while the rest scrolls under it.
 // ownFlights: the screen measures the reader's own flights, so with none it
 // points to importing instead.
-export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, bar, children }: {
+export function Lens({ counts, matches, year, onYear, onPreviewYear, ownFlights = true, bar, children }: {
   counts: YearCount[];
+  // How many of a year's flights the page is showing, when a search narrows them.
+  matches?: Map<number, number> | null;
   year: number | null;
   onYear: (year: number | null) => void;
   onPreviewYear: (year: number | null) => void;
@@ -45,11 +48,29 @@ export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, b
       <Link href="/signup" className={styles.emptyAction}>{text.trial.keep}</Link>
     </div>
   ) : null;
+  // Flights read but not saved are said where they are missed, not only in the menu.
+  const draft = viewer && !viewer.acting && !shared && pathname === "/" ? viewer.draft : null;
+  const waiting = draft ? (
+    <div className={styles.trial}>
+      <p>{text.menu.draftCount(formatNumber(draft.count, locale))}</p>
+      <Link href={`/import?id=${draft.id}`} className={styles.emptyAction}>{text.menu.draftOpen}</Link>
+    </div>
+  ) : null;
+  // Someone took up an invitation: said here until the page for two is opened.
+  const partner = viewer?.answered.length && !viewer.acting && !shared && pathname === "/" ? links.find((link) => link.id === viewer.answered[0]) : null;
+  const answered = partner ? (
+    <div className={styles.trial}>
+      <p>{pairUi[locale].index.answered(partner.name, partner.together, formatNumber(partner.together, locale))}</p>
+      <Link href={`/with/${encodeURIComponent(partner.id)}`} className={styles.emptyAction}>{pairUi[locale].index.answeredOpen}</Link>
+    </div>
+  ) : null;
   // A new account has nothing to measure yet: one way forward, to importing.
   if (ownFlights && viewer && !shared && !all.length) {
     return (
       <div className={styles.lens}>
         {trial}
+        {answered}
+        {waiting}
         <div className={styles.emptyArchive}>
           <h1 className={styles.headline}>{text.empty.title}</h1>
           <p>{text.empty.body}</p>
@@ -73,6 +94,8 @@ export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, b
         </div>
       ) : null}
       {trial}
+      {answered}
+      {waiting}
       {shared ? (
         <p className={styles.sharedBy} style={{ "--tone": toneColor(owner.tone) } as React.CSSProperties}>
           <i aria-hidden="true" />
@@ -83,7 +106,7 @@ export function Lens({ counts, year, onYear, onPreviewYear, ownFlights = true, b
       ) : null}
       {bar || counts.length ? (
         <div className={styles.lensHead} data-lens-head data-tall={bar ? "true" : undefined}>
-          {bar ?? <TimeBar counts={counts} year={year} locale={locale} onSelect={onYear} onPreview={onPreviewYear} />}
+          {bar ?? <TimeBar counts={counts} matches={matches} year={year} locale={locale} onSelect={onYear} onPreview={onPreviewYear} />}
         </div>
       ) : null}
       {shared ? null : intro ? (

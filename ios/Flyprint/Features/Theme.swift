@@ -191,6 +191,16 @@ extension View {
   func reportsPageScroll(titleAfter: CGFloat) -> some View { modifier(ReportsPageScroll(titleAfter: titleAfter)) }
 
   // Whether a scroll view has moved off its top, for a header's backdrop.
+  // A header the page scrolls away under. Beside the scroll view rather than
+  // over it: a control scrolled beneath an inset header still took the taps
+  // meant for the header's own (Save chose the cabin behind it).
+  func headed(@ViewBuilder _ header: () -> some View) -> some View {
+    VStack(spacing: 0) {
+      header().zIndex(1)
+      self
+    }
+  }
+
   func scrolledOffTop(_ scrolled: Binding<Bool>) -> some View {
     onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 2 } action: { _, value in
       withAnimation(.easeOut(duration: 0.2)) { scrolled.wrappedValue = value }
@@ -321,6 +331,7 @@ struct SheetHeader: View {
   // A form's one action, kept up here where the keyboard never covers it.
   var action: SheetAction? = nil
   @Environment(\.dismiss) private var dismiss
+  @Environment(Store.self) private var store
 
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
@@ -349,7 +360,8 @@ struct SheetHeader: View {
           .frame(width: 44, height: 44).contentShape(.rect)
       }
       .buttonStyle(Press())
-      .accessibilityLabel(Text("Close"))
+      .accessibilityLabel(Text(store.lang.t("关闭", "關閉", "Close")))
+      .accessibilityIdentifier("Close")
       .offset(x: 12)
     }
   }

@@ -16,7 +16,7 @@
 }
 
 .head b {
-  font-size: 28px;
+  font-size: 1.75rem;
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -24,12 +24,12 @@
 }
 
 .head h2 span {
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--ink-2);
 }
 
 .head p {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -54,7 +54,7 @@
 
 .note {
   margin-top: 12px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
   color: var(--ink-3);
 }
@@ -88,7 +88,7 @@
 
 .countries strong {
   max-width: 100%;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.25;
   overflow-wrap: break-word;
@@ -97,7 +97,7 @@
 
 .countries small {
   margin-top: -4px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -126,7 +126,7 @@
 }
 
 .cities strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.25;
   overflow: hidden;
@@ -136,7 +136,7 @@
 
 .cities small {
   margin-top: -5px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -173,7 +173,7 @@
 }
 
 .partHead b {
-  font-size: 28px;
+  font-size: 1.75rem;
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -181,11 +181,11 @@
 }
 
 .partHead h2 span {
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--ink-2);
 }
 
 .partHead p {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }

@@ -40,6 +40,32 @@ struct ArchiveTests {
     #expect(store.archive.flights.allSatisfy { store.position($0.origin) != nil && store.position($0.destination) != nil })
   }
 
+  // The first times the website counts for the same flights (firstVisits in
+  // app/lib/footprint.ts): changing planes and coming home are not among them.
+  @Test func firstTimesMatchTheWeb() {
+    let store = Store(restoring: false)
+    let web = [2017: ["BJS", "CJU", "BKK", "CNX", "SEL", "HKG", "CTU", "HAN", "DAD", "SGN", "KMG", "LJG"], 2018: ["TYO", "SZX", "SYX", "OSA", "KWL"],
+               2019: ["XIY", "HKT", "LIS", "AMS", "OPO"], 2020: ["CPH"], 2023: ["KEF", "MUC", "LON", "VIE"], 2025: ["NCE", "CPT", "BCN"]]
+    for (year, cities) in web { #expect(store.firstCities(in: year) == cities, "\(year)") }
+    #expect(store.firstCities(in: 2021).isEmpty)
+  }
+
+  // A trip over New Year is listed in both years.
+  @Test func aTripOverNewYearIsInBoth() throws {
+    let store = Store(restoring: false)
+    let trip = try #require(store.trips.first { $0.start.prefix(4) != $0.end.prefix(4) })
+    #expect(store.trips(in: trip.year).contains { $0.id == trip.id } && store.trips(in: trip.year + 1).contains { $0.id == trip.id })
+  }
+
+  // The server's numbers settle what the dates and times cannot.
+  @Test func flightsGoInTheServersOrder() throws {
+    var a = try #require(Store(restoring: false).archive.flights.first), b = a
+    a.depart = ""; a.nth = 4; b.depart = "09:00"; b.nth = 3
+    #expect([a, b].sorted(by: Flight.inOrder).map(\.nth) == [3, 4])
+    a.nth = nil
+    #expect([b, a].sorted(by: Flight.inOrder).map(\.nth) == [nil, 3])
+  }
+
   @Test func wordsFollowTheLanguage() {
     #expect(Format.duration(minutes: 185, .hans) == "3 小时 5 分")
     #expect(Format.duration(minutes: 185, .en) == "3 h 5 min")

@@ -191,7 +191,7 @@ struct ScopeFigures: View {
       ? lang.t("\(one.string(from: NSNumber(value: hours / 24)) ?? "") 天在空中", "\(one.string(from: NSNumber(value: hours / 24)) ?? "") 天在空中", "\(one.string(from: NSNumber(value: hours / 24)) ?? "") days in the air")
       : lang.t("\(Int(hours.rounded())) 小时在空中", "\(Int(hours.rounded())) 小時在空中", "\(Int(hours.rounded())) hours in the air")
     let places = lang.t("\(countries) 个国家和地区", "\(countries) 個國家和地區", countries == 1 ? "1 country" : "\(countries) countries")
-    return [distance, aloft, places].joined(separator: " · ")
+    return [distance, Format.roughly(aloft, flights.isRough, lang), places].joined(separator: " · ")
   }
 }
 
@@ -202,7 +202,7 @@ struct SampleLine: View {
   var body: some View {
     let lang = store.lang
     HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Text(lang.t("这是示例旅客 \(store.owner.name) 的航迹", "這是示例旅客 \(store.owner.name) 的航跡", "A sample traveller, \(store.owner.name)"))
+      Text(lang.t("这是示例旅客 \(store.owner.name) 的航迹", "這是範例旅客 \(store.owner.name) 的航跡", "A sample traveller, \(store.owner.name)"))
         .font(.body).foregroundStyle(Ink.secondary)
       Spacer(minLength: 0)
       Button(action: start) {
@@ -261,7 +261,7 @@ struct NextFlight: View {
                 if !flight.depart.isEmpty { Text(flight.depart).font(.bodyStrong).monospacedDigit() }
               }
               Spacer(minLength: 8)
-              Text(Format.duration(minutes: flight.durationMinutes, lang)).font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
+              Text(Format.roughly(Format.duration(minutes: flight.durationMinutes, lang), [flight].isRough, lang)).font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
               Spacer(minLength: 8)
               VStack(alignment: .trailing, spacing: 2) {
                 Text(store.city(flight.destination)).font(.caption).foregroundStyle(Ink.secondary).lineLimit(1)
@@ -415,7 +415,7 @@ struct YearFirsts: View {
 
   var body: some View {
     let lang = store.lang
-    let countries = store.firstCountries(in: year)
+    let countries = store.newCountries(in: year)
     let cities = store.firstCities(in: year)
     if !countries.isEmpty || !cities.isEmpty {
       VStack(alignment: .leading, spacing: 14) {
@@ -520,7 +520,7 @@ struct TripList: View {
     let trips = store.trips(in: year)
     let coming = trips.filter { trip in store.legs(of: trip).contains { !$0.hasLanded(at: store.now) } }.reversed()
     let comingIDs = Set(coming.map(\.id))
-    let past = Dictionary(grouping: trips.filter { !comingIDs.contains($0.id) }, by: \.year).sorted { $0.key > $1.key }
+    let past = Dictionary(grouping: trips.filter { !comingIDs.contains($0.id) }, by: { year ?? $0.year }).sorted { $0.key > $1.key }
     let lang = store.lang
     LazyVStack(alignment: .leading, spacing: 30) {
       if !coming.isEmpty {

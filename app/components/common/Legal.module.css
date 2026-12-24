@@ -3,7 +3,7 @@
 }
 
 .doc h1 {
-  font-size: 26px;
+  font-size: 1.625rem;
   line-height: 1.25;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -11,7 +11,7 @@
 
 .updated {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-4);
 }
 
@@ -20,7 +20,7 @@
 }
 
 .doc h2 {
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.4;
   font-weight: 600;
   color: var(--ink);
@@ -28,7 +28,7 @@
 
 .doc section p {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.7;
   color: var(--ink-2);
   text-wrap: pretty;
@@ -36,13 +36,13 @@
 
 .contact {
   margin-top: 34px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-2);
 }
 
 .other {
   margin-top: 26px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .other a {

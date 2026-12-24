@@ -18,7 +18,7 @@ export const GET = async (request: Request) => {
   database();
   const user = userForToken(sessionToken(request));
   const query = new URL(request.url).searchParams;
-  const flight = numberOf((query.get("flight") ?? "").slice(0, 12)), date = (query.get("date") ?? "").slice(0, 10);
+  const flight = numberOf((query.get("flight") ?? "").slice(0, 40)), date = (query.get("date") ?? "").slice(0, 10);
   if (!flight || !isDay(date) || !covered(date)) return json({ flight, date, legs: [] });
   const [who, limit] = user ? [user.id, user.guest ? HOURLY.trial : HOURLY.account] : [clientAddress(request), HOURLY.visitor];
   const stranger = !user || user.guest, share = stranger ? SHARE.itself : SHARE.reader;

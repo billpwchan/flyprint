@@ -55,7 +55,7 @@ struct SettingsView: View {
       }
       .scrollIndicators(.hidden)
       .scrolledOffTop($scrolled)
-      .safeAreaInset(edge: .top, spacing: 0) {
+      .headed {
         SheetHeader(title: lang.t("设置", "設定", "Settings")).padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
           .background { EdgeBackdrop().opacity(scrolled ? 1 : 0) }
       }
@@ -77,7 +77,7 @@ struct SettingsView: View {
     .confirmationDialog(lang.t("退出登录？", "登出？", "Sign out?"), isPresented: $leaving, titleVisibility: .visible) {
       Button(lang.t("退出登录", "登出", "Sign out"), role: .destructive) { Task { await store.signOut() } }
     } message: {
-      Text(lang.t("航班都还在账户里，再登录就能看到。", "航班都還在帳戶裏，再登入就能看到。", "Your flights stay in your account for when you sign in again."))
+      Text(lang.t("航班都还在账户里，再登录就能看到。", "航班都還在帳戶裡，再登入就能看到。", "Your flights stay in your account for when you sign in again."))
     }
     .sheet(item: $exported) { url in ShareSheet(items: [url]).presentationDetents([.medium, .large]) }
     .sheet(item: $web) { url in WebPage(url: url).ignoresSafeArea() }
@@ -174,7 +174,7 @@ struct ReminderChoice: View {
         VStack(alignment: .leading, spacing: 3) {
           Text(lang.t("行前提醒", "行前提醒", "Before each flight")).font(.body).foregroundStyle(Ink.primary)
           Text(refused
-               ? lang.t("通知没有打开，可以在 iPhone 的「设置 → 通知」里打开", "通知沒有打開，可以在 iPhone 的「設定 → 通知」裏打開", "Notifications are off; turn them on in the iPhone's Settings")
+               ? lang.t("通知没有打开，可以在 iPhone 的「设置 → 通知」里打开", "通知沒有打開，可以在 iPhone 的「設定 → 通知」裡打開", "Notifications are off; turn them on in the iPhone's Settings")
                : lang.t("起飞前 24 小时提醒值机，2 到 3 小时前提醒出发", "起飛前 24 小時提醒登記，2 至 3 小時前提醒出發", "Check-in a day before, and when to leave"))
             .font(.caption).foregroundStyle(refused ? Palette.warning : Ink.tertiary)
         }
@@ -249,7 +249,7 @@ struct SettingsPage<Content: View>: View {
     } action: { _, value in
       withAnimation(.easeOut(duration: 0.2)) { scrolled = value[0]; titled = value[1] }
     }
-    .safeAreaInset(edge: .top, spacing: 0) {
+    .headed {
       // Back stays put; the page's name joins it once the big title has gone under.
       Button { dismiss() } label: {
         HStack(spacing: 4) {
@@ -333,7 +333,7 @@ struct PasswordEditor: View {
           .submitLabel(.next)
           .onSubmit { field = 1 }
         Field(label: lang.t("新密码", "新密碼", "New password"), text: $next, secure: true,
-              hint: lang.t("至少 8 位", "至少 8 位", "At least 8 characters"), problem: problem?.field == 1 ? problem?.text : nil, active: field == 1)
+              hint: lang.t("至少 8 位", "至少 8 個字元", "At least 8 characters"), problem: problem?.field == 1 ? problem?.text : nil, active: field == 1)
           .textContentType(.password)
           .focused($field, equals: 1)
           .submitLabel(.done)
@@ -423,7 +423,7 @@ struct Credits: View {
         credit(lang.t("地球照片", "地球照片", "Earth photographs"), lang.t("NASA 的 Blue Marble（白天）与 Black Marble（夜间灯光）", "NASA 的 Blue Marble（白天）與 Black Marble（夜間燈光）", "NASA Blue Marble (day) and Black Marble (city lights)"))
         credit(lang.t("天气", "天氣", "Weather"), lang.t("Open-Meteo.com，CC BY 4.0；由航迹的服务器查询，只发出机场位置和日期", "Open-Meteo.com，CC BY 4.0；由航跡的伺服器查詢，只送出機場位置和日期", "Open-Meteo.com, CC BY 4.0; asked by Flyprint's server with only an airport's position and dates"))
         credit(lang.t("国家轮廓", "國家輪廓", "Country outlines"), "Natural Earth · world-atlas")
-        credit(lang.t("航空公司标志", "航空公司標誌", "Airline marks"), lang.t("各航空公司的商标，仅用于识别", "各航空公司的商標，僅用於識別", "Trademarks of their airlines, shown to identify them"))
+        credit(lang.t("航空公司标志", "航空公司標誌", "Airline marks"), lang.t("各航空公司的商标，仅用于识别", "各航空公司的商標，僅用於辨識", "Trademarks of their airlines, shown to identify them"))
       }
     }
   }
@@ -448,6 +448,8 @@ struct Field: View {
   var problem: String? = nil
   // Whether the field has the keyboard; the caller owns the focus.
   var active = false
+  // More than one line, for a sentence.
+  var long = false
   @State private var revealed = false
   @State private var shake = 0
 
@@ -462,7 +464,7 @@ struct Field: View {
           if secure && !revealed {
             SecureField("", text: $text, prompt: Text(label).foregroundStyle(Ink.tertiary))
           } else {
-            TextField("", text: $text, prompt: Text(label).foregroundStyle(Ink.tertiary))
+            TextField("", text: $text, prompt: Text(label).foregroundStyle(Ink.tertiary), axis: long ? .vertical : .horizontal).lineLimit(long ? 1...6 : 1...1)
           }
         }
         .font(.fp(18, relativeTo: .body))

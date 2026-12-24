@@ -44,12 +44,18 @@ export const waitingFor = (userId: string) => (database().prepare("SELECT COUNT(
 const held = (userId: string) => (database().prepare("SELECT COUNT(*) AS count FROM companions WHERE user_id = ?").get(userId) as { count: number }).count;
 const linked = (a: string, b: string) => !!database().prepare("SELECT 1 FROM companions WHERE user_id = ? AND companion_id = ? AND status = 'linked'").get(a, b);
 
-function link(a: string, b: string, shares: { a: Sharing; b: Sharing } = { a: "together", b: "together" }) {
+// a invited and b answered, so b has the page already; a is told of it unless seen.
+function link(a: string, b: string, shares: { a: Sharing; b: Sharing } = { a: "together", b: "together" }, seen = false) {
   const db = database();
   db.prepare("DELETE FROM companions WHERE (user_id = ? AND companion_id = ?) OR (user_id = ? AND companion_id = ?)").run(a, b, b, a);
   const time = now();
-  db.prepare("INSERT INTO companions (user_id, companion_id, status, shares, created_at) VALUES (?, ?, 'linked', ?, ?), (?, ?, 'linked', ?, ?)").run(a, b, shares.a, time, b, a, shares.b, time);
+  db.prepare("INSERT INTO companions (user_id, companion_id, status, shares, created_at, seen_at) VALUES (?, ?, 'linked', ?, ?, ?), (?, ?, 'linked', ?, ?, ?)").run(a, b, shares.a, time, seen ? time : null, b, a, shares.b, time, time);
 }
+
+// Who took up this reader's invitations and has not been looked at since, newest first.
+export const answeredFor = (userId: string) => (database().prepare("SELECT companion_id AS id FROM companions WHERE user_id = ? AND status = 'linked' AND seen_at IS NULL ORDER BY created_at DESC").all(userId) as { id: string }[]).map((row) => row.id);
+export const seen = (userId: string, otherId: string) => void database().prepare("UPDATE companions SET seen_at = ? WHERE user_id = ? AND companion_id = ? AND status = 'linked' AND seen_at IS NULL").run(now(), userId, otherId);
+const hasSeen = (userId: string, otherId: string) => !!database().prepare("SELECT 1 FROM companions WHERE user_id = ? AND companion_id = ? AND seen_at IS NOT NULL").get(userId, otherId);
 
 export type InviteResult = "invited" | "linked" | "self" | "unknown" | "already" | "full";
 
@@ -153,9 +159,9 @@ export function join(user: { id: string; name: string; guest: boolean }, token: 
 // has, or one to itself, stays as it was. The account may hold far more than
 // the trial did, so it starts by sharing only what both logged.
 export function moveLinks(fromId: string, toId: string) {
-  for (const other of linksOf(fromId)) if (other.id !== toId && !linked(toId, other.id) && held(toId) < MAX_LINKS) link(other.id, toId, { a: other.theirs, b: "together" });
+  for (const other of linksOf(fromId)) if (other.id !== toId && !linked(toId, other.id) && held(toId) < MAX_LINKS) link(other.id, toId, { a: other.theirs, b: "together" }, hasSeen(other.id, fromId));
   database().prepare("UPDATE invites SET used_by = ? WHERE used_by = ?").run(toId, fromId);
 }
 
 // Used by the first-run seed, which links two accounts it just created.
-export const linkAccounts = (a: string, b: string) => transaction(() => link(a, b));
+export const linkAccounts = (a: string, b: string) => transaction(() => link(a, b, undefined, true));

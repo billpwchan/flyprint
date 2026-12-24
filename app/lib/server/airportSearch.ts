@@ -2,7 +2,7 @@ import airportTable from "./airports.json";
 import { airportCode, countryFor, iataOfIcao, placeFor } from "./gazetteer";
 import { airportOfMetro, metroOf } from "../places";
 import { served, traffic } from "./timetable";
-import { EXONYMS } from "./exonyms";
+import { EXONYMS } from "../exonyms";
 import type { Names } from "../data";
 
 // Airports by what a person types: a code, a city or an airport's name in
@@ -89,12 +89,15 @@ export function searchAirports(query: string, limit = 6): AirportMatch[] {
   const icao = /^[A-Z]{4}$/.test(upper) ? iataOfIcao(upper) : null;
   // A metro's own code (LON, TYO) lists its airports.
   const metro = /^[A-Z]{3}$/.test(upper) ? upper : null;
-  return entries()
+  const matches = entries()
     .map((entry) => ({ entry, score: entry.code === icao ? 900 : metro && metroOf(entry.code) === metro && entry.code !== metro ? 800 + entry.weight : score(entry, value, upper) }))
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score || a.entry.code.localeCompare(b.entry.code))
     .slice(0, limit)
     .map((item) => item.entry.match);
+  // A city and its airport in one breath, as a ticket has them: 台北桃园, 上海浦东T2, Tokyo Haneda.
+  const together = matches.length ? null : cityAndAirport(trimmed.replace(/\s*T\s?\d[A-Z]?$/i, "").trim());
+  return together ? entries().filter((entry) => entry.code === together).map((entry) => entry.match) : matches;
 }
 
 // What a typed field means, decided only where there is one answer: a code
@@ -127,7 +130,9 @@ export function resolveAirport(text: string): Resolved {
   // a code nobody knows: LIJ, before it was in the table, became Lijiang.
   const [only] = found;
   if (!named.length && found.length === 1 && only.entry.service && (/\p{Script=Han}/u.test(value) || value.length >= 5)) return { code: only.entry.code };
-  return found.length ? { ambiguous: true } : { unknown: true };
+  if (found.length) return { ambiguous: true };
+  const together = cityAndAirport(typed.replace(/\s*T\s?\d[A-Z]?$/i, "").trim());
+  return together ? { code: together } : { unknown: true };
 }
 
 // An airport as a spreadsheet or a ticket writes it: everything the form

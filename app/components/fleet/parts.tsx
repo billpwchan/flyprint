@@ -8,7 +8,7 @@ import { carrierName } from "../../lib/i18n";
 import { cityOf, metroOf } from "../../lib/places";
 import { formatNumber, ui } from "../../lib/copy";
 import { fleetUi } from "../../lib/copy-fleet";
-import { carriersIn, makerName, routesIn, tailsIn, type TypeEntry } from "../../lib/fleet";
+import { carriersIn, makerName, modelParts, routesIn, tailsIn, type TypeEntry } from "../../lib/fleet";
 import AircraftProfile from "../aircraft/AircraftProfile";
 import AirframePhoto from "../aircraft/AirframePhoto";
 import CarrierMark from "../CarrierMark";
@@ -33,22 +33,25 @@ export function TypeLineup({ types, locale, onPreview, titled = true }: { types:
       {titled ? (
         <header className={styles.sectionHead}>
           <h2 id="types-title" className={common.sectionTitle}>{text.types}</h2>
-          <span>{text.scale}</span>
+          {span ? <span>{text.scale}</span> : null}
         </header>
       ) : null}
       <ol className={styles.lineup}>
-        {types.map((entry) => (
+        {types.map((entry) => {
+          const named = entry.type ? { maker: makerName(entry.type.maker, locale), name: entry.type.name } : modelParts(entry.model, locale);
+          return (
           <li key={entry.icao}>
             <Link href={`/fleet/${encodeURIComponent(entry.icao)}`} className={styles.type} {...hover(entry.flights, onPreview)}>
               {entry.type ? <AircraftProfile icao={entry.icao} span={span} tentative={inferred(entry.flights)} /> : null}
               <span className={styles.typeLine}>
-                {entry.type ? <small>{makerName(entry.type.maker, locale)}</small> : null}
-                <strong>{entry.type ? entry.type.name : entry.model}</strong>
+                {named.maker ? <small>{named.maker}</small> : null}
+                <strong>{named.name}</strong>
                 <span>{ui[locale].units.flights(formatNumber(entry.flights.length, locale))}</span>
               </span>
             </Link>
           </li>
-        ))}
+          );
+        })}
       </ol>
     </section>
   );

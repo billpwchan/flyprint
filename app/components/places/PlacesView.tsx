@@ -4,15 +4,15 @@ import { useMemo } from "react";
 import type { Flight } from "../../lib/data";
 import { citiesIn, countriesIn, newCitiesByYear, visitsOf, type City } from "../../lib/footprint";
 import { buildInsights, yearCounts } from "../../lib/insights";
-import { angularDistance } from "../../lib/geo";
-import { cityOf, coordinatesOf, metroOf } from "../../lib/places";
-import { homesOf, mainHome, near, residenceOf, wasHome } from "../../lib/residence";
-import { buildTrips, type Trip } from "../../lib/trips";
+import { cityOf, coordinatesOf, kmBetween, metroOf, near } from "../../lib/places";
+import { homesOf, residenceOf, wasHome } from "../../lib/residence";
+import { buildTrips, comingsOf, type Trip } from "../../lib/trips";
 import { yearReport } from "../../lib/years";
 import { carriersIn, typesIn } from "../../lib/fleet";
 import { pathPoints } from "../../lib/network";
 import { formatNumber, ui } from "../../lib/copy";
 import { fleetUi } from "../../lib/copy-fleet";
+import { planUi } from "../../lib/copy-plan";
 import type { Locale } from "../../lib/i18n";
 import { useLocale } from "../LocaleProvider";
 import { useArchive, useViewer } from "../ArchiveProvider";
@@ -32,8 +32,6 @@ import { toneColor } from "../../lib/palette";
 import common from "../common/common.module.css";
 import styles from "./Footprint.module.css";
 
-const EARTH_RADIUS_KM = 6371;
-
 // The third of the three parts, the footprint, as the app draws it: how many
 // flights and how far, the distance coiled round the Earth, every hour aloft,
 // the findings (each lights its flights on the globe), the aircraft at true
@@ -51,7 +49,7 @@ export default function PlacesView({ year: serverYear }: { year: number | null }
   const countries = useMemo(() => countriesIn(list), [list]);
   const cities = useMemo(() => citiesIn(list), [list]);
   const allTrips = useMemo(() => buildTrips(scoped), [scoped]);
-  const trips = useMemo(() => year ? allTrips.filter((trip) => trip.year === year) : allTrips, [allTrips, year]);
+  const since = useMemo(() => year ? { year, first: new Map(countriesIn(scoped).map((country) => [country.iso, country.first])) } : undefined, [scoped, year]);
   const viewer = useViewer();
   // The homes of the year in view: a city moved away from in 2019 is a visit in 2024.
   const homes = useMemo(() => homesOf(archive).filter((home) => !year || (Number(home.from.slice(0, 4)) <= year && (!home.to || Number(home.to.slice(0, 4)) >= year))), [archive, year]);
@@ -88,7 +86,12 @@ export default function PlacesView({ year: serverYear }: { year: number | null }
   const n = (value: number) => formatNumber(value, locale);
   return (
     <Lens counts={counts} year={year} onYear={setYear} onPreviewYear={(value) => setPreview(value ? scoped.filter((flight) => flight.year === value) : null)}>
-      {!list.length ? <h1 className={common.empty}>{year ? text.years.empty(year) : "—"}</h1> : (
+      {!list.length ? !year && archive.ahead.length ? (
+        <>
+          <h1 className={common.headline}>{planUi[locale].noneYet}</h1>
+          <p className={common.lead}>{planUi[locale].noneYetLead}</p>
+        </>
+      ) : <h1 className={common.empty}>{year ? text.years.empty(year) : "—"}</h1> : (
         <>
           <ScopeFigures flights={list} locale={locale} year={year} action={<ShareCard request={{ kind: "year", year }} />} />
           <Distance flights={list} locale={locale} tone={tone} />
@@ -103,14 +106,14 @@ export default function PlacesView({ year: serverYear }: { year: number | null }
               <TypeLineup types={types} locale={locale} onPreview={setPreview} titled={false} />
             </section>
           ) : null}
-          <section className={styles.part}>
+          {carriers ? <section className={styles.part}>
             <header className={styles.partHead}>
-              <h2><b>{n(carriers)}</b><span>{fleet.carriers}</span></h2>
+              <h2><b>{n(carriers)}</b><span>{fleet.carrierCount(n(carriers))}</span></h2>
             </header>
             <CarrierList flights={list} locale={locale} onPreview={setPreview} title={fleet.carriers} titled={false} />
-          </section>
-          <Countries countries={countries} locale={locale} tone={tone} pinned={pinned} onPin={setPinned} onPreview={setPreview} />
-          <Cities trips={trips} homes={homes} cities={cities} locale={locale} onPreview={setPreview} />
+          </section> : null}
+          <Countries countries={countries} since={since} locale={locale} tone={tone} pinned={pinned} onPin={setPinned} onPreview={setPreview} />
+          <Cities trips={allTrips} year={year} homes={homes} cities={cities} locale={locale} onPreview={setPreview} />
           {viewer && !year ? <Homes /> : null}
           <ImageryCredit locale={locale} />
         </>
@@ -125,8 +128,6 @@ function composeReadings(list: Flight[], cities: Map<string, City>, trips: Trip[
   const city = (code: string) => cityOf(code, locale);
   const readings: Reading[] = [];
   const all = [...cities.values()];
-  // Where they lived longest is the yardstick; nowhere they lived is a destination.
-  const home = mainHome(list);
   const touching = (metros: Set<string>) => list.filter((flight) => metros.has(metroOf(flight.origin)) || metros.has(metroOf(flight.destination)));
 
   // Where they have lived, in the order they first moved there, drawn as the flights that moved them.
@@ -141,9 +142,11 @@ function composeReadings(list: Flight[], cities: Map<string, City>, trips: Trip[
     });
   }
 
-  const growth = newCitiesByYear(list);
-  if (growth.length > 2) {
-    const peak = growth.reduce((best, entry) => entry.cities.length > best.cities.length ? entry : best, growth[0]);
+  const growth = newCitiesByYear(trips);
+  const record = Math.max(0, ...growth.map((entry) => entry.cities.length)), peaks = growth.filter((entry) => entry.cities.length === record);
+  // One new city is no record, and neither is a year level with another.
+  if (growth.length > 2 && record > 1 && peaks.length === 1) {
+    const peak = peaks[0];
     const metros = new Set(peak.cities.map((entry) => entry.metro));
     readings.push({
       key: "growth",
@@ -169,13 +172,16 @@ function composeReadings(list: Flight[], cities: Map<string, City>, trips: Trip[
     });
   }
 
-  if (home && away.length) {
-    const origin = coordinatesOf(home);
-    const far = away.reduce((best, entry) => angularDistance(origin, coordinatesOf(entry.code)) > angularDistance(origin, coordinatesOf(best.code)) ? entry : best, away[0]);
+  // The farthest they went, from where they lived at the time.
+  const reach = [...trips].reverse().flatMap((trip) => comingsOf(trip).map((coming) => ({ ...coming, home: trip.home, km: kmBetween(trip.home, coming.code) }))).filter((coming) => Number.isFinite(coming.km));
+  if (reach.length) {
+    const far = reach.reduce((best, coming) => coming.km > best.km ? coming : best);
+    // Flown straight there, it is that flight's distance, as everywhere else.
+    const direct = list.find((flight) => [flight.origin, flight.destination].map(metroOf).sort().join() === [metroOf(far.home), far.metro].sort().join());
     readings.push({
       key: "far",
       title: text.places.farthest(city(far.code)),
-      detail: text.places.farthestDetail(city(home), n(Math.round(angularDistance(origin, coordinatesOf(far.code)) * EARTH_RADIUS_KM / 10) * 10)),
+      detail: text.places.farthestDetail(city(far.home), n(direct?.km ?? Math.round(far.km))),
       flights: touching(new Set([far.metro])),
     });
   }

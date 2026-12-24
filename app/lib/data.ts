@@ -20,12 +20,14 @@ export type FlightOperation = { airline:string; flight:string; source:"operated"
 export type TimeSource = "recorded" | "historical_schedule" | "estimated";
 // `airline` is the carrier's IATA code (or ICAO when it has none). Times are
 // local "HH:MM", empty when the source did not say; duration is then estimated.
+// `note`: a line of the owner's own, only ever on their own pages.
+// `nth`: its place in the order flown (order.ts), worked out on the server.
 // `with`: the links who logged the same flight. `side`: set only on a page about two people.
 // `homes`: where they lived before and after it, when they said so themselves.
 // `departAt`: the take-off instant (ms since the epoch), when the departure time is known.
 // `arriveAt`: the landing instant, set only on flights still ahead or landed in
 // the last few days; a flight without it landed long ago.
-export type Flight = { id: string; date: string; year: number; airline: string; flight: string; origin: string; destination: string; depart: string; arrive: string; arrivalDayOffset: number; durationMinutes: number; timeSource: TimeSource; km: number; departAt?: number; arriveAt?: number; aircraft?:Aircraft; operation?:FlightOperation; seat?: string; cabin?: string; with?: string[]; side?: Side; homes?: [before: string, after: string]; clash?: { kind: ClashKind; id: string }; flown?: Flown };
+export type Flight = { id: string; date: string; year: number; airline: string; flight: string; origin: string; destination: string; depart: string; arrive: string; arrivalDayOffset: number; durationMinutes: number; timeSource: TimeSource; km: number; departAt?: number; arriveAt?: number; aircraft?:Aircraft; operation?:FlightOperation; seat?: string; cabin?: string; note?: string; with?: string[]; side?: Side; homes?: [before: string, after: string]; clash?: { kind: ClashKind; id: string }; flown?: Flown; nth?: number };
 // flown: on the owner's own pages, how it really went (server/flown.ts): the clock at take-off and
 // landing, the days those are after the flight's date, and the minutes after the plan (before it, negative).
 export type Flown = { off?: string; offDay?: number; late?: number; on?: string; onDay?: number; lateIn?: number };
@@ -52,11 +54,12 @@ export type Portrait = { trips: (Pick<Trip, "id" | "origin" | "stays" | "destina
 export type Archive = Atlas & { owner: Person; links: Link[]; flights: Flight[]; asOf: number; homes?: StatedHome[]; portrait?: Portrait };
 
 // invites: link invitations waiting for this reader's answer.
-// draft: an import read but not saved yet.
+// answered: the linked people who took up this reader's invitations, newest first, until the reader has been to see.
+// draft: an import read but not saved yet, and how many flights it holds.
 // trial: days left before an unkept trial account is deleted; null for an account.
 // admin: set only where the admin pages open: how many things wait there.
 // acting: the admin has this person's archive open as if it were their own.
-export type Viewer = { id: string; name: string; email: string; label: string; invites: number; draft: string | null; trial: number | null; admin?: number; acting?: boolean };
+export type Viewer = { id: string; name: string; email: string; label: string; invites: number; answered: string[]; draft: { id: string; count: number } | null; trial: number | null; admin?: number; acting?: boolean };
 
 // The page two linked people share: the flights both logged, and each one's
 // own routes when both chose to share them.

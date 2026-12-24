@@ -1,13 +1,13 @@
 import { airport, atlasFor } from "../../../lib/server/gazetteer";
-import { askAbout, commitImport, draftOf, existingOf, importOf, saveDraft, withdrawImport, type Edit } from "../../../lib/server/imports";
+import { askAbout, commitImport, draftOf, existingOf, importOf, returnImport, saveDraft, withdrawImport, type Edit } from "../../../lib/server/imports";
 import { allowAttempt } from "../../../lib/server/auth";
 import { readAgain } from "../../../lib/server/import/desk";
 import { tell } from "../../../lib/server/import/retry";
 import { tellAdmin } from "../../../lib/server/admin/access";
 import { noted } from "../../../lib/server/admin/record";
 import { dropOriginals } from "../../../lib/server/originals";
-import { EDITABLE, type DraftRow } from "../../../lib/server/import/types";
-import { measure, place, recordOf, settle, type Existing } from "../../../lib/server/import/normalize";
+import { EDITABLE, NOTE, type DraftRow } from "../../../lib/server/import/types";
+import { acting, answer, measure, offered, place, recordOf, settle, type Existing } from "../../../lib/server/import/normalize";
 import { body, fail, json, signedIn, text } from "../../../lib/server/http";
 import type { Flight } from "../../../lib/data";
 import { DESIGNATORS } from "../../../lib/server/import/designators";
@@ -32,20 +32,27 @@ function applyEdits(rows: DraftRow[], byKey: Map<string, Edit>, existing: Existi
   for (const row of rows) {
     const edit = byKey.get(row.key);
     if (!edit) continue;
+    const like = row.near ? row.duplicateOf : null;
+    if (edit.same !== undefined) delete row.candidate.same;
     const touched = new Set<string>();
     for (const field of EDITABLE) {
       const value = edit.fields?.[field];
       if (typeof value !== "string" || value === row.fields[field]) continue;
-      row.fields[field] = value.trim().slice(0, 40);
+      row.fields[field] = value.trim().slice(0, field === "note" ? NOTE : 40);
       touched.add(field);
       // The arrival day read with the old date no longer applies.
       if (field === "date") row.candidate.arrivalDate = "";
     }
     for (const field of ["flight", "seat"] as const) row.fields[field] = row.fields[field].toUpperCase().replace(/\s+/g, "");
-    // Chosen or typed by the reader, an end is no longer a guess. A new number
-    // or day may fill in an end nobody has given yet.
-    if (typeof edit.fields?.origin === "string" || typeof edit.fields?.destination === "string") { delete row.filled; delete row.choices; delete row.among; row.sure = true; }
+    const ends = (["origin", "destination"] as const).filter((end) => typeof edit.fields?.[end] === "string");
+    if (ends.length) answer(row, ends);
+    // A new number or day may fill in an end nobody has given yet.
     if (touched.size && (!airport(row.fields.origin) || !airport(row.fields.destination))) place(row, existing);
+    if (edit.same !== true) continue;
+    // The flight it was like once the other answers were in, which the draft may not have known yet.
+    measure(row, existing, DESIGNATORS);
+    const same = row.near ? row.duplicateOf : like;
+    if (same) row.candidate.same = same;
   }
   for (const row of rows) measure(row, existing, DESIGNATORS);
   settle(rows, false);
@@ -54,8 +61,10 @@ function applyEdits(rows: DraftRow[], byKey: Map<string, Edit>, existing: Existi
     if (edit) {
       // A row that has just become logged already or cancelled starts unticked;
       // once the reader has seen it so, their tick stands.
-      const seen = edit.seen ?? drafted.get(row.key);
-      row.include = !!edit.include && !(seen !== row.state && (row.state === "duplicate" || row.state === "cancelled"));
+      const seen = edit.seen ?? drafted.get(row.key), turned = seen !== row.state;
+      row.include = !!edit.include && !(turned && edit.same === undefined && (row.state === "duplicate" || row.state === "cancelled" || offered(row)));
+      // One that was only out because it was logged already, and on its corrected day is not, joins the rest.
+      if (turned && seen === "duplicate" && row.state === "new" && edit.same === undefined) row.include = true;
     }
     if (row.state === "problem") row.include = false;
   }
@@ -63,7 +72,7 @@ function applyEdits(rows: DraftRow[], byKey: Map<string, Edit>, existing: Existi
 }
 
 // again: read what failed once more, from the files kept · ask: have someone
-// look into it · forget: delete the files kept · check: recompute edited rows ·
+// look into it · forget: delete the files kept · return: an undone import back in · check: recompute edited rows ·
 // save: write the included rows to the log
 export const POST = signedIn(async (request, user, { params }, { change, byAdmin }) => {
   const id = (await params).id;
@@ -96,6 +105,10 @@ export const POST = signedIn(async (request, user, { params }, { change, byAdmin
     if (byAdmin) noted(user.id, "import.forget");
     return json({ ok: true });
   }
+  if (input.action === "return") {
+    const result = change(() => returnImport(user.id, id));
+    return result ? json(result) : fail("not_found", 404);
+  }
   if (!rows) return fail("not_ready", 409);
   const next = applyEdits(rows, byKey, existingOf(user.id));
   if (input.action === "check") return json({ rows: next, atlas: atlasOfRows(next) });
@@ -109,10 +122,10 @@ export const POST = signedIn(async (request, user, { params }, { change, byAdmin
   // A sure duplicate is never written, whatever is ticked. A changed or
   // cancelled booking acts on the flight it matched, once.
   const chosen = next.filter((row) => row.include && row.state !== "problem" && !(row.state === "duplicate" && !row.likely));
-  const inserts = chosen.filter((row) => row.state !== "update" && row.state !== "remove").map(recordOf);
+  const inserts = chosen.filter((row) => !acting(row)).map(recordOf);
   const targets = new Set<string>();
   const once = (row: DraftRow) => !!row.duplicateOf && !targets.has(row.duplicateOf) && !!targets.add(row.duplicateOf);
-  const updates = chosen.filter((row) => row.state === "update" && once(row)).map((row) => ({ id: row.duplicateOf!, record: recordOf(row), changes: row.changes ?? [] }));
+  const updates = chosen.filter((row) => acting(row) && row.state !== "remove" && once(row)).map((row) => ({ id: row.duplicateOf!, record: recordOf(row), changes: row.changes ?? [] }));
   const removals = chosen.filter((row) => row.state === "remove" && once(row)).map((row) => row.duplicateOf!);
   const result = change(() => commitImport(user.id, id, next, inserts, updates, removals));
   return result === null ? fail("not_ready", 409) : json(result);

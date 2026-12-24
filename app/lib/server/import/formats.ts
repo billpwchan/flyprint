@@ -47,6 +47,7 @@ function flighty(table: Table, source: string): Candidate[] | null {
     candidate.arrive = parseClock(into);
     candidate.arrivalDate = dayOfDateTime(into);
     candidate.seat = cell(row, column("Seat"));
+    candidate.note = cell(row, column("Notes"));
     candidate.cabin = cabinOf(cell(row, column("Cabin Class")));
     candidate.aircraft = cell(row, column("Aircraft Type Name"));
     candidate.registration = cell(row, column("Tail Number"));
@@ -74,6 +75,7 @@ function flightradar(table: Table, source: string): Candidate[] | null {
     candidate.arrive = clock(column("Arr time"));
     candidate.minutes = parseMinutes(cell(row, column("Duration")));
     candidate.seat = cell(row, column("Seat number"));
+    candidate.note = cell(row, column("Note"));
     candidate.cabin = SEATS[cell(row, column("Flight class"))] ?? cabinOf(cell(row, column("Flight class")));
     candidate.aircraft = cell(row, column("Aircraft"));
     candidate.registration = cell(row, column("Registration"));
@@ -97,6 +99,7 @@ function openflights(table: Table, source: string): Candidate[] | null {
     candidate.destination = value(to);
     candidate.minutes = parseMinutes(value(column("Duration")));
     candidate.seat = value(column("Seat"));
+    candidate.note = value(column("Note"));
     candidate.cabin = cabinOf(value(column("Class")));
     candidate.aircraft = value(column("Plane"));
     candidate.registration = value(column("Registration"));
@@ -104,10 +107,10 @@ function openflights(table: Table, source: string): Candidate[] | null {
   });
 }
 
-export type TableRead = { format: string; candidates: Candidate[]; clean: number; open: string; headed: boolean };
+export type TableRead = { format: string; candidates: Candidate[]; clean: number; open: string; headed: boolean; left?: string[]; ground?: string[] };
 
 // An app's export by its own columns, else any table by what its cells hold.
-export function readTable(sheets: Sheet[], source: string, format = "CSV"): TableRead | null {
+export function readTable(sheets: Sheet[], source: string, format = "CSV", logged?: Map<string, string>): TableRead | null {
   const [first] = sheets;
   if (first && first.rows.length > 1) {
     for (const [name, reader] of [["Flighty", flighty], ["Flightradar24", flightradar], ["OpenFlights", openflights]] as const) {
@@ -115,7 +118,7 @@ export function readTable(sheets: Sheet[], source: string, format = "CSV"): Tabl
       if (candidates) return { format: name, candidates: candidates.filter((candidate) => candidate.date || candidate.origin || candidate.flight), clean: 1, open: "", headed: true };
     }
   }
-  const read = readRows(sheets, source);
+  const read = readRows(sheets, source, logged);
   return read ? { format, ...read } : null;
 }
 
@@ -140,6 +143,7 @@ export function readJson(value: unknown, source: string): { format: string; cand
     const offset = Number(item.arrivalDayOffset);
     if (candidate.date && Number.isFinite(offset) && offset !== 0) candidate.arrivalDate = new Date(Date.parse(`${candidate.date}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
     candidate.seat = text("seat");
+    candidate.note = text("note");
     candidate.cabin = cabinOf(text("cabin"));
     const aircraft = item.aircraft as { model?: string; registration?: string } | undefined;
     candidate.aircraft = aircraft?.model ?? "";

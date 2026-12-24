@@ -23,6 +23,8 @@ export const GET = async (request: Request) => {
   if (!metro || (kind !== "wide" && kind !== "square")) return fail("at");
   if (!hasCityImage(metro, kind) && !mayMake(clientAddress(request))) return fail("busy", 429);
   const image = await cityImage(metro, kind);
+  // Not kept: the next page to show this city asks again.
+  if (image === "later") return new Response(null, { status: 503, headers: { "cache-control": "no-store" } });
   if (!image) return new Response(null, { status: 404, headers: { "cache-control": "public, max-age=3600" } });
   return new Response(new Uint8Array(image), {
     headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable" },

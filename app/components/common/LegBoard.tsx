@@ -1,12 +1,13 @@
 import type { Flight } from "../../lib/data";
-import { formatDuration, formatNumber, ui } from "../../lib/copy";
+import { formatDuration, formatNumber, roughly, ui } from "../../lib/copy";
+import { localModel } from "../../lib/fleet";
+import { isRough } from "../../lib/insights";
 import { carrierName, type Locale } from "../../lib/i18n";
 import { cityOf } from "../../lib/places";
 import { lightColor, skyGradient, type Sky } from "../../lib/daylight";
 import CarrierMark from "../CarrierMark";
+import DayMark from "./DayMark";
 import styles from "./common.module.css";
-
-const DayMark = ({ days = 0 }: { days?: number }) => days ? <sup>{days > 0 ? `+${days}` : days}</sup> : null;
 
 // Departure and arrival as on a departures board: codes large, local times
 // beneath. With `sky` the line between them shows day and night along the way;
@@ -21,18 +22,18 @@ export function LegBoard({ flight, locale, large = false, sky, progress }: { fli
         <strong>{flight.origin}</strong>
         <span>{cityOf(flight.origin, locale)}</span>
         <time>{flight.depart}</time>
-        {large && flight.flown?.off ? <small>{text.flight.actual} {flight.flown.off}<DayMark days={flight.flown.offDay} /></small> : null}
+        {large && flight.flown?.off ? <small>{text.flight.actual} {flight.flown.off}<DayMark days={flight.flown.offDay} locale={locale} /></small> : null}
       </div>
       <div className={styles.path} aria-hidden="true">
-        <span>{formatDuration(flight.durationMinutes, locale)}</span>
+        <span>{roughly(formatDuration(flight.durationMinutes, locale), isRough([flight]), locale)}</span>
         {sky ? <i data-sky="true" style={{ background: skyGradient(sky), "--end": lightColor(sky.light.at(-1)!.degrees) } as React.CSSProperties}>{mark}</i> : <i>{mark}</i>}
         <span>{formatNumber(flight.km, locale)} {text.units.km}</span>
       </div>
       <div className={`${styles.end} ${styles.arrive}`}>
         <strong>{flight.destination}</strong>
         <span>{cityOf(flight.destination, locale)}</span>
-        <time>{flight.arrive}<DayMark days={offset} /></time>
-        {large && flight.flown?.on ? <small>{text.flight.actual} {flight.flown.on}<DayMark days={flight.flown.onDay} /></small> : null}
+        <time>{flight.arrive}<DayMark days={offset} locale={locale} /></time>
+        {large && flight.flown?.on ? <small>{text.flight.actual} {flight.flown.on}<DayMark days={flight.flown.onDay} locale={locale} /></small> : null}
       </div>
     </div>
   );
@@ -44,7 +45,7 @@ export function CarrierLine({ flight, locale }: { flight: Flight; locale: Locale
       <CarrierMark airline={flight.airline} size={18} />
       <span className={styles.flightNo}>{flight.flight}</span>
       <span>{carrierName(flight.airline, locale)}</span>
-      <span className={styles.aircraft}>{flight.aircraft?.model ?? ui[locale].trip.aircraftUnknown}</span>
+      <span className={styles.aircraft}>{flight.aircraft ? localModel(flight.aircraft.model, locale) : ui[locale].trip.aircraftUnknown}</span>
     </p>
   );
 }

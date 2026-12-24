@@ -100,6 +100,16 @@ struct Flight: Codable, Sendable, Hashable, Identifiable {
   var cabin: String?
   var with: [String]?
   var side: String?
+  // The reader's own line about it; nobody else is ever sent it.
+  var note: String?
+  // Its place in the order flown, worked out on the server: a day's flights
+  // without times, or across the date line, cannot be told apart by date.
+  var nth: Int?
+
+  static func inOrder(_ a: Flight, _ b: Flight) -> Bool {
+    if let x = a.nth, let y = b.nth, x != y { return x < y }
+    return (a.date, a.depart) < (b.date, b.depart)
+  }
 
   func hasLanded(at now: Date) -> Bool {
     guard let arriveAt else { return true }
@@ -152,4 +162,12 @@ struct Home: Codable, Sendable, Hashable {
   var from: String
   var to: String?
   var nights: Int
+}
+
+extension Collection where Element == Flight {
+  // Time in the air is only "about" where a good part of it was worked out from the distance.
+  var isRough: Bool {
+    let all = reduce(0) { $0 + $1.durationMinutes }
+    return Double(filter { $0.timeSource == "estimated" }.reduce(0) { $0 + $1.durationMinutes }) > Double(all) * 0.05
+  }
 }

@@ -1,6 +1,7 @@
 import type { Flight, Person } from "../../lib/data";
 import { carrierAssets } from "../../lib/data";
 import { describeSky, formatDuration, formatLegDate, formatNumber, ui } from "../../lib/copy";
+import { isRough } from "../../lib/insights";
 import { lightRGBA, skyAlong, type Sky } from "../../lib/daylight";
 import { localModel } from "../../lib/fleet";
 import { brandName, carrierName, type Locale } from "../../lib/i18n";
@@ -8,15 +9,17 @@ import { MARK } from "../../lib/mark.mjs";
 import { bowsOf, sideOf } from "../../lib/network";
 import { toneColor } from "../../lib/palette";
 import { airportOfMetro, cityOf, coordinatesOf, countriesIn, countryOf, metroOf, positionOf } from "../../lib/places";
-import { dayOf, residenceOf } from "../../lib/residence";
+import { dayOf, dayText, residenceOf } from "../../lib/residence";
+import { tripFacts } from "../../lib/titles";
 import type { Trip } from "../../lib/trips";
-import { dayText, FAR_KM, type Reunion, type Story } from "../../lib/between";
+import { FAR_KM, type Reunion, type Story } from "../../lib/between";
 import { H, hasStrands, january, strandsOf, W, yearsOf } from "../pair/shape";
 import { aircraftType } from "../../lib/aircraft/catalog";
 import { draw as drawAircraft } from "../../lib/aircraft/profile";
 import type { LngLat } from "../../lib/geo";
 import { arcPath, CARD, drawDots, drawGround, drawStill, frame, layerLike, levelOf, lightArcs, loadWorld, pixelsOf, projector, strokeArc, traceArcs, viewOf, type ArcSpec, type DotSpec, type Still, type Traced } from "./globe";
-import { ARC_SETTLE, ease, flown, FPS, planFilm, ramp, travelOrder } from "./timeline";
+import { ARC_SETTLE, ease, flown, FPS, planFilm, ramp } from "./timeline";
+import { oldestFirst } from "../../lib/order";
 
 // Pictures made to be sent: a year (or every year), a trip, a flight. Each is
 // the night globe with the flights drawn as light, and time in the air shown
@@ -59,8 +62,10 @@ function cardSky(degrees: number) {
 }
 
 type Stops = [number, string][];
+// A flight whose time nobody wrote down has no sky to show, and stays a plain light.
+const NO_SKY = "rgba(206, 214, 228, 0.5)";
 function skyStops(sky: Sky | null): Stops {
-  if (!sky || !sky.light.length) return [[0, cardSky(20)], [1, cardSky(20)]];
+  if (!sky || !sky.light.length) return [[0, NO_SKY], [1, NO_SKY]];
   const step = Math.max(1, Math.floor(sky.light.length / 24));
   return sky.light.filter((_, index) => index % step === 0 || index === sky.light.length - 1).map((point) => [point.at, cardSky(point.degrees)]);
 }
@@ -74,6 +79,14 @@ function gradient(ctx: CanvasRenderingContext2D, stops: Stops, x0: number, y0: n
 const skyOf = (flight: Flight) => flight.departAt && flight.durationMinutes > 0
   ? skyAlong(coordinatesOf(flight.origin), coordinatesOf(flight.destination), flight.departAt, flight.durationMinutes)
   : null;
+
+// What the colours mean, said only of flights that have them.
+function skyNote(flights: Flight[], locale: Locale, words: { all: [string, string, string]; some: [string, string, string]; none: [string, string, string] }) {
+  const timed = flights.filter((flight) => skyOf(flight)).length;
+  return t(locale, ...words[timed === flights.length ? "all" : timed ? "some" : "none"]);
+}
+// Time worked out from the distance is said as such.
+const aloftWords = (rough: boolean, said: string, locale: Locale) => rough ? t(locale, `约 ${said}`, `約 ${said}`, `about ${said}`) : said;
 
 // MARK: Type
 
@@ -284,7 +297,7 @@ function placeNames(ctx: Ctx, wanted: Wanted[], still: Still, avoid: Box[], limi
   const placed: Placed[] = [];
   let count = 0;
   const hits = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
-  const crossed = (box: Box) => line.some(([x, y]) => x > box[0] && x < box[2] && y > box[1] && y < box[3]);
+  const crossed = (box: Box) => line.reduce((count, [x, y]) => count + (x > box[0] && x < box[2] && y > box[1] && y < box[3] ? 1 : 0), 0);
   for (const item of wanted) {
     if (count >= limit) break;
     const dot = project(item.at);
@@ -295,7 +308,8 @@ function placeNames(ctx: Ctx, wanted: Wanted[], still: Still, avoid: Box[], limi
     const spots: [number, number][] = [[dot[0] + gap + w / 2, dot[1]], [dot[0] - gap - w / 2, dot[1]], [dot[0], dot[1] - gap - h / 2], [dot[0], dot[1] + gap + h / 2]];
     const fits = spots.map(([x, y]) => ({ x, y, box: [x - w / 2 - 2, y - h / 2 - 1, x + w / 2 + 2, y + h / 2 + 1] as Box }))
       .filter(({ box }) => box[0] >= 12 && box[1] >= 12 && box[2] <= CARD.width - 12 && box[3] <= CARD.height - 12 && !taken.some((other) => hits(other, box)));
-    const pick = fits.find(({ box }) => !crossed(box)) ?? fits[0];
+    // Where no side is clear, the one with the least light behind it.
+    const pick = fits.map((spot) => ({ ...spot, light: crossed(spot.box) })).reduce<(typeof fits)[number] & { light: number } | null>((best, spot) => !best || spot.light < best.light ? spot : best, null);
     if (pick) {
       const { x, y, box } = pick;
       taken.push(box, [dot[0] - 3, dot[1] - 3, dot[0] + 3, dot[1] + 3]);
@@ -315,6 +329,13 @@ function drawNames(ctx: Ctx, placed: Placed[], shown: (name: Placed) => number =
     ctx.globalAlpha *= alpha;
     ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
     ctx.shadowBlur = 2.5 * 2 * px;
+    // Dark behind the letters first, so a name over the brightest routes still reads.
+    font(ctx, name.size, name.weight, 0);
+    ctx.textAlign = "center";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = "rgba(6, 9, 14, 0.62)";
+    ctx.strokeText(name.text, name.x, name.baseline);
     text(ctx, name.text, name.x, name.baseline, name.size, name.weight, name.alpha, "center");
     ctx.restore();
   }
@@ -366,6 +387,14 @@ function sunsLine(rises: number, sets: number, locale: Locale) {
 
 // "2026年11月26日至27日" / "26–27 Nov 2026", the year said once.
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// One day in few words: 2019.05.07, or the way English writes it.
+function dayWhole(date: string, locale: Locale) {
+  return locale === "en" ? span(date, date, locale) : date.replaceAll("-", ".");
+}
+function dayAlone(date: string, locale: Locale) {
+  return locale === "en" ? `${Number(date.slice(8))} ${MONTHS[Number(date.slice(5, 7)) - 1]}` : date.slice(5).replace("-", ".");
+}
+
 function span(start: string, end: string, locale: Locale) {
   const [sy, sm, sd] = start.split("-").map(Number), [ey, em, ed] = end.split("-").map(Number);
   if (locale === "en") {
@@ -395,7 +424,7 @@ const DAY = 86_400_000;
 const dayIndex = (from: string, date: string) => Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
 
 function yearStory(flown: Flight[], year: number | null, locale: Locale) {
-  const flights = flown.filter((flight) => sideOf(flight) !== "them" && (year === null || flight.year === year)).sort(travelOrder);
+  const flights = flown.filter((flight) => sideOf(flight) !== "them" && (year === null || flight.year === year)).sort(oldestFirst);
   const years = [...new Set(flights.map((flight) => flight.year))].sort((a, b) => a - b);
   const firstYear = year ?? years[0] ?? new Date().getUTCFullYear(), lastYear = year ?? years.at(-1) ?? firstYear;
   const start = `${firstYear}-01-01`;
@@ -520,19 +549,22 @@ function yearScene(ctx: Ctx, year: number | null, context: CardContext) {
     const at = positionOf(code);
     return at ? [{ code: metro, text: cityOf(code, locale), at, strong: index < 6 }] : [];
   });
-  const a = story.first.replaceAll("-", "."), b = story.last.replaceAll("-", ".");
   // Time in the air, and the sky it was spent in, above the footer.
   const footerTop = FOOTER_BASELINE - ascent(6.5);
   const lineTop = footerTop - 7 - 48;
   const total: Figures = { count, km: story.km, minutes: story.minutes, cities: story.cities, countries: story.countries, sunrises: story.sunrises, sunsets: story.sunsets };
   return {
-    year, locale, story, top, bottom, view, total,
+    year, locale, story, top, bottom, view, total, rough: isRough(story.flights),
     names: placeNames(ctx, wanted, view, bands(top, bottom), 11),
-    span: story.first ? (year === null ? `${a} – ${b}` : `${a} – ${b.slice(5)}`) : "",
+    span: !story.first ? "" : locale === "en" ? span(story.first, story.last, locale) : `${dayWhole(story.first, locale)} – ${year === null ? dayWhole(story.last, locale) : dayAlone(story.last, locale)}`,
     title: year !== null ? String(year) : story.span[0] === story.span[1] ? String(story.span[0]) : `${story.span[0]} – ${story.span[1]}`,
     aloftBaseline: lineTop - 7 - (lineHeight(9) - ascent(9)),
     sky: skyLayout(story, lineTop, 36, year === null ? 1 : 1.5),
-    note: t(locale, "每一道是一次飞行，颜色是当时窗外的天色", "每一道是一次飛行，顏色是當時窗外的天色", "Each mark is a flight, in the colours of the sky outside"),
+    note: skyNote(story.flights, locale, {
+      all: ["每一道是一次飞行，颜色是当时窗外的天色", "每一道是一次飛行，顏色是當時窗外的天色", "Each mark is a flight, in the colours of the sky outside"],
+      some: ["颜色是当时窗外的天色，没记时刻的是灰白色", "顏色是當時窗外的天色，沒記時刻的是灰白色", "Coloured by the sky outside; grey where no time was logged"],
+      none: ["每一道是一次飞行，越长飞得越久", "每一道是一次飛行，越長飛得越久", "Each mark is a flight; the longer it is, the longer the flight"],
+    }),
   };
 }
 
@@ -583,11 +615,11 @@ function yearWords(ctx: Ctx, scene: YearScene, figures: Figures, alpha = 1) {
 
 function yearAloft(ctx: Ctx, scene: YearScene, figures: Figures, hoursAlpha = 1, sunsAlpha = 1) {
   const { locale } = scene;
-  const hours = Math.round(figures.minutes / 60);
+  const hours = Math.round(figures.minutes / 60), said = aloftWords(scene.rough, formatNumber(hours, locale), locale);
   ctx.save();
   if (hoursAlpha > 0) {
     ctx.globalAlpha = hoursAlpha;
-    text(ctx, t(locale, `在天上 ${formatNumber(hours, locale)} 小时`, `在天上 ${formatNumber(hours, locale)} 小時`, hours === 1 ? "1 hour in the air" : `${formatNumber(hours, locale)} hours in the air`), CARD.margin, scene.aloftBaseline, 9, 600, 0.92);
+    text(ctx, t(locale, `在天上 ${said} 小时`, `在天上 ${said} 小時`, hours === 1 ? `${said} hour in the air` : `${said} hours in the air`), CARD.margin, scene.aloftBaseline, 9, 600, 0.92);
   }
   if (sunsAlpha > 0) {
     ctx.globalAlpha = sunsAlpha;
@@ -990,23 +1022,20 @@ async function tripCard(ctx: Ctx, trip: Trip, context: CardContext) {
   const lines = titleLines(ctx, cardTitle(trip, locale), CARD.width - CARD.margin * 2);
   lines.text.forEach((line, index) => text(ctx, line, CARD.margin, titleTop + ascent(40) - (40 - lines.size) * 0.5 + index * lineHeight(lines.size), lines.size, 600, 0.95, "left", -0.8 * (lines.size / 40)));
   const titleBottom = titleTop + lineHeight(40) + (lines.text.length - 1) * lineHeight(lines.size);
-  const nights = trip.nights === 0 ? t(locale, "当天", "即日", "Same day") : t(locale, `${trip.nights} 晚`, `${trip.nights} 晚`, trip.nights === 1 ? "1 night" : `${trip.nights} nights`);
-  const legsWord = t(locale, `${legs.length} 段`, `${legs.length} 段`, legs.length === 1 ? "1 flight" : `${legs.length} flights`);
-  const via = trip.stays.filter((code) => code !== trip.destination).map((code) => cityOf(code, locale));
-  const facts = `${nights} · ${legsWord}${via.length ? ` · ${t(locale, "经", "經", "via ")}${via.join(locale === "en" ? ", " : "、")}` : ""}`;
+  const facts = tripFacts(trip, locale);
   text(ctx, facts, CARD.margin, titleBottom + 4 + ascent(10), 10, 500, 0.62);
 
   const footerTop = FOOTER_BASELINE - ascent(6.5);
   const figuresBaseline = footerTop - 9 - (lineHeight(9) - ascent(9));
   const lineTop = figuresBaseline - ascent(9) - 16 - 44;
-  const short = (date: string) => date.slice(5).replace("-", ".");
-  tripLine(ctx, pieces, { from: cityOf(legs[0].origin, locale), to: cityOf(legs.at(-1)!.destination, locale), start: short(trip.start), end: short(trip.end) }, lineTop, locale);
+  tripLine(ctx, pieces, { from: cityOf(legs[0].origin, locale), to: cityOf(legs.at(-1)!.destination, locale), start: dayAlone(trip.start, locale), end: dayAlone(trip.end, locale) }, lineTop, locale);
   const minutes = legs.reduce((sum, leg) => sum + leg.durationMinutes, 0);
   const km = legs.reduce((sum, leg) => sum + leg.km, 0);
-  const aloft = formatDuration(minutes, locale);
+  const aloft = aloftWords(isRough(legs), formatDuration(minutes, locale), locale);
   text(ctx, `${t(locale, `在天上 ${aloft}`, `在天上 ${aloft}`, `${aloft} in the air`)} · ${distance(km, locale)}`, CARD.margin, figuresBaseline, 9, 600, 0.92);
   sunsRight(ctx, sunsLine(sunrises, sunsets, locale), figuresBaseline);
-  footer(ctx, t(locale, "亮的一段是在天上，颜色是当时窗外的天色", "亮的一段是在天上，顏色是當時窗外的天色", "Bright where it was in the air, in the colours of the sky outside"));
+  const plain: [string, string, string] = ["亮的一段是在天上", "亮的一段是在天上", "Bright where it was in the air"];
+  footer(ctx, skyNote(legs, locale, { all: ["亮的一段是在天上，颜色是当时窗外的天色", "亮的一段是在天上，顏色是當時窗外的天色", "Bright where it was in the air, in the colours of the sky outside"], some: plain, none: plain }));
 }
 
 // MARK: A flight
@@ -1131,7 +1160,7 @@ async function flightCard(ctx: Ctx, flight: Flight, ordinal: number | null, cont
     ctx.fill();
     for (const event of sky.events) sunDot(ctx, bandLeft + (bandRight - bandLeft) * (event.minute / Math.max(1, flight.durationMinutes)), bandY, 2, 3);
   }
-  text(ctx, formatDuration(flight.durationMinutes, locale), (bandLeft + bandRight) / 2, bandY + 6 + 7 + ascent(8.5), 8.5, 500, 0.62, "center");
+  text(ctx, aloftWords(isRough([flight]), formatDuration(flight.durationMinutes, locale), locale), (bandLeft + bandRight) / 2, bandY + 6 + 7 + ascent(8.5), 8.5, 500, 0.62, "center");
 
   const codesBottom = ends + lineHeight(32) + 3 + lineHeight(9) + 3 + lineHeight(11);
   const words = sky ? describeSky(sky, locale) : null;
@@ -1164,14 +1193,14 @@ async function flightCard(ctx: Ctx, flight: Flight, ordinal: number | null, cont
       text(ctx, model, textX, center + 3.4, 9.5, 600, 0.92);
     }
   }
-  footer(ctx, t(locale, "线的颜色是沿途窗外的天色", "線的顏色是沿途窗外的天色", "The line is the colour of the sky outside, all the way"));
+  footer(ctx, sky ? t(locale, "线的颜色是沿途窗外的天色", "線的顏色是沿途窗外的天色", "The line is the colour of the sky outside, all the way") : "");
 }
 
 // MARK: Two people
 
 async function pairCard(ctx: Ctx, card: PairCard, { locale }: CardContext) {
   const { colors, story } = card;
-  const flown = [...card.flown].sort(travelOrder), flights = flown.length ? flown : card.near;
+  const flown = [...card.flown].sort(oldestFirst), flights = flown.length ? flown : card.near;
   if (!flights.length) throw new Error("empty");
   const top = 118, bottom = 366, count = flown.length;
   const view = still(flights, (flight) => flown.length ? colors.both : flight.side === "them" ? colors.them : colors.me, top, bottom, false, count && count < 12 ? 1.15 : count < 40 ? 1 : 0.8);
@@ -1183,7 +1212,7 @@ async function pairCard(ctx: Ctx, card: PairCard, { locale }: CardContext) {
     const code = airportOfMetro(metro), at = positionOf(code);
     return at ? [{ code: metro, text: cityOf(code, locale), at, strong: index < 6 }] : [];
   }), view, bands(top, bottom), 11);
-  const dates = flown.map((flight) => flight.date.replaceAll("-", "."));
+  const dates = flown.map((flight) => dayWhole(flight.date, locale));
   header(ctx, locale, dates.length > 1 ? `${dates[0]} – ${dates.at(-1)}` : dates[0] ?? "");
 
   // Both names, each in its own colour, as large as they fit.
@@ -1212,7 +1241,7 @@ async function pairCard(ctx: Ctx, card: PairCard, { locale }: CardContext) {
 
   // The distance between them, day by day, under what it held.
   const footerTop = FOOTER_BASELINE - ascent(6.5), bandHeight = 46, bandTop = footerTop - 7 - 12 - bandHeight, drawn = hasStrands(card.me, card.them), noteAt = (drawn ? bandTop - 8 : footerTop - 14) - (lineHeight(7.5) - ascent(7.5)), wordsAt = noteAt - ascent(7.5) - 3 - (lineHeight(9) - ascent(9));
-  const { crossing } = card, n = (value: number) => formatNumber(value, locale), dotted = (date: string) => date.replaceAll("-", ".");
+  const { crossing } = card, n = (value: number) => formatNumber(value, locale), dotted = (date: string) => dayWhole(date, locale);
   // Each side says one thing: how near they came before they flew together, and how long or how far they were apart since.
   const said = (title: string, note: string, align: "left" | "right") => {
     const at = align === "left" ? CARD.margin : CARD.width - CARD.margin;

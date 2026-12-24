@@ -7,15 +7,15 @@ import { loadSession } from "../lib/server/archive";
 import { safeNext } from "../lib/next";
 import { mailConfigured } from "../lib/server/mail";
 
-type Props = { searchParams: Promise<{ next?: string }> };
+type Props = { searchParams: Promise<{ next?: string; closed?: string }> };
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: await titled(accountUi[await requestLocale()].auth.signInTitle) };
 }
 
 export default async function LoginPage({ searchParams }: Props) {
-  const next = safeNext((await searchParams).next);
+  const asked = await searchParams, next = safeNext(asked.next);
   const { user } = await loadSession();
   if (user && !user.guest) redirect(next);
-  return <AuthView mode="signin" next={next} canReset={mailConfigured()} />;
+  return <AuthView mode="signin" next={next} canReset={mailConfigured()} closed={!user && asked.closed !== undefined} />;
 }

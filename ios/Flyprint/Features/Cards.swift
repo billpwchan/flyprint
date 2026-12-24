@@ -21,9 +21,15 @@ func cardSky(_ degrees: Double) -> Color {
   return Color(red: c.x, green: c.y, blue: c.z, opacity: min(1, max(0.42, alpha)))
 }
 
+// A flight whose time nobody wrote down has no sky to show, and stays a plain light.
+let noSky = Color(red: 206 / 255, green: 214 / 255, blue: 228 / 255, opacity: 0.5)
+
+// What the colours mean, said only of flights that have them.
+func skyNote(timed: Int, of count: Int, all: String, some: String, none: String) -> String { timed == count ? all : timed > 0 ? some : none }
+
 // One flight's sky from take-off (bottom) to landing (top).
 func skyGradient(_ sky: Sky?) -> Gradient {
-  guard let sky, !sky.light.isEmpty else { return Gradient(colors: [cardSky(20), cardSky(20)]) }
+  guard let sky, !sky.light.isEmpty else { return Gradient(colors: [noSky, noSky]) }
   let step = max(1, sky.light.count / 24)
   var stops: [Gradient.Stop] = []
   for (index, point) in sky.light.enumerated() where index % step == 0 || index == sky.light.count - 1 {
@@ -255,6 +261,8 @@ struct YearStory {
   // Places to name on the globe, home first, then where the year went most.
   var places: [String]
   var sky: SkyRow
+  // Flights whose sky is known.
+  var timed: Int
   var span: (first: Int, last: Int)
   var first: String
   var last: String
@@ -262,14 +270,16 @@ struct YearStory {
 
 extension Store {
   func yearStory(_ year: Int?) -> YearStory {
-    let flights = landed(in: year).filter { $0.side != "them" }.sorted { ($0.date, $0.depart) < ($1.date, $1.depart) }
+    let flights = landed(in: year).filter { $0.side != "them" }.sorted(by: Flight.inOrder)
     var sunrises = 0, sunsets = 0
     let landedYears = Set(flights.map(\.year)).sorted()
     let firstYear = year ?? landedYears.first ?? 2000, lastYear = year ?? landedYears.last ?? firstYear
     let start = String(format: "%04d-01-01", firstYear)
     var byDay: [Int: [SkyMark]] = [:]
+    var timed = 0
     for flight in flights {
       let sky = self.sky(of: flight)
+      if sky?.light.isEmpty == false { timed += 1 }
       var suns: [(at: Double, rise: Bool)] = []
       for event in sky?.events ?? [] {
         if event.kind == .sunrise { sunrises += 1 } else { sunsets += 1 }
@@ -301,7 +311,7 @@ extension Store {
       countries: countries(in: flights).count,
       cities: metroVisits.count,
       sunrises: sunrises, sunsets: sunsets,
-      places: ranked, sky: sky, span: (firstYear, lastYear),
+      places: ranked, sky: sky, timed: timed, span: (firstYear, lastYear),
       first: flights.first?.date ?? "", last: flights.last?.date ?? "")
   }
 }
@@ -352,7 +362,11 @@ struct YearPoster: View {
         }
         .padding(.bottom, 7)
         SkyLine(row: story.sky, height: 36, width: story.year == nil ? 1 : 1.5)
-        CardFooter(note: lang.t("每一道是一次飞行，颜色是当时窗外的天色", "每一道是一次飛行，顏色是當時窗外的天色", "Each mark is a flight, in the colours of the sky outside"))
+        CardFooter(note: skyNote(
+          timed: story.timed, of: story.flights.count,
+          all: lang.t("每一道是一次飞行，颜色是当时窗外的天色", "每一道是一次飛行，顏色是當時窗外的天色", "Each mark is a flight, in the colours of the sky outside"),
+          some: lang.t("颜色是当时窗外的天色，没记时刻的是灰白色", "顏色是當時窗外的天色，沒記時刻的是灰白色", "Coloured by the sky outside; grey where no time was logged"),
+          none: lang.t("每一道是一次飞行，越长飞得越久", "每一道是一次飛行，越長飛得越久", "Each mark is a flight; the longer it is, the longer the flight")))
           .padding(.top, 7)
       }
       .padding(.horizontal, Card.margin)
@@ -401,7 +415,8 @@ struct YearPoster: View {
 
   private var aloft: String {
     let hours = Format.hours(minutes: story.minutes)
-    return lang.t("在天上 \(hours) 小时", "在天上 \(hours) 小時", hours == 1 ? "1 hour in the air" : "\(hours) hours in the air")
+    let said = Format.roughly(String(hours), story.flights.isRough, lang)
+    return lang.t("在天上 \(said) 小时", "在天上 \(said) 小時", hours == 1 ? "\(said) hour in the air" : "\(said) hours in the air")
   }
 
   private var suns: String? {
@@ -624,6 +639,7 @@ struct TripStory {
   var sunrises: Int
   var sunsets: Int
   var pieces: [TripPiece]
+  var timed: Int
   var start: String
   var end: String
   var from: String
@@ -655,7 +671,7 @@ extension Store {
     return TripStory(
       title: tripTitle(trip, self), facts: tripFacts(trip, self), dates: Format.span(trip.start, trip.end, lang),
       flights: legs, km: legs.reduce(0) { $0 + $1.km }, minutes: legs.reduce(0) { $0 + $1.durationMinutes },
-      sunrises: sunrises, sunsets: sunsets, pieces: pieces, start: short(trip.start), end: short(trip.end),
+      sunrises: sunrises, sunsets: sunsets, pieces: pieces, timed: legs.filter { self.sky(of: $0)?.light.isEmpty == false }.count, start: short(trip.start), end: short(trip.end),
       from: legs.first.map { city($0.origin) } ?? "", to: legs.last.map { city($0.destination) } ?? "")
   }
 }
@@ -700,7 +716,9 @@ struct TripPoster: View {
           }
         }
         .padding(.top, 16)
-        CardFooter(note: lang.t("亮的一段是在天上，颜色是当时窗外的天色", "亮的一段是在天上，顏色是當時窗外的天色", "Bright where it was in the air, in the colours of the sky outside"))
+        CardFooter(note: story.timed == story.flights.count
+          ? lang.t("亮的一段是在天上，颜色是当时窗外的天色", "亮的一段是在天上，顏色是當時窗外的天色", "Bright where it was in the air, in the colours of the sky outside")
+          : lang.t("亮的一段是在天上", "亮的一段是在天上", "Bright where it was in the air"))
           .padding(.top, 9)
       }
       .padding(.horizontal, Card.margin)
@@ -737,7 +755,7 @@ struct TripPoster: View {
   }
 
   private var figures: String {
-    let hours = Format.duration(minutes: story.minutes, lang)
+    let hours = Format.roughly(Format.duration(minutes: story.minutes, lang), story.flights.isRough, lang)
     return lang.t("在天上 \(hours)", "在天上 \(hours)", "\(hours) in the air") + " · " + StoreWords(lang: lang).distance(story.km)
   }
 }
@@ -795,7 +813,7 @@ struct FlightPoster: View {
           end(flight.origin, flight.depart, alignment: .leading, offset: 0)
           VStack(spacing: 7) {
             if let sky { FlightSkyBand(sky: sky, minutes: flight.durationMinutes).padding(.top, 13) }
-            Text(Format.duration(minutes: flight.durationMinutes, lang)).font(.system(size: 8.5, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.62))
+            Text(Format.roughly(Format.duration(minutes: flight.durationMinutes, lang), [flight].isRough, lang)).font(.system(size: 8.5, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.62))
           }
           end(flight.destination, flight.arrive, alignment: .trailing, offset: flight.arrivalDayOffset)
         }
@@ -806,7 +824,7 @@ struct FlightPoster: View {
         }
         Spacer(minLength: 8)
         aircraft
-        CardFooter(note: lang.t("线的颜色是沿途窗外的天色", "線的顏色是沿途窗外的天色", "The line is the colour of the sky outside, all the way")).padding(.top, 12)
+        CardFooter(note: sky?.light.isEmpty == false ? lang.t("线的颜色是沿途窗外的天色", "線的顏色是沿途窗外的天色", "The line is the colour of the sky outside, all the way") : "").padding(.top, 12)
       }
       .padding(.horizontal, Card.margin)
       .padding(.top, Self.ends)
@@ -1138,13 +1156,13 @@ enum CardProof {
         try? data.write(to: folder.appending(path: "year-\(year.map(String.init) ?? "all")-\(lang).jpg"))
       }
     case "trip":
-      let trips = store.trips.sorted { $0.start > $1.start }
+      let trips = store.trips
       for n in (parts.count > 1 ? parts[1].split(separator: ",").compactMap { Int($0) } : [0]) where trips.indices.contains(n) {
         guard let image = await CardPrinter.tripCard(trips[n].id, store: store), let data = image.jpegData(compressionQuality: 0.92) else { continue }
         try? data.write(to: folder.appending(path: "trip-\(n)-\(lang).jpg"))
       }
     case "flight":
-      let landed = store.landed(in: nil).sorted { ($0.date, $0.depart) > ($1.date, $1.depart) }
+      let landed = store.landed(in: nil).sorted { Flight.inOrder($1, $0) }
       for n in (parts.count > 1 ? parts[1].split(separator: ",").compactMap { Int($0) } : [0]) where landed.indices.contains(n) {
         guard let image = await CardPrinter.flightCard(landed[n].id, store: store), let data = image.jpegData(compressionQuality: 0.92) else { continue }
         try? data.write(to: folder.appending(path: "flight-\(n)-\(lang).jpg"))

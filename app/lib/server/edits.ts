@@ -5,7 +5,7 @@ import { existingOf } from "./imports";
 import { aircraftFor } from "./import/aircraft";
 import { DESIGNATORS } from "./import/designators";
 import { normalize, recordOf } from "./import/normalize";
-import { blank, type DraftRow } from "./import/types";
+import { blank, NOTE, type DraftRow } from "./import/types";
 import { text } from "./http";
 import { resolveAirport } from "./airportSearch";
 import type { Aircraft } from "../data";
@@ -17,7 +17,7 @@ import type { FlightRecord } from "./records";
 
 export type FlightInput = {
   date?: unknown; flight?: unknown; origin?: unknown; destination?: unknown; depart?: unknown; arrive?: unknown;
-  seat?: unknown; cabin?: unknown; aircraft?: unknown; registration?: unknown;
+  seat?: unknown; cabin?: unknown; note?: unknown; aircraft?: unknown; registration?: unknown;
   // The fields as the form showed them before anything was changed.
   was?: unknown;
 };
@@ -26,7 +26,7 @@ type Saved = { id: string; date: string; flight: string; origin: string; destina
 type Outcome = Saved | { error: string; id?: string };
 const saved = (id: string, record: Omit<Saved, "id">): Saved => ({ id, date: record.date, flight: record.flight, origin: record.origin, destination: record.destination });
 type Stored = {
-  date: string; flight: string; origin: string; destination: string; depart: string; arrive: string; seat: string; cabin: string; aircraft: string | null;
+  date: string; flight: string; origin: string; destination: string; depart: string; arrive: string; seat: string; cabin: string; note: string | null; aircraft: string | null;
   arrival_day_offset: number; duration_minutes: number; time_source: string; km: number;
 };
 
@@ -47,9 +47,9 @@ function draftOf(userId: string, input: FlightInput, replacing?: string): DraftR
   if ("error" in destination) return destination;
   const candidate = {
     ...blank("manual"),
-    date: text(input.date, 20).trim(), flight: text(input.flight, 12).trim(), origin: origin.code, destination: destination.code,
+    date: text(input.date, 20).trim(), flight: text(input.flight, 40).trim(), origin: origin.code, destination: destination.code,
     depart: text(input.depart, 8).trim(), arrive: text(input.arrive, 8).trim(),
-    seat: text(input.seat, 6).trim(), cabin: text(input.cabin, 20).trim(),
+    seat: text(input.seat, 6).trim(), cabin: text(input.cabin, 20).trim(), note: text(input.note, NOTE).trim(),
   };
   const existing = existingOf(userId).filter((flight) => flight.id !== replacing);
   return normalize(candidate, existing, new Map(DESIGNATORS));
@@ -103,7 +103,7 @@ export function addFlight(userId: string, input: FlightInput): Outcome {
   return saved(record.id, record);
 }
 
-const FIELDS = ["date", "flight", "origin", "destination", "depart", "arrive", "seat", "cabin", "aircraft", "registration"] as const;
+const FIELDS = ["date", "flight", "origin", "destination", "depart", "arrive", "seat", "cabin", "note", "aircraft", "registration"] as const;
 
 // Two screens can hold one flight open at once. What this one did not touch
 // keeps the value it has now; what both changed, differently, is refused.
@@ -112,7 +112,7 @@ const FIELDS = ["date", "flight", "origin", "destination", "depart", "arrive", "
 function merged(input: FlightInput, stored: Stored, known: Aircraft | null, seen: Record<string, string>): FlightInput | null {
   if (!input.was || typeof input.was !== "object") return unwritten(input, { depart: stored.depart, arrive: stored.arrive, aircraft: known?.model ?? "", registration: known?.registration ?? "" }, seen);
   const was = input.was as Record<string, unknown>;
-  const current: Record<string, string> = { ...stored, aircraft: known?.model ?? "", registration: known?.registration ?? "" } as unknown as Record<string, string>;
+  const current: Record<string, string> = { ...stored, note: stored.note ?? "", aircraft: known?.model ?? "", registration: known?.registration ?? "" } as unknown as Record<string, string>;
   const next: FlightInput = { ...input };
   const touched = (field: (typeof FIELDS)[number]) => typeof was[field] === "string" && input[field] !== was[field];
   // A type and its registration, or the two times, stand together: changing one keeps the other as shown.
@@ -137,13 +137,15 @@ function unwritten(input: FlightInput, own: Record<string, string>, seen: Record
 }
 
 export function updateFlight(userId: string, id: string, given: FlightInput): Outcome {
-  const stored = database().prepare("SELECT date, flight, origin, destination, depart, arrive, seat, cabin, aircraft, arrival_day_offset, duration_minutes, time_source, km FROM flights WHERE user_id = ? AND id = ?").get(userId, id) as Stored | undefined;
+  const stored = database().prepare("SELECT date, flight, origin, destination, depart, arrive, seat, cabin, note, aircraft, arrival_day_offset, duration_minutes, time_source, km FROM flights WHERE user_id = ? AND id = ?").get(userId, id) as Stored | undefined;
   if (!stored) return { error: "not_found" };
   let known: Aircraft | null = null;
   try { known = stored.aircraft ? JSON.parse(stored.aircraft) as Aircraft : null; } catch { known = null; }
   const { record: page } = withFlown({ ...stored, id, airline: "", arrivalDayOffset: stored.arrival_day_offset, durationMinutes: stored.duration_minutes, timeSource: stored.time_source, aircraft: known ?? undefined } as unknown as FlightRecord);
   const input = merged(given, stored, known, { depart: page.depart, arrive: page.arrive, aircraft: page.aircraft?.model ?? "", registration: page.aircraft?.registration ?? "" });
   if (!input) return { error: "conflict" };
+  // An app from before notes says nothing of one, which is not the same as removing it.
+  if (typeof given.note !== "string") input.note = stored.note ?? "";
   const row = draftOf(userId, input, id);
   if ("error" in row) return row;
   const problem = problemOf(row, stored);
@@ -163,11 +165,11 @@ export function updateFlight(userId: string, id: string, given: FlightInput): Ou
   // Corrected by hand, the flight is the reader's own: taking back the import
   // it came in with no longer removes it.
   database().prepare(`UPDATE flights SET date = ?, flight = ?, airline = ?, origin = ?, destination = ?, depart = ?, arrive = ?,
-      arrival_day_offset = ?, duration_minutes = ?, time_source = ?, km = ?, seat = ?, cabin = ?, aircraft = ?,
+      arrival_day_offset = ?, duration_minutes = ?, time_source = ?, km = ?, seat = ?, cabin = ?, note = ?, aircraft = ?,
       operation = CASE WHEN ? THEN NULL ELSE operation END, import_id = NULL, updated_at = ?
     WHERE user_id = ? AND id = ?`).run(
     record.date, record.flight, record.airline, record.origin, record.destination, record.depart, record.arrive,
-    record.arrivalDayOffset, record.durationMinutes, record.timeSource, record.km, record.seat, record.cabin,
+    record.arrivalDayOffset, record.durationMinutes, record.timeSource, record.km, record.seat, record.cabin, record.note || null,
     aircraft.aircraft ? JSON.stringify(aircraft.aircraft) : null, moved ? 1 : 0, now(), userId, id,
   );
   return saved(id, record);

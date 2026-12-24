@@ -1,0 +1,239 @@
+.row {
+  display: grid;
+  grid-template-columns: 4.4em minmax(0, 1fr) 6.4em 3.2em;
+  grid-template-areas:
+    "date route flight time"
+    ". sky sky sky";
+  align-items: center;
+  gap: 0 12px;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  transition: background-color 160ms var(--ease);
+}
+
+.row:hover {
+  background: var(--fill);
+}
+
+.date {
+  grid-area: date;
+  display: grid;
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.date small {
+  font-size: 0.6875rem;
+  color: var(--t);
+}
+
+.date small[data-soon="true"] {
+  color: var(--tone);
+}
+
+.date small[data-clash="true"] {
+  color: #f0b07a;
+}
+
+.date small[data-year="true"] {
+  color: var(--ink-4);
+}
+
+/* Codes on one line and city names under them, like the time column beside
+   it: the names stay whole or ellipsize as one line, never clip mid-word. */
+.route {
+  grid-area: route;
+  display: grid;
+  min-width: 0;
+}
+
+.codes {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.codes b {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.codes i {
+  font-style: normal;
+  color: var(--ink-4);
+}
+
+.cityNames {
+  overflow: hidden;
+  font-size: 0.6875rem;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flight {
+  grid-area: flight;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+}
+
+.time {
+  grid-area: time;
+  display: grid;
+  justify-items: end;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.time small {
+  font-size: 0.6875rem;
+  color: var(--ink-3);
+}
+
+.time sup {
+  margin-left: 1px;
+  font-size: 0.5625rem;
+  color: var(--t);
+  line-height: 0;
+}
+
+@media screen {
+  .row {
+    grid-template-columns: 4.2em auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "date route route time"
+      "date flight codes time"
+      ". sky sky sky";
+    row-gap: 2px;
+  }
+
+  /* With room for one of the two, the cities lead, as anyone would say them;
+     the codes follow the number. */
+  .route {
+    display: contents;
+  }
+
+  .cityNames {
+    grid-area: route;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: inherit;
+  }
+
+  .codes {
+    grid-area: codes;
+    gap: 4px;
+  }
+
+  .codes b,
+  .codes i {
+    font-size: 0.6875rem;
+    font-weight: 400;
+    color: var(--ink-3);
+  }
+
+  .flight {
+    font-size: 0.75rem;
+    color: var(--ink-3);
+  }
+
+  .dot {
+    margin-left: 4px;
+  }
+}
+
+.sky {
+  grid-area: sky;
+  height: 2px;
+  margin-top: 7px;
+  border-radius: 1px;
+  opacity: 0.8;
+}
+
+/* A line of a printed log, as wide as the desktop's. */
+@media print {
+  .row {
+    grid-template-columns: 6em minmax(0, 1fr) 9em 8em;
+    grid-template-areas: "date route flight time";
+    padding: 5px 0;
+    width: 100%;
+    margin: 0;
+    border-radius: 0;
+    border-bottom: 0.5px solid var(--line);
+  }
+
+  .route,
+  .time {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .time {
+    justify-content: flex-end;
+  }
+
+  .time small,
+  .cityNames {
+    display: inline;
+    font-size: 0.8125rem;
+    color: inherit;
+  }
+
+  .flight {
+    font-size: 0.8125rem;
+  }
+
+  .sky {
+    display: none;
+  }
+}
+
+/* A phone with its text or the page twice as large: one thing to a line. */
+@media screen and (max-width: 17.5em) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "date time"
+      "route route"
+      "flight codes"
+      "sky sky";
+  }
+
+  .date,
+  .time,
+  .codes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    white-space: normal;
+  }
+
+  .time {
+    justify-content: flex-end;
+  }
+
+  .cityNames {
+    white-space: normal;
+  }
+}

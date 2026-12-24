@@ -5,11 +5,12 @@ import type { Sky } from "./daylight";
 type Copy = {
   nav: { overview: string; trips: string; places: string; fleet: string; log: string; label: string };
   time: { label: string; all: string; hint: string; flights: (n: string) => string };
-  search: { open: string; placeholder: string; close: string; recent: string; years: string; cities: string; trips: string; flights: string; move: string; go: string; none: (query: string) => string };
-  figures: { km: string; laps: string; hours: string; countries: string; cities: string; legs: string; inAir: string };
+  search: { open: string; placeholder: string; close: string; recent: string; years: string; cities: string; trips: string; flights: string; all: (count: string) => string; move: string; go: string; none: (query: string) => string; count: (count: string) => string };
+  figures: { km: string; laps: string; hours: string; countries: string; cities: string; legs: (count: string) => string; inAir: string };
   tripsView: { title: (count: string) => string; yearTitle: (year: number, count: string) => string; lead: (returns: string) => string; none: string };
   language: string;
   sheet: string;
+  skip: string;
   units: { km: string; flights: (n: string) => string; nights: (n: number) => string; legs: (n: number) => string; hours: string; oneWay: string; moved: string };
   hero: {
     since: (year: number, count: string) => string;
@@ -37,7 +38,7 @@ type Copy = {
     yearLine: (count: string, km: string) => string;
     oneWay: (from: string, to: string) => string;
   };
-  stage: { zoomIn: string; zoomOut: string; reset: string; unsupported: string };
+  stage: { zoomIn: string; zoomOut: string; reset: string; unsupported: string; summary: (flights: string, airports: string) => string };
   trip: {
     notFound: string;
     stay: (city: string, nights: number) => string;
@@ -54,16 +55,16 @@ type Copy = {
     hero: (year: number, count: string, current: boolean) => string;
     empty: (year: number) => string;
     month: (month: number) => string;
-    busiest: (month: string, count: string) => string;
+    busiest: (months: string[], count: string) => string;
     went: (places: string) => string;
     newCities: (count: string) => string;
-    airline: (name: string, count: string) => string;
+    airline: (names: string[], count: string) => string;
     airlineRest: (rest: string) => string;
     airlineJoin: (name: string, count: string) => string;
   };
   // The picture of a year, trip or flight made to be sent, shown before it goes.
   cards: {
-    open: string; share: string; save: string; copy: string; copied: string; making: string; hold: string; failed: string; close: string;
+    open: string; share: string; save: string; copy: string; copied: string; kept: string; making: string; hold: string; failed: string; close: string;
     // The year card also comes as a short film.
     kinds: string; picture: string; video: string; shareVideo: string; saveVideo: string; makingVideo: (percent: string) => string; videoReady: string; videoHold: string; videoFailed: string;
   };
@@ -89,8 +90,18 @@ type Copy = {
     notFound: string;
     lead: (first: string, last: string) => string;
     once: (date: string) => string;
+    touched: (first: string, last: string) => string;
+    sameDay: (date: string) => string;
+    landed: (date: string) => string;
+    left: (date: string) => string;
     connections: string;
+    out: string;
+    back: string;
     showAll: (count: string) => string;
+    flights: string;
+    either: string;
+    leaving: string;
+    arriving: string;
     trips: string;
     airports: string;
     runways: (count: string, longest: string) => string;
@@ -100,8 +111,14 @@ type Copy = {
     label: string;
     search: string;
     count: (count: string) => string;
-    found: (count: string) => string;
+    found: (count: string, ahead: string, km: string) => string;
+    onlyAhead: (count: string) => string;
     none: (query: string) => string;
+    nothing: string;
+    clashing: (count: string) => string;
+    from: (city: string) => string;
+    to: (city: string) => string;
+    drop: (name: string) => string;
     clear: string;
     cities: string;
   };
@@ -111,12 +128,14 @@ type Copy = {
     basis: { operated: string; scheduled: string; typical: string };
     operatedBy: (airline: string, flight: string) => string;
     sameTail: (count: string) => string;
+    sameNumber: (flight: string, count: string) => string;
     firstType: string;
     route: string;
     routeLine: (index: string, total: string, reverse: string) => string;
     trip: string;
     tripLeg: (index: string, total: string) => string;
     ordinal: (count: string) => string;
+    dayAway: (days: number) => string;
     milestone: (count: string) => string;
     time: { recorded: string; historical_schedule: string; estimated: string };
     // Two of their flights that cannot both be right; `other` is the flight number or the route.
@@ -184,13 +203,14 @@ export function closedUp<T extends object>(block: T): T {
 
 const hans: Copy = {
   nav: { overview: "概览", trips: "旅程", places: "足迹", fleet: "机队", log: "航班", label: "主导航" },
-  time: { label: "按年份查看", all: "全部年份", hint: "选一年", flights: (n) => `${n} 次` },
-  search: { open: "搜索", placeholder: "城市、旅程、航班或年份", close: "关闭", recent: "最近的旅程", years: "年份", cities: "城市", trips: "旅程", flights: "航班", move: "选择", go: "打开", none: (query) => `没有和“${query}”相关的记录` },
-  figures: { km: "公里", laps: "圈绕地球", hours: "小时在空中", countries: "个国家和地区", cities: "座城市", legs: "段航班", inAir: "在空中" },
+  time: { label: "按年份查看", all: "全部年份", hint: "选一年", flights: (n) => `${n} 班` },
+  search: { open: "搜索", placeholder: "城市、旅程、航班或年份", close: "关闭", recent: "最近的旅程", years: "年份", cities: "城市", trips: "旅程", flights: "航班", all: (count) => `看全部 ${count} 班`, move: "选择", go: "打开", none: (query) => `没有和“${query}”相关的记录`, count: (count) => `${count} 条结果` },
+  figures: { km: "公里", laps: "圈绕地球", hours: "小时在空中", countries: "个国家和地区", cities: "座城市", legs: () => "段", inAir: "在空中" },
   tripsView: { title: (count) => `${count} 次出行`, yearTitle: (year, count) => `${year} 年出行 ${count} 次`, lead: (returns) => returns !== "0" ? `另有 ${returns} 次单独的回程。` : "", none: "这一年没有旅程" },
   language: "语言",
   sheet: "调整面板高度",
-  units: { km: "公里", flights: (n) => `${n} 次`, nights: (n) => n ? `${n} 晚` : "当天", legs: (n) => `${n} 段`, hours: "小时", oneWay: "单程", moved: "迁居" },
+  skip: "跳到正文",
+  units: { km: "公里", flights: (n) => `${n} 班`, nights: (n) => n ? `${n} 晚` : "当天", legs: (n) => `${n} 段`, hours: "小时", oneWay: "单程", moved: "迁居" },
   hero: {
     since: (year, count) => `${year} 年以来，飞了 ${count} 次`,
     detail: (km, laps, hours, airports, countries) => `${km} 公里，约绕地球 ${laps} 圈。在空中 ${hours} 小时，到过 ${countries} 个国家和地区的 ${airports} 座机场。`,
@@ -201,9 +221,9 @@ const hans: Copy = {
     pacePast: (year, count) => `${year} 年飞了 ${count} 次`,
     pacePeak: "是飞得最多的一年",
     paceDetail: (prevYear, prev, peakYear, peak, prevIsPeak) => prevIsPeak ? `${prevYear} 年全年 ${prev} 次，是目前最多的一年` : `${prevYear} 年 ${prev} 次；最多的一年是 ${peakYear} 年，${peak} 次`,
-    paceTied: (year) => `和 ${year} 年一样多，都是最多的一年`,
+    paceTied: (year) => `和 ${year} 年并列最多`,
     route: (a, b) => `${a}—${b}`,
-    pair: (routes, count) => `${routes.join("、")}往返最多，${routes.length > 1 ? "各 " : ""}${count} 次`,
+    pair: (routes, count) => `${routes.join("、")}飞得最多，${routes.length > 1 ? "各 " : ""}${count} 次`,
     pairDetail: (rest) => `其次是${rest}`,
     pairJoin: (a, b, count) => `${a}—${b} ${count} 次`,
     firsts: (year, count) => `${year} 年第一次到了 ${count} 座机场`,
@@ -214,10 +234,10 @@ const hans: Copy = {
   },
   trips: {
     title: "旅程",
-    yearLine: (count, km) => `${count} 次 · ${km} 公里`,
+    yearLine: (count, km) => `${count} 班 · ${km} 公里`,
     oneWay: (from, to) => `${from} → ${to}`,
   },
-  stage: { zoomIn: "放大", zoomOut: "缩小", reset: "回到全球", unsupported: "这个浏览器无法显示地图" },
+  stage: { zoomIn: "放大", zoomOut: "缩小", reset: "回到全球", unsupported: "这个浏览器无法显示地图", summary: (flights, airports) => `地球，画着 ${flights} 班航班、${airports} 座机场` },
   trip: {
     notFound: "没有找到这段旅程",
     stay: (city, nights) => `在${city}停留 ${nights} 晚`,
@@ -234,10 +254,10 @@ const hans: Copy = {
     hero: (year, count, current) => current ? `${year} 年至今飞了 ${count} 次` : `${year} 年飞了 ${count} 次`,
     empty: (year) => `${year} 年没有飞行记录`,
     month: (month) => `${month}月`,
-    busiest: (month, count) => `${month}最忙，飞了 ${count} 次`,
+    busiest: (months, count) => months.length > 1 ? `${months.join("、")}最忙，各飞了 ${count} 次` : `${months[0]}最忙，飞了 ${count} 次`,
     went: (places) => `去了${places}`,
     newCities: (count) => `第一次去了 ${count} 座城市`,
-    airline: (name, count) => `坐得最多的是${name}，${count} 次`,
+    airline: (names, count) => `坐得最多的是${names.join("和")}，${names.length > 1 ? "各 " : ""}${count} 次`,
     airlineRest: (rest) => `其次是${rest}`,
     airlineJoin: (name, count) => `${name} ${count} 次`,
   },
@@ -258,7 +278,7 @@ const hans: Copy = {
     countryLine: (cities, arrivals) => `${cities} 座城市 · 到达 ${arrivals} 次`,
     arrivals: "到达",
     first: "首次",
-  },  cards: { open: "分享图片", share: "分享图片", save: "保存图片", copy: "复制图片", copied: "已复制", making: "正在生成", hold: "长按图片保存", failed: "这张图没能生成", close: "关闭",
+  },  cards: { open: "分享图片", share: "分享图片", save: "保存图片", copy: "复制图片", copied: "已复制", kept: "已保存", making: "正在生成", hold: "长按图片保存", failed: "这张图没能生成", close: "关闭",
     kinds: "图片或视频", picture: "图片", video: "视频", shareVideo: "分享视频", saveVideo: "保存视频", makingVideo: (percent) => `正在生成视频 ${percent}`, videoReady: "视频生成好了",
     videoHold: "要保存视频，请点右上角，在浏览器打开", videoFailed: "这段视频没能生成" },
 
@@ -266,8 +286,18 @@ const hans: Copy = {
     notFound: "档案里没有这座城市",
     lead: (first, last) => `第一次是 ${first}，最近一次是 ${last}。`,
     once: (date) => `${date}来过一次。`,
-    connections: "从这里飞往",
+    sameDay: (date) => `${date}从这里经过。`,
+    touched: (first, last) => `第一次在这里起降是 ${first}，最近一次是 ${last}。`,
+    landed: (date) => `${date}在这里降落。`,
+    left: (date) => `${date}从这里起飞。`,
+    connections: "航线",
+    out: "飞去",
+    back: "飞来",
     showAll: (count) => `显示全部 ${count} 座城市`,
+    flights: "航班",
+    either: "全部",
+    leaving: "出发",
+    arriving: "到达",
     trips: "到过这里的旅程",
     airports: "机场",
     runways: (count, longest) => `${count} 条跑道，最长 ${longest} 米`,
@@ -276,9 +306,15 @@ const hans: Copy = {
   log: {
     label: "搜索记录",
     search: "航班、城市、航司或机型",
-    count: (count) => `${count} 次航班`,
-    found: (count) => `找到 ${count} 次航班`,
+    count: (count) => `${count} 班`,
+    found: (count, ahead, km) => `找到 ${count} 班，${km} 公里${ahead ? `，另有 ${ahead} 班还没飞` : ""}`,
+    onlyAhead: (count) => `${count} 班，都还没飞`,
     none: (query) => `没有找到“${query}”`,
+    nothing: "没有这样的航班",
+    clashing: (count) => `${count} 班时间对不上`,
+    from: (city) => `从${city}出发`,
+    to: (city) => `飞到${city}`,
+    drop: (name) => `去掉“${name}”`,
     clear: "清除",
     cities: "城市",
   },
@@ -288,12 +324,14 @@ const hans: Copy = {
     basis: { operated: "实际执飞", scheduled: "计划机型", typical: "这条航线的常用机型" },
     operatedBy: (airline, flight) => `由${airline} ${flight} 实际承运`,
     sameTail: (count) => `这架飞机坐过 ${count} 次`,
+    sameNumber: (flight, count) => `${flight} 坐过 ${count} 次`,
     firstType: "第一次坐这个机型",
     route: "这条航线",
     routeLine: (index, total, reverse) => `${total === "1" ? "只飞过这一次" : `第 ${index} 次，一共 ${total} 次`}${reverse !== "0" ? `；反方向 ${reverse} 次` : ""}`,
     trip: "所属旅程",
     tripLeg: (index, total) => `第 ${index} 段，共 ${total} 段`,
     ordinal: (count) => `第 ${count} 次飞行`,
+    dayAway: (days) => days === 1 ? "次日" : days > 0 ? `${days} 天后` : "前一天",
     milestone: (count) => `第 ${count} 次飞行`,
     clash: "时间对不上",
     clashes: {
@@ -355,19 +393,20 @@ const hans: Copy = {
     sample: "示例数据：两个人的同飞页",
   }),
   meta: { years: (year) => `${year} 年`, trip: "旅程", flight: "航班" },
-  map: { flights: (count) => `${count} 次`, route: (count) => `这条航线 ${count} 次` },
+  map: { flights: (count) => `${count} 班`, route: (count) => `这条航线 ${count} 次` },
 };
 
 const hant: Copy = {
   ...hans,
   nav: { overview: "概覽", trips: "旅程", places: "足跡", fleet: "機隊", log: "航班", label: "主導覽" },
-  time: { label: "按年份檢視", all: "全部年份", hint: "選一年", flights: (n) => `${n} 次` },
-  search: { open: "搜尋", placeholder: "城市、旅程、航班或年份", close: "關閉", recent: "最近的旅程", years: "年份", cities: "城市", trips: "旅程", flights: "航班", move: "選擇", go: "開啟", none: (query) => `沒有和「${query}」相關的記錄` },
-  figures: { km: "公里", laps: "圈繞地球", hours: "小時在空中", countries: "個國家和地區", cities: "座城市", legs: "段航班", inAir: "在空中" },
+  time: { label: "按年份檢視", all: "全部年份", hint: "選一年", flights: (n) => `${n} 班` },
+  search: { open: "搜尋", placeholder: "城市、旅程、航班或年份", close: "關閉", recent: "最近的旅程", years: "年份", cities: "城市", trips: "旅程", flights: "航班", all: (count) => `看全部 ${count} 班`, move: "選擇", go: "開啟", none: (query) => `沒有和「${query}」相關的記錄`, count: (count) => `${count} 項結果` },
+  figures: { km: "公里", laps: "圈繞地球", hours: "小時在空中", countries: "個國家和地區", cities: "座城市", legs: () => "段", inAir: "在空中" },
   tripsView: { title: (count) => `${count} 次出行`, yearTitle: (year, count) => `${year} 年出行 ${count} 次`, lead: (returns) => returns !== "0" ? `另有 ${returns} 次單獨的回程。` : "", none: "這一年沒有旅程" },
   language: "語言",
   sheet: "調整面板高度",
-  units: { km: "公里", flights: (n) => `${n} 次`, nights: (n) => n ? `${n} 晚` : "即日", legs: (n) => `${n} 段`, hours: "小時", oneWay: "單程", moved: "遷居" },
+  skip: "跳到內文",
+  units: { km: "公里", flights: (n) => `${n} 班`, nights: (n) => n ? `${n} 晚` : "即日", legs: (n) => `${n} 段`, hours: "小時", oneWay: "單程", moved: "遷居" },
   hero: {
     since: (year, count) => `${year} 年以來，飛了 ${count} 次`,
     detail: (km, laps, hours, airports, countries) => `${km} 公里，約繞地球 ${laps} 圈。在空中 ${hours} 小時，到過 ${countries} 個國家和地區的 ${airports} 座機場。`,
@@ -378,9 +417,9 @@ const hant: Copy = {
     pacePast: (year, count) => `${year} 年飛了 ${count} 次`,
     pacePeak: "是飛得最多的一年",
     paceDetail: (prevYear, prev, peakYear, peak, prevIsPeak) => prevIsPeak ? `${prevYear} 年全年 ${prev} 次，是目前最多的一年` : `${prevYear} 年 ${prev} 次；最多的一年是 ${peakYear} 年，${peak} 次`,
-    paceTied: (year) => `和 ${year} 年一樣多，都是最多的一年`,
+    paceTied: (year) => `和 ${year} 年並列最多`,
     route: (a, b) => `${a}—${b}`,
-    pair: (routes, count) => `${routes.join("、")}往返最多，${routes.length > 1 ? "各 " : ""}${count} 次`,
+    pair: (routes, count) => `${routes.join("、")}飛得最多，${routes.length > 1 ? "各 " : ""}${count} 次`,
     pairDetail: (rest) => `其次是${rest}`,
     pairJoin: (a, b, count) => `${a}—${b} ${count} 次`,
     firsts: (year, count) => `${year} 年第一次到了 ${count} 座機場`,
@@ -389,8 +428,8 @@ const hant: Copy = {
     list: cjkList,
     listMore: (items) => `${cjkList(items)}等`,
   },
-  trips: { title: "旅程", yearLine: (count, km) => `${count} 次 · ${km} 公里`, oneWay: (from, to) => `${from} → ${to}` },
-  stage: { zoomIn: "放大", zoomOut: "縮小", reset: "回到全球", unsupported: "這個瀏覽器無法顯示地圖" },
+  trips: { title: "旅程", yearLine: (count, km) => `${count} 班 · ${km} 公里`, oneWay: (from, to) => `${from} → ${to}` },
+  stage: { zoomIn: "放大", zoomOut: "縮小", reset: "回到全球", unsupported: "這個瀏覽器無法顯示地圖", summary: (flights, airports) => `地球，畫著 ${flights} 班航班、${airports} 座機場` },
   trip: {
     notFound: "找不到這段旅程",
     stay: (city, nights) => `在${city}停留 ${nights} 晚`,
@@ -407,10 +446,10 @@ const hant: Copy = {
     hero: (year, count, current) => current ? `${year} 年至今飛了 ${count} 次` : `${year} 年飛了 ${count} 次`,
     empty: (year) => `${year} 年沒有飛行記錄`,
     month: (month) => `${month}月`,
-    busiest: (month, count) => `${month}最忙，飛了 ${count} 次`,
+    busiest: (months, count) => months.length > 1 ? `${months.join("、")}最忙，各飛了 ${count} 次` : `${months[0]}最忙，飛了 ${count} 次`,
     went: (places) => `去了${places}`,
     newCities: (count) => `第一次去了 ${count} 座城市`,
-    airline: (name, count) => `坐得最多的是${name}，${count} 次`,
+    airline: (names, count) => `坐得最多的是${names.join("和")}，${names.length > 1 ? "各 " : ""}${count} 次`,
     airlineRest: (rest) => `其次是${rest}`,
     airlineJoin: (name, count) => `${name} ${count} 次`,
   },
@@ -431,7 +470,7 @@ const hant: Copy = {
     countryLine: (cities, arrivals) => `${cities} 座城市 · 到達 ${arrivals} 次`,
     arrivals: "到達",
     first: "首次",
-  },  cards: { open: "分享圖片", share: "分享圖片", save: "儲存圖片", copy: "複製圖片", copied: "已複製", making: "正在產生", hold: "長按圖片儲存", failed: "這張圖沒能產生", close: "關閉",
+  },  cards: { open: "分享圖片", share: "分享圖片", save: "儲存圖片", copy: "複製圖片", copied: "已複製", kept: "已儲存", making: "正在產生", hold: "長按圖片儲存", failed: "這張圖沒能產生", close: "關閉",
     kinds: "圖片或影片", picture: "圖片", video: "影片", shareVideo: "分享影片", saveVideo: "儲存影片", makingVideo: (percent) => `正在產生影片 ${percent}`, videoReady: "影片產生好了",
     videoHold: "要儲存影片，請點右上角，在瀏覽器開啟", videoFailed: "這段影片沒能產生" },
 
@@ -439,8 +478,18 @@ const hant: Copy = {
     notFound: "檔案裡沒有這座城市",
     lead: (first, last) => `第一次是 ${first}，最近一次是 ${last}。`,
     once: (date) => `${date}來過一次。`,
-    connections: "從這裡飛往",
+    sameDay: (date) => `${date}從這裡經過。`,
+    touched: (first, last) => `第一次在這裡起降是 ${first}，最近一次是 ${last}。`,
+    landed: (date) => `${date}在這裡降落。`,
+    left: (date) => `${date}從這裡起飛。`,
+    connections: "航線",
+    out: "飛去",
+    back: "飛來",
     showAll: (count) => `顯示全部 ${count} 座城市`,
+    flights: "航班",
+    either: "全部",
+    leaving: "出發",
+    arriving: "到達",
     trips: "到過這裡的旅程",
     airports: "機場",
     runways: (count, longest) => `${count} 條跑道，最長 ${longest} 米`,
@@ -449,9 +498,15 @@ const hant: Copy = {
   log: {
     label: "搜尋記錄",
     search: "航班、城市、航空公司或機型",
-    count: (count) => `${count} 次航班`,
-    found: (count) => `找到 ${count} 次航班`,
+    count: (count) => `${count} 班`,
+    found: (count, ahead, km) => `找到 ${count} 班，${km} 公里${ahead ? `，另有 ${ahead} 班還沒飛` : ""}`,
+    onlyAhead: (count) => `${count} 班，都還沒飛`,
     none: (query) => `找不到「${query}」`,
+    nothing: "沒有這樣的航班",
+    clashing: (count) => `${count} 班時間對不上`,
+    from: (city) => `從${city}出發`,
+    to: (city) => `飛到${city}`,
+    drop: (name) => `去掉「${name}」`,
     clear: "清除",
     cities: "城市",
   },
@@ -461,12 +516,14 @@ const hant: Copy = {
     basis: { operated: "實際執飛", scheduled: "計劃機型", typical: "這條航線的常用機型" },
     operatedBy: (airline, flight) => `由${airline} ${flight} 實際承運`,
     sameTail: (count) => `這架飛機坐過 ${count} 次`,
+    sameNumber: (flight, count) => `${flight} 坐過 ${count} 次`,
     firstType: "第一次坐這個機型",
     route: "這條航線",
     routeLine: (index, total, reverse) => `${total === "1" ? "只飛過這一次" : `第 ${index} 次，一共 ${total} 次`}${reverse !== "0" ? `；反方向 ${reverse} 次` : ""}`,
     trip: "所屬旅程",
     tripLeg: (index, total) => `第 ${index} 段，共 ${total} 段`,
     ordinal: (count) => `第 ${count} 次飛行`,
+    dayAway: (days) => days === 1 ? "翌日" : days > 0 ? `${days} 天後` : "前一天",
     milestone: (count) => `第 ${count} 次飛行`,
     clash: "時間對不上",
     clashes: {
@@ -520,18 +577,19 @@ const hant: Copy = {
     bothShare: (name) => `${name} 也打開了，你們可以疊加各自的航線。`,
     theyShare: (name) => `${name} 已經打開；你也打開後，就能疊加各自的航線。`,
     theyKeep: (name) => `${name} 沒有打開。兩人都打開才能疊加各自的航線。`,
-    unlink: (name) => `解除和 ${name} 的聯動`,
+    unlink: (name) => `解除和 ${name} 的帳戶連結`,
     unlinkConfirm: "再按一次確認解除",
     unlinkHint: "解除後，你們各自的航班都不受影響。",
-    notFound: "沒有這個聯動",
+    notFound: "沒有這個帳戶連結",
     notFoundLead: "可能已經解除了，或者這個地址屬於別的帳戶。",
-    sample: "示例資料：兩個人的同飛頁",
+    sample: "範例資料：兩個人的同飛頁",
   }),
   meta: { years: (year) => `${year} 年`, trip: "旅程", flight: "航班" },
-  map: { flights: (count) => `${count} 次`, route: (count) => `這條航線 ${count} 次` },
+  map: { flights: (count) => `${count} 班`, route: (count) => `這條航線 ${count} 次` },
 };
 
 const plural = (count: string, one: string, many: string) => count === "1" ? one : many;
+const timesEn = (count: string) => count === "1" ? "once" : count === "2" ? "twice" : `${count} times`;
 export const ordinalEn = (count: string) => {
   const n = Number(count.replace(/,/g, "")), tail = n % 100;
   const suffix = tail >= 11 && tail <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th";
@@ -544,15 +602,16 @@ const englishList = (items: string[]) => items.length < 2 ? items.join("") : `${
 const en: Copy = {
   nav: { overview: "Overview", trips: "Trips", places: "Footprint", fleet: "Fleet", log: "Flights", label: "Main" },
   time: { label: "Show a year", all: "All years", hint: "Pick a year", flights: (n) => plural(n, "1 flight", `${n} flights`) },
-  search: { open: "Search", placeholder: "City, trip, flight or year", close: "Close", recent: "Recent trips", years: "Years", cities: "Cities", trips: "Trips", flights: "Flights", move: "Move", go: "Open", none: (query) => `Nothing matches “${query}”` },
-  figures: { km: "km", laps: "laps of Earth", hours: "hours aloft", countries: "countries & regions", cities: "cities", legs: "flights", inAir: "in the air" },
+  search: { open: "Search", placeholder: "City, trip, flight or year", close: "Close", recent: "Recent trips", years: "Years", cities: "Cities", trips: "Trips", flights: "Flights", all: (count) => `See all ${count} flights`, move: "Move", go: "Open", none: (query) => `Nothing matches “${query}”`, count: (count) => plural(count, "1 result", `${count} results`) },
+  figures: { km: "km", laps: "laps of Earth", hours: "hours aloft", countries: "countries & regions", cities: "cities", legs: (count) => plural(count, "flight", "flights"), inAir: "in the air" },
   tripsView: { title: (count) => plural(count, "1 trip", `${count} trips`), yearTitle: (year, count) => `${plural(count, "1 trip", `${count} trips`)} in ${year}`, lead: (returns) => returns !== "0" ? `Plus ${plural(returns, "1 separate flight home", `${returns} separate flights home`)}.` : "", none: "No trips this year" },
   language: "Language",
   sheet: "Resize panel",
+  skip: "Skip to content",
   units: { km: "km", flights: (n) => plural(n, "1 flight", `${n} flights`), nights: (n) => n === 0 ? "Day trip" : n === 1 ? "1 night" : `${n} nights`, legs: (n) => n === 1 ? "1 leg" : `${n} legs`, hours: "hours", oneWay: "One way", moved: "Moved" },
   hero: {
     since: (year, count) => `${plural(count, "1 flight", `${count} flights`)} since ${year}`,
-    detail: (km, laps, hours, airports, countries) => `${km} km, about ${laps} times around the Earth. ${hours} hours in the air, through ${airports} airports in ${countries} countries and regions.`,
+    detail: (km, laps, hours, airports, countries) => `${km} km, about ${laps} times around the Earth. ${hours} hours in the air, through ${airports} airports in ${countries} ${plural(countries, "country or region", "countries and regions")}.`,
   },
   readings: {
     title: "Worth remembering",
@@ -560,9 +619,9 @@ const en: Copy = {
     pacePast: (year, count) => `${plural(count, "1 flight", `${count} flights`)} in ${year}`,
     pacePeak: "the busiest year yet",
     paceDetail: (prevYear, prev, peakYear, peak, prevIsPeak) => prevIsPeak ? `${prev} in ${prevYear}, the busiest year yet` : `${prev} in ${prevYear}. The busiest was ${peakYear}, with ${peak}`,
-    paceTied: (year) => `as many as in ${year}, the most in any year`,
+    paceTied: (year) => `level with ${year}, the busiest years yet`,
     route: (a, b) => `${a}–${b}`,
-    pair: (routes, count) => routes.length > 1 ? `${routes.slice(0, -1).join(", ")} and ${routes.at(-1)} are the most flown, ${count} times each` : `${routes[0]} is the most flown, ${count} times`,
+    pair: (routes, count) => routes.length > 1 ? `${routes.slice(0, -1).join(", ")} and ${routes.at(-1)} are the most flown, ${timesEn(count)} each` : `${routes[0]} is the most flown, ${timesEn(count)}`,
     pairDetail: (rest) => `Then ${rest}`,
     pairJoin: (a, b, count) => `${a}–${b} (${count})`,
     firsts: (year, count) => `${plural(count, "1 new airport", `${count} new airports`)} in ${year}`,
@@ -572,7 +631,7 @@ const en: Copy = {
     listMore: (items) => `${items.join(", ")} and more`,
   },
   trips: { title: "Trips", yearLine: (count, km) => `${plural(count, "1 flight", `${count} flights`)} · ${km} km`, oneWay: (from, to) => `${from} → ${to}` },
-  stage: { zoomIn: "Zoom in", zoomOut: "Zoom out", reset: "Back to globe", unsupported: "This browser can’t show the map" },
+  stage: { zoomIn: "Zoom in", zoomOut: "Zoom out", reset: "Back to globe", unsupported: "This browser can’t show the map", summary: (flights, airports) => `Globe with ${plural(flights, "1 flight", `${flights} flights`)} and ${airports} airports drawn on it` },
   trip: {
     notFound: "This trip isn’t in the archive",
     stay: (city, nights) => nights === 1 ? `1 night in ${city}` : `${nights} nights in ${city}`,
@@ -589,10 +648,10 @@ const en: Copy = {
     hero: (year, count, current) => current ? `${plural(count, "1 flight", `${count} flights`)} so far in ${year}` : `${plural(count, "1 flight", `${count} flights`)} in ${year}`,
     empty: (year) => `No flights in ${year}`,
     month: (month) => MONTHS_LONG_EN[month - 1],
-    busiest: (month, count) => `${month} was the busiest month, with ${plural(count, "1 flight", `${count} flights`)}`,
+    busiest: (months, count) => months.length > 1 ? `${months.join(" and ")} were the busiest months, with ${count} flights each` : `${months[0]} was the busiest month, with ${plural(count, "1 flight", `${count} flights`)}`,
     went: (places) => `To ${places}`,
     newCities: (count) => plural(count, "A new city", `${count} new cities`),
-    airline: (name, count) => `Mostly ${name}, ${plural(count, "1 flight", `${count} flights`)}`,
+    airline: (names, count) => `Mostly ${names.join(" and ")}, ${plural(count, "1 flight", `${count} flights`)}${names.length > 1 ? " each" : ""}`,
     airlineRest: (rest) => `Then ${rest}`,
     airlineJoin: (name, count) => `${name} (${count})`,
   },
@@ -603,7 +662,7 @@ const en: Copy = {
     new: "New",
     detail: (airports, city, month) => `Through ${plural(airports, "1 airport", `${airports} airports`)}.${city && month ? ` The latest new place was ${city}, in ${month}.` : ""}`,
     growth: (year, count) => `${year} brought the most new cities, ${count}`,
-    most: (cities, count) => cities.length > 1 ? `${cities.slice(0, -1).join(", ")} and ${cities.at(-1)} are the most visited, ${count} times each` : `${cities[0]} is the most visited, ${count} times`,
+    most: (cities, count) => cities.length > 1 ? `${cities.slice(0, -1).join(", ")} and ${cities.at(-1)} were visited the most, ${timesEn(count)} each` : `${cities[0]} was visited the most, ${timesEn(count)}`,
     mostRest: (rest) => `Then ${rest}`,
     farthest: (city) => `The farthest was ${city}`,
     farthestDetail: (home, km) => `${km} km from ${home}`,
@@ -613,7 +672,7 @@ const en: Copy = {
     countryLine: (cities, arrivals) => `${plural(cities, "1 city", `${cities} cities`)} · ${plural(arrivals, "1 arrival", `${arrivals} arrivals`)}`,
     arrivals: "Arrivals",
     first: "First",
-  },  cards: { open: "Share image", share: "Share image", save: "Save image", copy: "Copy image", copied: "Copied", making: "Making the picture", hold: "Press and hold the picture to save it", failed: "This picture couldn’t be made", close: "Close",
+  },  cards: { open: "Share image", share: "Share image", save: "Save image", copy: "Copy image", copied: "Copied", kept: "Saved", making: "Making the picture", hold: "Press and hold the picture to save it", failed: "This picture couldn’t be made", close: "Close",
     kinds: "Image or video", picture: "Image", video: "Video", shareVideo: "Share video", saveVideo: "Save video", makingVideo: (percent) => `Making the video · ${percent}`, videoReady: "The video is ready",
     videoHold: "To save the video, open this page in your browser from the menu at the top right", videoFailed: "This video couldn’t be made" },
 
@@ -621,8 +680,18 @@ const en: Copy = {
     notFound: "This city isn’t in the archive",
     lead: (first, last) => `First on ${first}, most recently on ${last}.`,
     once: (date) => `Once, on ${date}.`,
-    connections: "Flown to from here",
+    sameDay: (date) => `Passed through on ${date}.`,
+    touched: (first, last) => `First flew through on ${first}, most recently on ${last}.`,
+    landed: (date) => `Landed here on ${date}.`,
+    left: (date) => `Took off from here on ${date}.`,
+    connections: "Routes",
+    out: "To",
+    back: "From",
     showAll: (count) => `Show all ${count} cities`,
+    flights: "Flights",
+    either: "All",
+    leaving: "Departures",
+    arriving: "Arrivals",
     trips: "Trips that came here",
     airports: "Airports",
     runways: (count, longest) => `${plural(count, "1 runway", `${count} runways`)}, longest ${longest} m`,
@@ -632,8 +701,14 @@ const en: Copy = {
     label: "Search the log",
     search: "Flight, city, airline or aircraft",
     count: (count) => plural(count, "1 flight", `${count} flights`),
-    found: (count) => plural(count, "1 flight found", `${count} flights found`),
+    found: (count, ahead, km) => `${plural(count, "1 flight", `${count} flights`)} found, ${km} km${ahead ? `, and ${ahead} still to come` : ""}`,
+    onlyAhead: (count) => `${plural(count, "1 flight", `${count} flights`)} still to come`,
     none: (query) => `Nothing matches “${query}”`,
+    nothing: "No such flights",
+    clashing: (count) => `${count} with clashing times`,
+    from: (city) => `From ${city}`,
+    to: (city) => `To ${city}`,
+    drop: (name) => `Remove “${name}”`,
     clear: "Clear",
     cities: "Cities",
   },
@@ -643,12 +718,14 @@ const en: Copy = {
     basis: { operated: "As flown", scheduled: "Scheduled aircraft", typical: "Usual aircraft on this route" },
     operatedBy: (airline, flight) => `Operated by ${airline} as ${flight}`,
     sameTail: (count) => `On this exact aircraft ${count} times`,
+    sameNumber: (flight, count) => `${flight} flown ${count} times`,
     firstType: "First time on this type",
     route: "This route",
-    routeLine: (index, total, reverse) => `${total === "1" ? "The only time" : `${ordinalEn(index)} of ${total}`}${reverse !== "0" ? `; ${plural(reverse, "once", `${reverse} times`)} the other way` : ""}`,
+    routeLine: (index, total, reverse) => `${total === "1" ? "Your only flight on this route" : `Your ${ordinalEn(index)} of ${total} flights on this route`}${reverse !== "0" ? `, and ${timesEn(reverse)} the other way` : ""}`,
     trip: "Trip",
     tripLeg: (index, total) => `Flight ${index} of ${total}`,
     ordinal: (count) => `${ordinalEn(count)} flight`,
+    dayAway: (days) => days === 1 ? "the next day" : days > 0 ? `${days} days later` : "the day before",
     milestone: (count) => `${ordinalEn(count)} flight`,
     clash: "Times clash",
     clashes: {
@@ -670,7 +747,7 @@ const en: Copy = {
     sky: {
       sunrise: (after, left) => `Sunrise ${after} after take-off, off the ${left ? "left" : "right"} side`,
       sunset: (after, left) => `Sunset ${after} after take-off, off the ${left ? "left" : "right"} side`,
-      night: "Dark all the way",
+      night: "In the dark from take-off to landing",
       minutes: (count) => `${count} min`,
     },
   },
@@ -734,7 +811,7 @@ const parts = (date: string) => date.split("-").map(Number) as [number, number, 
 
 export function formatDate(date: string, locale: Locale) {
   const [year, month, day] = parts(date);
-  return locale === "en" ? `${day} ${MONTHS_LONG_EN[month - 1]} ${year}` : `${year}年${month}月${day}日`;
+  return locale === "en" ? `${day} ${MONTHS_EN[month - 1]} ${year}` : `${year}年${month}月${day}日`;
 }
 
 export function formatMonth(date: string, locale: Locale) {
@@ -788,6 +865,9 @@ export function formatDuration(minutes: number, locale: Locale) {
   if (!hours) return locale === "zh-Hant" ? `${rest} 分鐘` : `${rest} 分钟`;
   return rest ? `${hours} ${h} ${rest} ${m}` : `${hours} ${h}`;
 }
+
+// A figure that is worked out, not logged, beside a label or in a row: "约 2 小时", "~2h".
+export const roughly = (said: string, rough: boolean, locale: Locale) => !rough ? said : locale === "en" ? `~${said}` : `${locale === "zh-Hant" ? "約" : "约"} ${said}`;
 
 // The same inside a sentence, where a few minutes are written out.
 export const formatMinutes = (minutes: number, locale: Locale) => minutes < 60 ? ui[locale].flight.sky.minutes(minutes) : formatDuration(minutes, locale);

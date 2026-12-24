@@ -145,8 +145,9 @@ final class GlobeRenderer: NSObject, MTKViewDelegate {
       // Arcs rise above the ground; leave room for the tallest of them.
       let radius = min(cap.radius * 1.12 + 0.035 + liftOf(cap.radius * 2) * 0.6, .pi / 2)
       var distance = cos(radius) + sin(radius) / tan(reach())
-      if radius > 1.25 || distance > worldDistance() { distance = worldDistance() }
-      target = OrbitCamera(center: cap.center, distance: max(1.22, distance))
+      let wide = cap.radius >= oneFace
+      if wide || distance > worldDistance() { distance = worldDistance() }
+      target = OrbitCamera(center: wide ? fromVector(facing(points.map { (toVector($0), 1) })) : cap.center, distance: max(1.22, distance))
     }
     target.center.lat = max(-70, min(70, target.center.lat))
     return target

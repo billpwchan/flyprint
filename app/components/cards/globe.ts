@@ -1,6 +1,6 @@
 import { geoGraticule10, geoPath, geoProjection, type GeoPermissibleObjects } from "d3-geo";
 import { feature, mesh } from "topojson-client";
-import { bowedTrack, enclosingCap, fromVector, toVector, type LngLat, type Vec3 } from "../../lib/geo";
+import { bowedTrack, enclosingCap, facing, fromVector, ONE_FACE, toVector, type LngLat, type Vec3 } from "../../lib/geo";
 
 // The night globe for a share card, drawn once at print size: the same ground,
 // airport lights and arcs of light as the iOS app's still (GlobePrinter.swift),
@@ -123,7 +123,7 @@ export function frame(arcs: ArcSpec[], middle: [number, number], reach: number):
   const whole = Math.sqrt(1 + 1 / (half * half));
   if (!points.length) return { center: [110, 25], distance: whole };
   const cap = enclosingCap(points);
-  if (cap.radius < 1.12) {
+  if (cap.radius < ONE_FACE) {
     const radius = Math.min(cap.radius * 1.06 + 0.03 + liftOf(cap.radius * 2) * 0.5, Math.PI / 2);
     const center: LngLat = [cap.center[0], Math.max(-70, Math.min(75, cap.center[1]))];
     const camera = { center, distance: Math.max(NEAREST, Math.min(whole, Math.cos(radius) + Math.sin(radius) / half)) };
@@ -141,20 +141,8 @@ export function frame(arcs: ArcSpec[], middle: [number, number], reach: number):
     }
     return camera;
   }
-  const sum = weighted.reduce<Vec3>((total, [p, w]) => [total[0] + p[0] * w, total[1] + p[1] * w, total[2] + p[2] * w], [0, 1e-6, 0]);
-  const mean = unit(sum);
-  const horizon = 1 / whole;
-  let best: [Vec3, number] = [mean, -1];
-  for (let lat = -50; lat <= 72; lat += 3) {
-    for (let lng = -180; lng < 180; lng += 3) {
-      const c = toVector([lng, lat]);
-      let seen = 0;
-      for (const [p, w] of weighted) if (dot(p, c) > horizon + 0.04) seen += w;
-      const score = seen + 0.02 * dot(c, mean);
-      if (score > best[1]) best = [c, score];
-    }
-  }
-  return { center: fromVector(best[0]), distance: whole };
+  const [lng, lat] = fromVector(facing(weighted.map(([p]) => p), weighted.map(([, w]) => w)));
+  return { center: [lng, Math.max(-50, Math.min(72, lat))], distance: whole };
 }
 
 // MARK: Drawing

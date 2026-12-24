@@ -7,7 +7,8 @@ import type { Locale } from "../../lib/i18n";
 import { EARTH_CIRCUMFERENCE_KM, MOON_DISTANCE_KM } from "../../lib/geo";
 import { lightRGBA, skyAlong } from "../../lib/daylight";
 import { cityOf, coordinatesOf, countryName, metroOf } from "../../lib/places";
-import { formatNumber } from "../../lib/copy";
+import { formatNumber, roughly } from "../../lib/copy";
+import { isRough } from "../../lib/insights";
 import { accountUi } from "../../lib/copy-account";
 import { changesOf, visitsOf, type City, type Country } from "../../lib/footprint";
 import type { Home } from "../../lib/residence";
@@ -57,8 +58,8 @@ export function Distance({ flights, locale, tone }: { flights: Flight[]; locale:
   return (
     <section className={styles.section}>
       <Head
-        value={decimal(laps, locale)}
-        unit={t(locale, "圈地球", "圈地球", laps < 1.05 ? "time around the Earth" : "times around the Earth")}
+        value={decimal(laps, locale, laps < 0.1 ? 2 : 1)}
+        unit={t(locale, "圈地球", "圈地球", decimal(laps, locale) === "1" ? "time around the Earth" : "times around the Earth")}
         detail={t(locale, `${formatNumber(km, locale)} 公里，是到月球距离的 ${percent}`, `${formatNumber(km, locale)} 公里，是到月球距離的 ${percent}`, `${formatNumber(km, locale)} km, ${percent} of the way to the Moon`)}
       />
       <svg className={styles.coil} viewBox={`0 0 ${coil.side} ${coil.side}`} aria-hidden="true" style={{ "--tone": tone } as React.CSSProperties}>
@@ -85,15 +86,16 @@ export function Distance({ flights, locale, tone }: { flights: Flight[]; locale:
 // Every hour aloft as one square, coloured by the sky outside the window at
 // that hour; a row is a day.
 export function Aloft({ flights, locale }: { flights: Flight[]; locale: Locale }) {
-  const { cells, dark, lit } = useMemo(() => {
+  const { cells, dark, lit, bare } = useMemo(() => {
     const cells: string[] = [];
-    let dark = 0, lit = false;
+    let dark = 0, lit = false, bare = false;
     for (const flight of flights) {
       const count = Math.max(1, Math.round(flight.durationMinutes / 60));
       const sky = flight.departAt && flight.durationMinutes > 0
         ? skyAlong(coordinatesOf(flight.origin), coordinatesOf(flight.destination), flight.departAt, flight.durationMinutes, 24)
         : null;
       if (!sky?.light.length) {
+        bare = true;
         for (let i = 0; i < count; i++) cells.push("rgba(153, 166, 191, 0.16)");
         continue;
       }
@@ -108,24 +110,29 @@ export function Aloft({ flights, locale }: { flights: Flight[]; locale: Locale }
         cells.push(`rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(bl)}, ${Math.max(0.16, alpha).toFixed(2)})`);
       }
     }
-    return { cells, dark, lit };
+    return { cells, dark, lit, bare };
   }, [flights]);
   const minutes = flights.reduce((sum, flight) => sum + flight.durationMinutes, 0);
-  const hours = formatNumber(Math.round(minutes / 60), locale);
+  const hours = roughly(formatNumber(Math.round(minutes / 60), locale), isRough(flights), locale), single = Math.round(minutes / 60) === 1;
+  // Less than a day is told in hours.
+  const brief = minutes < 1440;
   const columns = cells.length > 1200 ? 48 : 24;
   return (
     <section className={styles.section}>
       <Head
-        value={decimal(minutes / 1440, locale)}
-        unit={t(locale, "天在空中", "天在空中", "days in the air")}
-        detail={dark
-          ? t(locale, `${hours} 小时，${dark} 班全程夜航`, `${hours} 小時，${dark} 班全程夜航`, `${hours} hours; ${dark} ${dark === 1 ? "flight" : "flights"} in the dark all the way`)
-          : t(locale, `${hours} 小时`, `${hours} 小時`, `${hours} hours`)}
+        value={roughly(decimal(minutes / (brief ? 60 : 1440), locale), isRough(flights), locale)}
+        unit={brief ? t(locale, "小时在空中", "小時在空中", decimal(minutes / 60, locale) === "1" ? "hour in the air" : "hours in the air")
+          : t(locale, "天在空中", "天在空中", decimal(minutes / 1440, locale) === "1" ? "day in the air" : "days in the air")}
+        detail={brief ? (dark ? t(locale, `${dark} 班全程夜航`, `${dark} 班全程夜航`, `${dark} ${dark === 1 ? "flight" : "flights"} entirely at night`) : undefined) : dark
+          ? t(locale, `${hours} 小时，${dark} 班全程夜航`, `${hours} 小時，${dark} 班全程夜航`, `${hours} ${single ? "hour" : "hours"}; ${dark} ${dark === 1 ? "flight" : "flights"} entirely at night`)
+          : t(locale, `${hours} 小时`, `${hours} 小時`, `${hours} ${single ? "hour" : "hours"}`)}
       />
       <div className={styles.aloft} style={{ "--columns": columns } as React.CSSProperties} aria-hidden="true">
         {cells.map((color, index) => <i key={index} style={{ background: color }} />)}
       </div>
-      <p className={styles.note}>{lit
+      <p className={styles.note}>{lit && bare
+        ? t(locale, "每格是一小时，每行是一天。颜色是那一刻窗外的天色，没记时刻的是灰色。", "每格是一小時，每行是一天。顏色是那一刻窗外的天色，沒記時刻的是灰色。", "Each square is an hour, each row a day. The colour is the sky outside at the time; grey where no time was logged.")
+        : lit
         ? t(locale, "每格是一小时，颜色是那一刻窗外的天色；每行是一天。", "每格是一小時，顏色是那一刻窗外的天色；每行是一天。", "Each square is an hour, coloured by the sky outside at the time; each row is a day.")
         : t(locale, "每格是一小时，每行是一天。补上起飞时刻，就能看到窗外的天色。", "每格是一小時，每行是一天。補上起飛時刻，就能看到窗外的天色。", "Each square is an hour, each row a day. Add departure times to see the sky outside.")}</p>
     </section>
@@ -133,9 +140,11 @@ export function Aloft({ flights, locale }: { flights: Flight[]; locale: Locale }
 }
 
 // The countries as their own outlines, in the order first reached; one
-// pressed lights its flights on the globe.
-export function Countries({ countries, locale, tone, pinned, onPin, onPreview }: {
+// pressed lights its flights on the globe. since: in a year's view, the year
+// each was first reached, so the ones new that year can say so.
+export function Countries({ countries, since, locale, tone, pinned, onPin, onPreview }: {
   countries: Country[];
+  since?: { year: number; first: Map<string, string> };
   locale: Locale;
   tone: string;
   pinned: string | null;
@@ -145,7 +154,7 @@ export function Countries({ countries, locale, tone, pinned, onPin, onPreview }:
   const ordered = useMemo(() => [...countries].sort((a, b) => a.first.localeCompare(b.first)), [countries]);
   return (
     <section className={styles.section}>
-      <Head value={formatNumber(countries.length, locale)} unit={t(locale, "个国家和地区", "個國家和地區", countries.length === 1 ? "country" : "countries")} />
+      <Head value={formatNumber(countries.length, locale)} unit={t(locale, "个国家和地区", "個國家和地區", countries.length === 1 ? "country or region" : "countries and regions")} />
       <ol className={styles.countries}>
         {ordered.map((country) => {
           const key = `country:${country.iso}`;
@@ -160,7 +169,9 @@ export function Countries({ countries, locale, tone, pinned, onPin, onPreview }:
               >
                 <CountryMark iso={country.iso} size={44} color={tone} />
                 <strong>{countryName(country.iso, locale)}</strong>
-                <small>{country.first.slice(0, 4)}</small>
+                <small>{!since ? country.first.slice(0, 4)
+                  : since.first.get(country.iso)?.startsWith(String(since.year)) ? t(locale, "第一次去", "第一次去", "First time")
+                  : t(locale, `${country.flights.length} 班`, `${country.flights.length} 班`, country.flights.length === 1 ? "1 flight" : `${country.flights.length} flights`)}</small>
               </button>
             </li>
           );
@@ -175,8 +186,9 @@ export function Countries({ countries, locale, tone, pinned, onPin, onPreview }:
 // through. The same cities the countries and the card count. linked: whether
 // each opens its place page, which only the owner has. On the public page every
 // city is told by its flights alone: a city without visits would be the home.
-export function Cities({ trips, homes, cities, locale, onPreview, linked = true }: {
+export function Cities({ trips, year, homes, cities, locale, onPreview, linked = true }: {
   trips: Trip[];
+  year?: number | null;
   homes: Home[];
   cities: Map<string, City>;
   locale: Locale;
@@ -185,13 +197,13 @@ export function Cities({ trips, homes, cities, locale, onPreview, linked = true 
 }) {
   const places = useMemo(() => {
     if (!linked) return [...cities.values()].map((city) => ({ city, home: undefined, trips: 0, changes: 0, rank: 0 })).sort((a, b) => b.city.flights.length - a.city.flights.length || b.city.last.localeCompare(a.city.last));
-    const stays = visitsOf(trips), changes = changesOf(trips);
+    const stays = visitsOf(trips, year), changes = changesOf(trips, year);
     const lived = new Map<string, "now" | "past">();
     for (const home of homes) { const metro = metroOf(home.code); if (lived.get(metro) !== "now") lived.set(metro, home.to ? "past" : "now"); }
     const rank = (metro: string) => lived.get(metro) === "now" ? 0 : lived.has(metro) ? 1 : stays.has(metro) ? 2 : 3;
     return [...cities.values()].map((city) => ({ city, home: lived.get(city.metro), trips: stays.get(city.metro) ?? 0, changes: changes.get(city.metro) ?? 0, rank: rank(city.metro) }))
       .sort((a, b) => a.rank - b.rank || b.trips - a.trips || b.city.last.localeCompare(a.city.last));
-  }, [cities, trips, homes, linked]);
+  }, [cities, trips, year, homes, linked]);
   if (!places.length) return null;
   const words = accountUi[locale].homes;
   const note = (place: (typeof places)[number]) => {
@@ -200,7 +212,7 @@ export function Cities({ trips, homes, cities, locale, onPreview, linked = true 
     const stayed = place.trips ? t(locale, `到访 ${place.trips} 次`, `到訪 ${place.trips} 次`, place.trips === 1 ? "1 visit" : `${place.trips} visits`) : "";
     const changed = place.changes ? t(locale, `转机 ${place.changes} 次`, `轉機 ${place.changes} 次`, place.changes === 1 ? "1 connection" : `${place.changes} connections`) : "";
     if (stayed || changed) return [stayed, changed].filter(Boolean).join(" · ");
-    return t(locale, `${flights} 段航班`, `${flights} 段航班`, flights === 1 ? "1 flight" : `${flights} flights`);
+    return t(locale, `${flights} 班`, `${flights} 班`, flights === 1 ? "1 flight" : `${flights} flights`);
   };
   return (
     <section className={styles.section}>

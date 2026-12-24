@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { Flight, Flown, Track } from "../../lib/data";
 import { carrierName } from "../../lib/i18n";
-import { cityOf, coordinatesOf } from "../../lib/places";
+import { cityOf, coordinatesOf, metroOf } from "../../lib/places";
 import { skyAlong, type Sky } from "../../lib/daylight";
 import { pathPoints } from "../../lib/network";
 import { tripOf } from "../../lib/trips";
@@ -23,9 +23,10 @@ import { useLocale } from "../LocaleProvider";
 import { useArchive, useClock, useLinks, useViewer } from "../ArchiveProvider";
 import { countdownOf, hasLanded, seatSide } from "../../lib/plan";
 import { countdownText, planUi } from "../../lib/copy-plan";
+import { oldestFirst } from "../../lib/order";
 import { accountUi, errorText } from "../../lib/copy-account";
 import { call } from "../account/api";
-import FlightForm from "./FlightForm";
+import FlightForm, { valuesOf } from "./FlightForm";
 import { useTrack } from "./useFlown";
 import { flightRemoved } from "../shell/removed";
 import { useScene, type Scene } from "../stage/StageContext";
@@ -33,13 +34,14 @@ import { LegBoard } from "../common/LegBoard";
 import { FlightWeather } from "../common/Weather";
 import Owner from "../common/Owner";
 import DetailHead from "../common/Pager";
+import { usePreviousPath } from "../shell/navigation";
 import ShareCard from "../cards/ShareCard";
 import CityImage from "../common/CityImage";
 import { useTitle } from "../common/Lens";
+import { say } from "../shell/keyboard";
+import Gone from "../common/Gone";
 import common from "../common/common.module.css";
 import styles from "./FlightView.module.css";
-
-const oldestFirst = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart) || a.id.localeCompare(b.id);
 
 // path: the way it was flown, when the server had it at hand.
 export default function FlightView({ id, path = null }: { id: string; path?: Track | null }) {
@@ -76,7 +78,7 @@ export default function FlightView({ id, path = null }: { id: string; path?: Tra
     return (
       <div className={common.detail}>
         <DetailHead backHref="/log" backLabel={text.nav.log} previous={null} next={null} />
-        <h1 className={common.empty}>{text.flight.notFound}</h1>
+        <Gone>{text.flight.notFound}</Gone>
       </div>
     );
   }
@@ -87,8 +89,9 @@ export default function FlightView({ id, path = null }: { id: string; path?: Tra
   const countdown = countdownOf(flight, clock);
   const skyLine = sky ? describeSky(sky, locale) : null;
   const seatLine = sky && !landed ? seatAdvice(sky, flight, locale) : null;
-  const sameRoute = flown.filter((item) => item.origin === flight.origin && item.destination === flight.destination);
-  const reverse = flown.filter((item) => item.origin === flight.destination && item.destination === flight.origin);
+  const sameRoute = flown.filter((item) => metroOf(item.origin) === metroOf(flight.origin) && metroOf(item.destination) === metroOf(flight.destination));
+  const reverse = flown.filter((item) => metroOf(item.origin) === metroOf(flight.destination) && metroOf(item.destination) === metroOf(flight.origin));
+  const sameNumber = flight.flight ? flown.filter((item) => item.flight === flight.flight).length : 0;
   const order = landed ? flown.findIndex((item) => item.id === flight.id) + 1 : flown.length + context.slice(0, index + 1).filter((item) => !hasLanded(item, clock.now)).length;
   const flownAirline = !!flight.airline && flights.some((item) => item.airline === flight.airline);
   const companions = (flight.with ?? []).map((linkId) => links.get(linkId)).filter((link) => !!link);
@@ -122,6 +125,8 @@ export default function FlightView({ id, path = null }: { id: string; path?: Tra
         {skyLine ? <p className={styles.sky}>{skyLine}{seatLine ? <><br />{seatLine}</> : null}</p> : null}
       </div>
 
+      {viewer ? <Note key={flight.id} flight={flight} /> : flight.note ? <p className={styles.note}>{flight.note}</p> : null}
+
       {clashing ? <p className={styles.clash}>{text.flight.clashes[flight.clash!.kind](clashing.flight || `${cityOf(clashing.origin, locale)}–${cityOf(clashing.destination, locale)}`)} <Link href={`/flights/${encodeURIComponent(clashing.id)}`} className={styles.inline}>{formatDay(clashing.date, locale)}</Link></p> : null}
 
       {flight.aircraft ? <AircraftSection flight={flight} flown={flown} landed={landed} /> : null}
@@ -139,8 +144,9 @@ export default function FlightView({ id, path = null }: { id: string; path?: Tra
         <div>
           <dt>{text.flight.route}</dt>
           <dd>
-            <Link href={`/log?q=${encodeURIComponent(`${flight.origin} ${flight.destination}`)}`} className={styles.primaryLink}>{cityOf(flight.origin, locale)} → {cityOf(flight.destination, locale)}</Link>
+            <Link href={`/log?q=${encodeURIComponent(`route:${metroOf(flight.origin)}/${metroOf(flight.destination)}`)}`} className={styles.primaryLink}>{cityOf(flight.origin, locale)} → {cityOf(flight.destination, locale)}</Link>
             <p>{landed ? text.flight.routeLine(n(sameRoute.findIndex((item) => item.id === flight.id) + 1), n(sameRoute.length), n(reverse.length)) : planUi[locale].route(n(sameRoute.length))}</p>
+            {sameNumber > 1 ? <p><Link href={`/log?q=${encodeURIComponent(flight.flight)}`} className={styles.inline}>{text.flight.sameNumber(flight.flight, n(sameNumber))}</Link></p> : null}
           </dd>
         </div>
         {trip ? (
@@ -290,14 +296,19 @@ function FlightActions({ flight }: { flight: Flight }) {
   const text = accountUi[locale];
   const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   const [editing, setEditing] = useState(false);
+  const previous = usePreviousPath();
+  // The form opens under the button that asked for it, which may be the foot of the screen.
+  const shown = useCallback((node: HTMLElement | null) => node?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), []);
   const [error, setError] = useState<string | null>(null);
   if (!viewer) return null;
   if (editing) {
     return (
-      <section className={styles.editing} aria-label={text.flight.editTitle}>
-        <h2 className={styles.editTitle}>{text.flight.editTitle}</h2>
-        <FlightForm key={flight.id} flight={flight} onCancel={() => setEditing(false)} onStale={() => router.refresh()} onDone={() => { setEditing(false); router.refresh(); }} />
-      </section>
+      <div>
+        <section ref={shown} className={styles.editing} aria-label={text.flight.editTitle}>
+          <h2 className={styles.editTitle}>{text.flight.editTitle}</h2>
+          <FlightForm key={flight.id} flight={flight} onCancel={() => setEditing(false)} onStale={() => router.refresh()} onDone={() => { setEditing(false); say(text.settings.saved); router.refresh(); }} />
+        </section>
+      </div>
     );
   }
   const run = async () => {
@@ -306,17 +317,70 @@ function FlightActions({ flight }: { flight: Flight }) {
     setState("busy");
     const result = await call(`/api/flights/${encodeURIComponent(flight.id)}`, { method: "DELETE" });
     if (!result.ok) { setError(result.error); setState("idle"); return; }
-    router.push("/log");
+    // Back to the list it was opened from, with its search as it was.
+    if (previous?.split("?")[0] === "/log") router.back(); else router.push("/log");
     flightRemoved(flight.id, [flight.flight, `${cityOf(flight.origin, locale)} → ${cityOf(flight.destination, locale)}`].filter(Boolean).join(" "));
   };
   return (
+    <div>
     <p className={styles.remove}>
       <button type="button" onClick={() => { setError(null); setEditing(true); }} className={styles.editButton}>{text.flight.edit}</button>
       <button type="button" onClick={run} onBlur={() => { if (state === "confirm") setState("idle"); }} data-armed={state === "confirm" ? "true" : undefined} disabled={state === "busy"}>
         {state === "busy" ? text.flight.removing : state === "confirm" ? text.flight.confirm : text.flight.remove}
       </button>
-      {error ? <span>{errorText(text, error)}</span> : null}
+      {error ? <span role="alert">{errorText(text, error)}</span> : null}
     </p>
+    </div>
   );
 }
 
+// The reader's own line about the flight, written where it is read.
+function Note({ flight }: { flight: Flight }) {
+  const { locale } = useLocale();
+  const text = accountUi[locale].flight;
+  const [writing, setWriting] = useState(false);
+  // The form and what it leaves share a place, so the focus comes back to it.
+  return (
+    <div>
+      {writing ? <NoteForm flight={flight} onDone={() => setWriting(false)} />
+        : flight.note ? <button type="button" className={styles.note} title={text.noteEdit} onClick={() => setWriting(true)}>{flight.note}</button>
+        : <button type="button" className={styles.noteAdd} onClick={() => setWriting(true)}>{text.noteAdd}</button>}
+    </div>
+  );
+}
+
+function NoteForm({ flight, onDone }: { flight: Flight; onDone: () => void }) {
+  const { locale } = useLocale();
+  const router = useRouter();
+  const text = accountUi[locale];
+  const [note, setNote] = useState(flight.note ?? "");
+  const field = useCallback((node: HTMLTextAreaElement | null) => { node?.focus(); node?.setSelectionRange(node.value.length, node.value.length); }, []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    if (busy) return;
+    const was = valuesOf(flight);
+    if (note.trim() === was.note) { onDone(); return; }
+    setBusy(true);
+    const result = await call(`/api/flights/${encodeURIComponent(flight.id)}`, { method: "PATCH", body: { ...was, note: note.trim(), was } });
+    setBusy(false);
+    if (!result.ok) { setError(result.error); return; }
+    onDone();
+    router.refresh();
+  };
+  return (
+    <form className={styles.noteForm} onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <textarea
+        ref={field}
+        value={note} maxLength={500} rows={3} placeholder={text.flight.notePlaceholder} aria-label={text.flight.labels.note}
+        onChange={(event) => setNote(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void save(); } if (event.key === "Escape") { event.stopPropagation(); onDone(); } }}
+      />
+      <p className={styles.remove}>
+        <button type="submit" disabled={busy}>{busy ? text.flight.saving : text.flight.save}</button>
+        <button type="button" onClick={onDone} disabled={busy} className={styles.editButton}>{text.flight.cancel}</button>
+        <span>{error ? errorText(text, error) : text.flight.hints.note}</span>
+      </p>
+    </form>
+  );
+}

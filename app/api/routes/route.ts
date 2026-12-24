@@ -12,7 +12,7 @@ import { suggest } from "../../lib/server/timetable";
 // first, then the timetable. The form offers these; it never saves them unseen.
 export function GET(request: Request) {
   const query = new URL(request.url).searchParams;
-  const flight = flightNumber((query.get("flight") ?? "").slice(0, 12), "", DESIGNATORS).flight;
+  const flight = flightNumber((query.get("flight") ?? "").slice(0, 40), "", DESIGNATORS).flight;
   const date = (query.get("date") ?? "").slice(0, 10);
   database();
   const user = userForToken(sessionToken(request));

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import type { Flight } from "../../lib/data";
-import { dayText, FAR_KM, kmBetweenCodes, type Crossing, type Reunion, type Story } from "../../lib/between";
-import { dayOf } from "../../lib/residence";
+import { FAR_KM, kmBetweenCodes, type Crossing, type Reunion, type Story } from "../../lib/between";
+import { dayOf, dayText } from "../../lib/residence";
 import { cityOf } from "../../lib/places";
 import { formatDate, formatDayRange, formatMonth, formatNumber, formatTripRange } from "../../lib/copy";
 import { pairUi } from "../../lib/copy-pair";

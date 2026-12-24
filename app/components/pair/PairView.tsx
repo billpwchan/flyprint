@@ -6,20 +6,21 @@ import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { registerAtlas } from "../../lib/atlas";
 import type { Flight, Link as Linked, Pair, Sharing } from "../../lib/data";
-import { cityPairs, summarize, yearCounts } from "../../lib/insights";
+import { cityPairs, isRough, summarize, yearCounts } from "../../lib/insights";
 import { citiesIn, type City } from "../../lib/footprint";
 import { buildTrips } from "../../lib/trips";
 import { cityOf, coordinatesOf, metroOf } from "../../lib/places";
-import { dayText, kmBetweenCodes, placesByDay, strength, type Crossing } from "../../lib/between";
+import { kmBetweenCodes, placesByDay, strength, type Crossing } from "../../lib/between";
 import { pairUi } from "../../lib/copy-pair";
 import { pathPoints } from "../../lib/network";
-import { palette, toneColor } from "../../lib/palette";
-import { formatDate, formatDuration, formatMonth, formatNumber, ui } from "../../lib/copy";
+import { palette, toneBeside, toneColor } from "../../lib/palette";
+import { formatDate, formatDuration, formatMonth, formatNumber, roughly, ui } from "../../lib/copy";
 import { accountUi, errorText } from "../../lib/copy-account";
 import type { Locale } from "../../lib/i18n";
 import { useLocale } from "../LocaleProvider";
 import { hasLanded, nextTogether } from "../../lib/plan";
-import { dayOf, isHomeOn, wasHome } from "../../lib/residence";
+import { oldestFirst } from "../../lib/order";
+import { dayOf, dayText, isHomeOn, wasHome } from "../../lib/residence";
 import { useArchive, useClock, useLandedBy, useViewer } from "../ArchiveProvider";
 import TogetherNext from "../plan/TogetherNext";
 import { useScene, useStage, type Moment, type Scene } from "../stage/StageContext";
@@ -39,14 +40,14 @@ import type { CardRequest } from "../cards/cards";
 import styles from "./Pair.module.css";
 
 const MAX_PLACES = 6;
-const ascending = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart);
 const tone = (color: string) => ({ "--tone": color }) as React.CSSProperties;
 
 // The page two linked people share: the flights both of them logged, what
 // those add up to, and the trips they were part of. When both share every
 // route, the globe can also lay each one's own flights over the shared ones.
-export default function PairView({ id, pair, year }: { id: string; pair: Pair | null; year: number | null }) {
-  return pair ? <PairPage id={id} pair={pair} serverYear={year} /> : <Missing />;
+// join: the invitation a visitor looked at the sample from.
+export default function PairView({ id, pair, year, join = null }: { id: string; pair: Pair | null; year: number | null; join?: string | null }) {
+  return pair ? <PairPage id={id} pair={pair} serverYear={year} join={join} /> : <Missing />;
 }
 
 function Missing() {
@@ -64,14 +65,17 @@ function Missing() {
   );
 }
 
-function PairPage({ id, pair, serverYear }: { id: string; pair: Pair; serverYear: number | null }) {
+function PairPage({ id, pair, serverYear, join }: { id: string; pair: Pair; serverYear: number | null; join: string | null }) {
   registerAtlas(pair.atlas);
   const { locale } = useLocale();
   const text = ui[locale];
   const { setPreview } = useStage();
   const { owner, flights: mine, asOf } = useArchive();
   const viewer = useViewer();
-  const other = pair.other;
+  // Beside a sample, or before either changed theirs, the two could share a colour.
+  const other = useMemo(() => ({ ...pair.other, tone: toneBeside(owner.tone, pair.other.tone) }), [pair.other, owner.tone]);
+  const router = useRouter(), told = !!viewer?.answered.includes(id) && !viewer.acting;
+  useEffect(() => { if (told) void call("/api/links", { body: { action: "seen", with: id } }).then(({ ok }) => { if (ok) router.refresh(); }); }, [told, id, router]);
   // Either one's flights count once they have landed, like everywhere else.
   const landedBy = useLandedBy(pair.flights, asOf);
   const pairFlights = useMemo(() => pair.flights.filter((flight) => hasLanded(flight, landedBy)), [pair.flights, landedBy]);
@@ -141,6 +145,7 @@ function PairPage({ id, pair, serverYear }: { id: string; pair: Pair; serverYear
       <p className={styles.kicker}>
         <span className={styles.duo} aria-hidden="true"><i style={tone(colors.me)} /><i style={tone(colors.them)} /></span>
         {text.pair.title(other.name)}
+        {pair.demo && viewer ? <span className={styles.sample}>{accountUi[locale].menu.demo}</span> : null}
         {card ? <span className={styles.card}><ShareCard quiet request={card} /></span> : null}
       </p>
       {list.length ? (
@@ -148,7 +153,7 @@ function PairPage({ id, pair, serverYear }: { id: string; pair: Pair; serverYear
           <h1 className={common.headline}>{year ? text.pair.yearHero(year, other.name, n(list.length)) : text.pair.hero(other.name, n(list.length))}</h1>
           <Figures items={[
             { value: n(summary.km), label: text.figures.km },
-            story ? { value: n(togetherDays), label: words.days } : { value: n(Math.round(summary.minutes / 60)), label: text.figures.hours },
+            story ? { value: n(togetherDays), label: words.days } : { value: roughly(n(Math.round(summary.minutes / 60)), isRough(list), locale), label: text.figures.hours },
             { value: n(cityCount), label: text.figures.cities },
             { value: n(summary.countries), label: text.figures.countries },
           ]} />
@@ -197,7 +202,7 @@ function PairPage({ id, pair, serverYear }: { id: string; pair: Pair; serverYear
 
       {pair.demo ? (
         <div className={styles.outro}>
-          <Link href={viewer && viewer.trial === null ? "/with" : "/import"} className={common.emptyAction}>{viewer && viewer.trial === null ? words.index.menu : words.join.put}</Link>
+          <Link href={join ? `/import?join=${encodeURIComponent(join)}` : viewer && viewer.trial === null ? "/with" : "/import"} className={common.emptyAction}>{viewer && viewer.trial === null && !join ? words.index.menu : words.join.put}</Link>
         </div>
       ) : <SharingControls other={other} />}
     </Lens>
@@ -320,7 +325,7 @@ function OpenUp({ other }: { other: Linked }) {
           <button type="button" className={common.emptyAction} disabled={busy} onClick={share}>{text.openAction}</button>
         </>
       )}
-      {error ? <p className={styles.error}>{errorText(accountUi[locale], error)}</p> : null}
+      {error ? <p className={styles.error} role="alert">{errorText(accountUi[locale], error)}</p> : null}
     </section>
   );
 }
@@ -340,7 +345,7 @@ function pairReadings(pair: Pair, list: Flight[], year: number | null, locale: L
   const readings: Reading[] = [];
 
   // The first time is the first time ever; a year's first flight together is not news. The story tells it where there is one.
-  const first = year || pair.story ? null : [...list].sort(ascending)[0];
+  const first = year || pair.story ? null : [...list].sort(oldestFirst)[0];
   if (first) readings.push({ key: "first", title: text.pair.first(formatDate(first.date, locale)), detail: `${route(first)} · ${first.flight}`, flights: [first] });
 
   const [top] = cityPairs(list);
@@ -351,7 +356,7 @@ function pairReadings(pair: Pair, list: Flight[], year: number | null, locale: L
 
   const longest = list.reduce<Flight | null>((best, flight) => !best || flight.km > best.km ? flight : best, null);
   if (longest && list.length > 1) {
-    readings.push({ key: "farthest", title: text.pair.farthest(n(longest.km)), detail: text.readings.longestDetail(route(longest), formatMonth(longest.date, locale), formatDuration(longest.durationMinutes, locale)), flights: [longest] });
+    readings.push({ key: "farthest", title: text.pair.farthest(n(longest.km)), detail: text.readings.longestDetail(route(longest), formatMonth(longest.date, locale), roughly(formatDuration(longest.durationMinutes, locale), isRough([longest]), locale)), flights: [longest] });
   }
 
   if (pair.overlay && !year) {
@@ -437,7 +442,7 @@ function SharingControls({ other }: { other: Linked }) {
         {armed ? text.unlinkConfirm : text.unlink(other.name)}
       </button>
       <p className={styles.note}>{text.unlinkHint}</p>
-      {error ? <p className={styles.error}>{errorText(account, error)}</p> : null}
+      {error ? <p className={styles.error} role="alert">{errorText(account, error)}</p> : null}
     </section>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { pathPoints } from "../../lib/network";
-import { typesIn, makerName, routesIn } from "../../lib/fleet";
+import { localModel, typesIn, makerName, routesIn } from "../../lib/fleet";
 import { formatDate, formatNumber, ui } from "../../lib/copy";
 import { fleetUi } from "../../lib/copy-fleet";
 import { useLocale } from "../LocaleProvider";
@@ -11,6 +11,7 @@ import { useScene, useStage, type Scene } from "../stage/StageContext";
 import DetailHead from "../common/Pager";
 import { Figures, useTitle } from "../common/Lens";
 import AircraftProfile from "../aircraft/AircraftProfile";
+import Gone from "../common/Gone";
 import common from "../common/common.module.css";
 import styles from "./Fleet.module.css";
 import { AllFlights, CarrierList, RouteBars, TailGrid } from "./parts";
@@ -25,7 +26,7 @@ export default function TypeView({ icao }: { icao: string }) {
   const types = useMemo(() => typesIn(flights), [flights]);
   const index = types.findIndex((entry) => entry.icao === icao);
   const entry = index >= 0 ? types[index] : null;
-  const name = entry ? entry.type?.name ?? entry.model : null;
+  const name = entry ? entry.type?.name ?? localModel(entry.model, locale) : null;
   useTitle(name ?? nav.fleet);
 
   const scene = useMemo<Scene>(() => {
@@ -42,13 +43,13 @@ export default function TypeView({ icao }: { icao: string }) {
 
   const neighbour = (offset: number) => {
     const other = types[index + offset];
-    return other ? { href: `/fleet/${encodeURIComponent(other.icao)}`, label: nav.fleet, title: other.type?.name ?? other.model } : null;
+    return other ? { href: `/fleet/${encodeURIComponent(other.icao)}`, label: nav.fleet, title: other.type?.name ?? localModel(other.model, locale) } : null;
   };
   if (!entry) {
     return (
       <div className={common.detail}>
         <DetailHead backHref="/places" backLabel={nav.places} previous={null} next={null} />
-        <h1 className={common.empty}>{text.typeNotFound}</h1>
+        <Gone>{text.typeNotFound}</Gone>
       </div>
     );
   }
@@ -69,7 +70,7 @@ export default function TypeView({ icao }: { icao: string }) {
         {type ? <p className={styles.maker}>{makerName(type.maker, locale)}</p> : null}
         <h1 id="type-title" className={common.headline}>{name}</h1>
         <p className={common.lead}>
-          {count > 1 ? text.lead(formatDate(entry.first, locale), formatDate(entry.last, locale), n(count)) : text.once(formatDate(entry.first, locale))}
+          {entry.first !== entry.last ? text.lead(formatDate(entry.first, locale), formatDate(entry.last, locale), n(count)) : text.once(formatDate(entry.first, locale), n(count))}
           {typical ? text.typical(n(typical), n(count)) : ""}
         </p>
         {type ? (

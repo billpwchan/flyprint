@@ -1,5 +1,6 @@
 import type { Flight, Side } from "./data";
 import { bowedTrack, fromVector } from "./geo";
+import { oldestFirst } from "./order";
 import { airportsIn, coordinatesOf, metroOf } from "./places";
 
 export const sideOf = (flight: Flight): Side => flight.side ?? "me";
@@ -13,7 +14,6 @@ const SIDE_ORDER: Side[] = ["me", "both", "them"];
 // Bows as a share of a route's length: the first flight of a direction, the
 // gap to the next, and the widest a fan may open.
 const BOW = { first: 0.07, step: 0.03, widest: 0.26 };
-const chronological = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart);
 
 // Every flight is its own arc. Flights between the same two cities in the same
 // direction stack outward from the route, by whose they are and then by date, so a
@@ -28,7 +28,7 @@ export function bowsOf(list: Flight[]): Map<string, number> {
   }
   const bows = new Map<string, number>();
   for (const group of directions.values()) {
-    group.sort((a, b) => SIDE_ORDER.indexOf(sideOf(a)) - SIDE_ORDER.indexOf(sideOf(b)) || chronological(a, b));
+    group.sort((a, b) => SIDE_ORDER.indexOf(sideOf(a)) - SIDE_ORDER.indexOf(sideOf(b)) || oldestFirst(a, b));
     const step = group.length > 1 ? Math.min(BOW.step, (BOW.widest - BOW.first) / (group.length - 1)) : 0;
     group.forEach((flight, index) => bows.set(flight.id, BOW.first + index * step));
   }
@@ -40,7 +40,7 @@ export function flightTracks(list: Flight[]): GeoJSON.FeatureCollection<GeoJSON.
   const bows = bowsOf(list);
   return {
     type: "FeatureCollection",
-    features: [...list].sort(chronological).map((flight) => ({
+    features: [...list].sort(oldestFirst).map((flight) => ({
       type: "Feature",
       properties: { side: sideOf(flight) },
       geometry: { type: "LineString", coordinates: bowedTrack(coordinatesOf(flight.origin), coordinatesOf(flight.destination), bows.get(flight.id) ?? BOW.first).map(fromVector) },

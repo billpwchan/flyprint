@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { countdownOf, isAirborne } from "../../lib/plan";
 import { countdownText, planUi } from "../../lib/copy-plan";
 import { yearCounts } from "../../lib/insights";
-import { buildTrips, type Trip } from "../../lib/trips";
+import { buildTrips, inYear, type Trip } from "../../lib/trips";
 import { formatNumber, ui } from "../../lib/copy";
 import { pathPoints } from "../../lib/network";
 import { useLocale } from "../LocaleProvider";
@@ -44,8 +44,8 @@ export default function TripsView({ year: serverYear }: { year: number | null })
     const isComing = (trip: Trip) => trip.flights.some((flight) => waiting.has(flight.id));
     return { past: built.filter((trip) => !isComing(trip)), coming: built.filter(isComing).reverse() };
   }, [everything, ahead]);
-  const shownComing = !viewer ? [] : year ? coming.filter((trip) => trip.year === year || trip.flights.some((flight) => flight.year === year)) : coming;
-  const trips = useMemo(() => year ? past.filter((trip) => trip.year === year) : past, [past, year]);
+  const shownComing = !viewer ? [] : year ? coming.filter((trip) => inYear(trip, year)) : coming;
+  const trips = useMemo(() => year ? past.filter((trip) => inYear(trip, year)) : past, [past, year]);
   useTitle(year ? text.meta.years(year) : null);
 
   const flying = viewer ? ahead.find((flight) => isAirborne(flight, clock.now)) ?? null : null;
@@ -62,20 +62,23 @@ export default function TripsView({ year: serverYear }: { year: number | null })
       };
     }
     const focus = year && yearFlights.length ? yearFlights : null;
+    // Nothing flown yet: the bookings are what there is to draw.
+    if (viewer && !list.length && ahead.length) return { flights: ahead, focus: ahead, camera: { kind: "fit", points: pathPoints(ahead), maxZoom: 5 }, cameraKey: `trips:ahead:${ahead.length}` };
     return {
       flights: list,
       focus,
       camera: { kind: "world", around: focus ?? undefined },
       cameraKey: `trips:${year ?? "all"}`,
     };
-  }, [list, year, yearFlights, following]);
+  }, [list, year, yearFlights, following, viewer, ahead]);
   useScene(scene);
 
   const grouped = useMemo(() => {
+    if (year) return trips.length ? [[year, trips] as const] : [];
     const groups = new Map<number, Trip[]>();
     for (const trip of trips) groups.set(trip.year, [...(groups.get(trip.year) ?? []), trip]);
     return [...groups.entries()];
-  }, [trips]);
+  }, [trips, year]);
   const totals = new Map(counts.map((entry) => [entry.year, entry]));
   const n = (value: number) => formatNumber(value, locale);
   // What comes next belongs with the whole archive and with the year it falls in.

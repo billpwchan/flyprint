@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
+import "./net";
 
 // One SQLite file holds accounts, sessions, flights and imports. It lives in
 // FLYPRINT_DATA_DIR (a volume in the container), never in the release.
@@ -195,6 +196,12 @@ const MIGRATIONS = [
    ALTER TABLE imports ADD COLUMN asked_at INTEGER;
    ALTER TABLE imports ADD COLUMN note TEXT;
    ALTER TABLE imports ADD COLUMN told_at INTEGER;`,
+  // A line of the reader's own about a flight, for nobody else.
+  `ALTER TABLE flights ADD COLUMN note TEXT;`,
+  // When each of two linked people first had the page the link gave them. The
+  // one who sent the invitation is told of the answer until then.
+  `ALTER TABLE companions ADD COLUMN seen_at INTEGER;
+   UPDATE companions SET seen_at = created_at WHERE status = 'linked';`,
 ];
 
 let handle: DatabaseSync | null = null;

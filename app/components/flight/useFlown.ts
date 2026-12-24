@@ -4,16 +4,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Flight, Track } from "../../lib/data";
 import { call } from "../account/api";
+import { readsAsNumber } from "../../lib/flightNumber";
 import type { End } from "./useRoutes";
 
 export type FlownLeg = { origin: End; destination: End; depart: string; arrive: string; aircraft: string; registration: string };
-const NUMBER = /^(?:[A-Z][A-Z0-9]|[0-9][A-Z]|[A-Z]{3})\s?\d{2,4}[A-Z]?$/i;
 
 // What flew under the number being typed, on that day. Asked once the typing
 // has stopped: CA15 on the way to CA1501 is nobody's flight.
 export function useFlownLegs(flight: string, date: string): FlownLeg[] | null {
   const typed = flight.trim();
-  const asked = NUMBER.test(typed) && /^20\d\d-\d\d-\d\d$/.test(date) ? `${typed.toUpperCase()}|${date}` : "";
+  const asked = readsAsNumber(typed) && /\d{2}/.test(typed) && /^20\d\d-\d\d-\d\d$/.test(date) ? `${typed.toUpperCase()}|${date}` : "";
   const [answer, setAnswer] = useState<{ asked: string; legs: FlownLeg[] } | null>(null);
   useEffect(() => {
     if (!asked) return;

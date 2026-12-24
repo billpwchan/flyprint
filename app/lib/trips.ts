@@ -1,7 +1,8 @@
 import type { Flight } from "./data";
 import { angularDistance } from "./geo";
-import { coordinatesOf } from "./places";
-import { arrivalDay, dayOf, near, residenceOf } from "./residence";
+import { compareText } from "./data";
+import { coordinatesOf, metroOf, near } from "./places";
+import { arrivalDay, byLand, dayOf, dayText, residenceOf, SILENT_NIGHTS } from "./residence";
 
 // round: from home and back. move: from one home to the next (the flight that
 // moved them, and anywhere they stopped on the way). outbound: away with no
@@ -29,6 +30,7 @@ export type Trip = {
   // What happened after each leg except the last.
   gaps: Gap[];
   start: string;
+  // The day it was over: the last landing, or the evening before one in the small hours.
   end: string;
   nights: number;
   km: number;
@@ -69,7 +71,18 @@ function gapBetween(landed: Flight, leaving: Flight): Gap {
   return { ...base, minutes: minutes !== null && minutes >= 0 ? minutes : null, kind: brief && !turnsBack ? "connection" : "stay" };
 }
 
-const broken = (landed: Flight, leaving: Flight) => !near(landed.destination, leaving.origin) && dayOf(leaving.date) - arrivalDay(landed) > BREAK_NIGHTS;
+// The same place months later is a hole too, where a train home may have closed it.
+const broken = (landed: Flight, leaving: Flight, home: string) => {
+  const nights = dayOf(leaving.date) - arrivalDay(landed);
+  return near(landed.destination, leaving.origin) ? nights > SILENT_NIGHTS && byLand(landed.destination, home) : nights > BREAK_NIGHTS;
+};
+
+// Landing at a quarter to one is getting home that night, not a night more away.
+const SMALL_HOURS = 3 * 60;
+function lastDay(flight: Flight) {
+  const landed = arrivalDay(flight), clock = clockOf(flight.arrive);
+  return landed > dayOf(flight.date) && clock !== null && clock < SMALL_HOURS ? landed - 1 : landed;
+}
 
 // A trip leaves home and ends when they are home again: back where they
 // started, at a new home, or wherever the record goes quiet.
@@ -82,7 +95,7 @@ function chain(archive: Flight[]) {
     if (!current.length) first = index;
     current.push(flight);
     const next = flights[index + 1];
-    const closes = !next || near(flight.destination, after[index]) || near(next.origin, before[index + 1]) || broken(flight, next);
+    const closes = !next || near(flight.destination, after[index]) || near(next.origin, before[index + 1]) || broken(flight, next, after[index]);
     if (closes) { groups.push({ flights: current, first, last: index }); current = []; }
   });
   return { groups, before, after };
@@ -108,7 +121,8 @@ function describe(group: Flight[], home: string, homeAfter: string): Trip {
   add(last.destination, 0);
   const startsHome = near(first.origin, home);
   const endsHome = near(last.destination, homeAfter);
-  const kind: TripKind = startsHome && endsHome ? (home === homeAfter ? "round" : "move")
+  // Moving next door, Shenzhen to Guangzhou, takes no flight: a trip that came back near where it began is a trip.
+  const kind: TripKind = startsHome && endsHome ? (near(home, homeAfter) ? "round" : "move")
     : startsHome ? "outbound"
     : endsHome ? (stays.length ? "oneway" : "return")
     : "oneway";
@@ -118,6 +132,7 @@ function describe(group: Flight[], home: string, homeAfter: string): Trip {
   const touched = group.map((flight) => flight.destination).filter((code) => !atHome(code));
   const candidates = kind === "move" ? [homeAfter] : stays.length ? stays : touched.length ? touched : [last.destination];
   const weight = (code: string) => nights.get(code) ?? 0;
+  const over = Math.max(dayOf(first.date), lastDay(last));
   const destination = candidates.reduce((best, code) => weight(code) > weight(best) || (weight(code) === weight(best) && far(code) > far(best)) ? code : best, candidates[0]);
   return {
     id: first.id,
@@ -129,8 +144,8 @@ function describe(group: Flight[], home: string, homeAfter: string): Trip {
     destination,
     gaps,
     start: first.date,
-    end: last.date,
-    nights: Math.max(0, Math.round(arrivalDay(last) - dayOf(first.date))),
+    end: dayText(over),
+    nights: over - dayOf(first.date),
     km: group.reduce((sum, flight) => sum + flight.km, 0),
     minutes: group.reduce((sum, flight) => sum + (flight.durationMinutes || 0), 0),
     kind,
@@ -141,6 +156,22 @@ function describe(group: Flight[], home: string, homeAfter: string): Trip {
 // Trips that go somewhere, as opposed to a lone flight home.
 export const isAway = (trip: Trip) => trip.kind !== "return";
 
+// Listed under every year it touches.
+export const inYear = (trip: Trip, year: number) => trip.year <= year && Number(trip.end.slice(0, 4)) >= year;
+
+// Where a trip went, city by city, with the day it got there: everywhere it
+// stayed, and the new home of a move. Changing planes is not going somewhere,
+// and neither is coming home.
+export type Coming = { metro: string; code: string; date: string };
+export function comingsOf(trip: Trip): Coming[] {
+  const went = [...trip.stays, ...(trip.kind === "move" ? [trip.homeAfter] : [])];
+  return [...new Map(went.map((code) => [metroOf(code), code])).entries()].map(([metro, code]) => {
+    const landed = trip.flights.find((flight) => metroOf(flight.destination) === metro);
+    const left = trip.flights.find((flight) => metroOf(flight.origin) === metro);
+    return { metro, code, date: landed ? dayText(arrivalDay(landed)) : left?.date ?? trip.start };
+  });
+}
+
 // The trips in one person's archive, newest first.
 const tripCache = new WeakMap<Flight[], Trip[]>();
 export function buildTrips(archive: Flight[]): Trip[] {
@@ -148,7 +179,7 @@ export function buildTrips(archive: Flight[]): Trip[] {
   if (trips) return trips;
   const { groups, before, after } = chain(archive);
   trips = groups.map((group) => describe(group.flights, before[group.first], after[group.last]))
-    .sort((a, b) => b.start.localeCompare(a.start) || b.end.localeCompare(a.end) || a.id.localeCompare(b.id));
+    .sort((a, b) => b.start.localeCompare(a.start) || b.end.localeCompare(a.end) || (b.flights[0].nth ?? 0) - (a.flights[0].nth ?? 0) || compareText(a.id, b.id));
   tripCache.set(archive, trips);
   return trips;
 }

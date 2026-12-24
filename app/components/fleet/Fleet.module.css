@@ -8,7 +8,7 @@
 }
 
 .sectionHead > span {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-4);
 }
 
@@ -40,13 +40,13 @@
 }
 
 .typeLine strong {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 500;
   white-space: nowrap;
 }
 
 .typeLine small {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-3);
   white-space: nowrap;
 }
@@ -59,7 +59,7 @@
 
 .typeLine > span {
   margin-left: auto;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -84,7 +84,7 @@
 }
 
 .carrier {
-  grid-template-columns: 24px minmax(0, 1fr) minmax(2.5em, 28%) 2.5em;
+  grid-template-columns: 1.5rem minmax(0, 1fr) minmax(2.5em, 28%) 2.5em;
 }
 
 .route {
@@ -100,7 +100,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .track {
@@ -123,7 +123,7 @@
 
 .count {
   text-align: right;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
@@ -148,13 +148,13 @@
 
 .tailLine strong {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   letter-spacing: 0.04em;
 }
 
 .tailLine span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -173,7 +173,7 @@
   padding: 8px 0;
   border: 0;
   background: none;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-3);
   cursor: pointer;
   transition: color 160ms var(--ease);
@@ -196,13 +196,13 @@
 
 .maker {
   margin-bottom: 2px !important;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-3);
 }
 
 .code {
   margin-left: 8px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 500;
   letter-spacing: 0.06em;
   color: var(--ink-3);
@@ -212,4 +212,23 @@
   display: flex;
   align-items: center;
   gap: 14px;
+}
+
+/* A phone with its text or the page twice as large: the bar gives its room to the name. */
+@media screen and (max-width: 17.5em) {
+  .track {
+    display: none;
+  }
+
+  .carrier {
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  }
+
+  .route {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .name {
+    white-space: normal;
+  }
 }

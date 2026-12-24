@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { feature } from "topojson-client";
 import topology from "world-atlas/land-50m.json";
 import type { Archive } from "../data";
-import { enclosingCap, type LngLat } from "../geo";
+import { enclosingCap, facing, fromVector, toVector, type LngLat } from "../geo";
 import { airportFeatures, flightTracks, pathPoints } from "../network";
 import { markSvg } from "../mark.mjs";
 import { palette, toneColor } from "../palette";
@@ -26,7 +26,7 @@ function projectionFor(points: LngLat[]): { projection: GeoProjection; globe: bo
     const projection = geoOrthographic().rotate([-cap.center[0], -cap.center[1] * 0.85]).scale(radius).translate([W / 2, H / 2 + Math.max(0, radius - H * 0.44) * 0.55]).clipAngle(90).precision(0.3);
     return { projection, globe: true };
   }
-  const projection = geoEqualEarth().rotate([-cap.center[0], 0]).fitExtent([[40, 30], [W - 40, H - 30]], { type: "Sphere" }).precision(0.3);
+  const projection = geoEqualEarth().rotate([-fromVector(facing(points.map(toVector)))[0], 0]).fitExtent([[40, 30], [W - 40, H - 30]], { type: "Sphere" }).precision(0.3);
   return { projection, globe: false };
 }
 

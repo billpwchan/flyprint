@@ -375,6 +375,9 @@ test("an invite link carries what its sender shares; whoever opens it joins with
   const opened = await page(`/join/${token}`, "");
   assert.match(opened, /Sender 想和你看两个人的飞行史/);
   assert.match(opened, new RegExp(`/import\\?join=${token}`));
+  // A look at the sample keeps the invitation.
+  assert.match(opened, new RegExp(`/with/sample\\?join=${token}`));
+  assert.match(await page(`/with/sample?join=${token}`, ""), new RegExp(`/import\\?join=${token}`));
   assert.match(opened, /property="og:title" content="Sender 想和你看两个人的飞行史/);
   assert.doesNotMatch(opened, /sender@example\.com|SQ890/);
   assert.match(await page(`/import?join=${token}`, ""), /就能和 Sender 的放在一起看/);
@@ -389,6 +392,12 @@ test("an invite link carries what its sender shares; whoever opens it joins with
   assert.equal(joined.data.result, "linked");
   const sender = joined.data.with, visitor = (await api("/api/account", { cookie: a })).data.links[0];
   assert.deepEqual([visitor.name, visitor.email, visitor.mine, visitor.theirs], ["Visitor", "", "all", "together"], "no stand-in address is shown");
+
+  // Whoever sent it is told on their front page, until they have been to see; the one who answered is there already.
+  assert.match(await page("/", a), /Visitor 接受了邀请/);
+  assert.doesNotMatch(await page("/", trial.cookie), /接受了邀请/);
+  assert.equal((await link(a, { action: "seen", with: visitor.id })).status, 200);
+  assert.doesNotMatch(await page("/", a), /接受了邀请/);
 
   // The link in the chat still opens their page for the two of them, and for nobody else.
   for (const [cookie, other] of [[a, visitor.id], [trial.cookie, sender]]) {
@@ -477,8 +486,10 @@ async function importBuffers(cookie, files) {
   throw new Error("import did not finish");
 }
 
+// Sign-ups are counted per hour, so tests that only need some account share one.
+let reader = "";
 test("crafted files are read in bounded time and memory, or refused", async () => {
-  const cookie = await signUp("hostile@example.com", "Hostile");
+  const cookie = reader = await signUp("hostile@example.com", "Hostile");
   const sheet = `<worksheet><sheetData>${'<row r="1"><c r="ZZZ1" t="inlineStr"><is><t>x</t></is></c></row>'.repeat(50)}</sheetData></worksheet>`;
   const padded = zip([["xl/worksheets/sheet1.xml", `<worksheet><sheetData>${'<row><c r="IV1" t="inlineStr"><is><t>x</t></is></c></row>'.repeat(20_000)}</sheetData></worksheet>`]]);
   const started = Date.now();
@@ -496,6 +507,17 @@ test("crafted files are read in bounded time and memory, or refused", async () =
 
   const chunked = await fetch(`${origin}/api/imports`, { method: "POST", headers: { origin, cookie, "content-type": "multipart/form-data; boundary=x" }, body: new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("--x--")); controller.close(); } }), duplex: "half" });
   assert.equal(chunked.status, 411, "an upload without a declared length is refused");
+});
+
+test("a cell merged down over a day's flights is that day for each of them", async () => {
+  const cookie = reader;
+  const rows = [["日期", "航班号", "出发", "到达"], ["2023-05-01", "CX420", "HKG", "ICN"], ["", "KE1", "ICN", "NRT"], ["", "JL6", "HND", "JFK"], ["", "BA112", "JFK", "LHR"]];
+  const cells = (row, at) => row.map((value, index) => value ? `<c r="${"ABCD"[index]}${at + 1}" t="inlineStr"><is><t>${value}</t></is></c>` : "").join("");
+  const sheet = `<worksheet><sheetData>${rows.map((row, at) => `<row r="${at + 1}">${cells(row, at)}</row>`).join("")}</sheetData><mergeCells count="1"><mergeCell ref="A2:A4"/></mergeCells></worksheet>`;
+  const draft = await importBuffers(cookie, [["days.xlsx", zip([["xl/worksheets/sheet1.xml", sheet]])]]);
+  const day = (flight) => { const row = draft.rows.find((item) => item.fields.flight === flight); return [row.fields.date, row.candidate.above ?? ""]; };
+  assert.deepEqual(["CX420", "KE1", "JL6"].map(day), [["2023-05-01", ""], ["2023-05-01", ""], ["2023-05-01", ""]]);
+  assert.deepEqual(day("BA112"), ["", "2023-05-01"], "the row under the merged cell is only asked about");
 });
 
 test("sign-in only ever sends a reader on to this site", async () => {

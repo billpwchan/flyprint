@@ -5,7 +5,7 @@ import Foundation
 
 extension Store {
   private func chronological(_ flights: [Flight]) -> [Flight] {
-    flights.sorted { ($0.date, $0.depart) < ($1.date, $1.depart) }
+    flights.sorted(by: Flight.inOrder)
   }
 
   var allInOrder: [Flight] { chronological(archive.flights) }
@@ -30,7 +30,10 @@ extension Store {
     var nights: Int
     var first: Flight?
     var lived: [Home]
-    var routes: [(metro: String, count: Int)]
+    // The cities flown to and from here: out left from here, back came here.
+    var routes: [(metro: String, out: Int, back: Int)]
+    // Times planes were changed here, which is not a visit.
+    var changes: Int
     var airlines: [(code: String, count: Int)]
   }
 
@@ -40,11 +43,13 @@ extension Store {
       trip.stays.contains { metroOf($0) == metro }
     }.filter { metroOf($0.home) != metro }.sorted { $0.start > $1.start }
     let nights = trips.flatMap(\.gaps).filter { $0.kind == "stay" && metroOf($0.at) == metro }.reduce(0) { $0 + $1.nights }
-    var routes: [String: Int] = [:]
+    var routes: [String: (out: Int, back: Int)] = [:]
     for flight in touching {
-      let other = metroOf(flight.origin) == metro ? metroOf(flight.destination) : metroOf(flight.origin)
-      routes[other, default: 0] += 1
+      let leaves = metroOf(flight.origin) == metro
+      routes[leaves ? metroOf(flight.destination) : metroOf(flight.origin), default: (0, 0)].out += leaves ? 1 : 0
+      routes[leaves ? metroOf(flight.destination) : metroOf(flight.origin), default: (0, 0)].back += leaves ? 0 : 1
     }
+    let changes = trips.flatMap(\.gaps).filter { $0.kind == "connection" && metroOf($0.at) == metro }.count
     var airlines: [String: Int] = [:]
     for flight in touching { airlines[flight.airline, default: 0] += 1 }
     return CityReading(
@@ -53,7 +58,8 @@ extension Store {
       nights: nights,
       first: touching.first,
       lived: response.homes.filter { metroOf($0.code) == metro },
-      routes: routes.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 || ($0.1 == $1.1 && $0.0 < $1.0) },
+      routes: routes.map { ($0.key, $0.value.out, $0.value.back) }.sorted { ($1.1 + $1.2, $0.0) < ($0.1 + $0.2, $1.0) },
+      changes: changes,
       airlines: airlines.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 }
     )
   }
@@ -82,7 +88,39 @@ extension Store {
     return counts
   }
 
-  // Countries reached for the first time, in the order they were reached.
+  // Where a trip went, city by city, with the day it got there: everywhere it
+  // stayed, and the new home of a move. Changing planes is not going somewhere,
+  // and neither is coming home (comingsOf on the web).
+  func comings(of trip: Trip) -> [(metro: String, date: String)] {
+    let legs = legs(of: trip)
+    var seen = Set<String>()
+    return (trip.stays + (trip.kind == "move" ? [trip.homeAfter] : [])).map(metroOf).filter { seen.insert($0).inserted }.compactMap { metro in
+      if let landed = legs.first(where: { metroOf($0.destination) == metro }) {
+        return landed.hasLanded(at: now) ? (metro, addDays(landed.date, landed.arrivalDayOffset)) : nil
+      }
+      return (metro, legs.first { metroOf($0.origin) == metro }?.date ?? trip.start)
+    }
+  }
+
+  // Cities gone to for the first time, oldest first; where the log begins at
+  // home is not one of them.
+  var firstVisits: [(metro: String, date: String)] {
+    var seen = Set<String>()
+    if let begins = trips.min(by: { $0.start < $1.start }) { seen.insert(metroOf(begins.home)) }
+    return trips.flatMap(comings).sorted { $0.date < $1.date }.filter { seen.insert($0.metro).inserted }
+  }
+
+  // The countries among them, that no flight had touched before.
+  func newCountries(in year: Int) -> [(iso: String, date: String)] {
+    var seen = Set<String>()
+    if let begins = trips.min(by: { $0.start < $1.start }), let iso = place(anchor(metroOf(begins.home)))?.country { seen.insert(iso) }
+    return firstVisits.compactMap { visit in
+      guard let iso = place(anchor(visit.metro))?.country, seen.insert(iso).inserted else { return nil }
+      return (iso, visit.date)
+    }.filter { $0.1.hasPrefix(String(year)) }
+  }
+
+  // Countries flown to or from, in the order they were reached.
   func firstCountries(in year: Int? = nil) -> [(iso: String, date: String)] {
     var seen = Set<String>()
     var firsts: [(String, String)] = []
@@ -96,19 +134,7 @@ extension Store {
     return firsts.filter { year == nil || $0.1.hasPrefix(String(year!)) }
   }
 
-  func firstCities(in year: Int) -> [String] {
-    var seen = Set<String>()
-    var firsts: [String] = []
-    for flight in flown {
-      for code in [flight.origin, flight.destination] {
-        let metro = metroOf(code)
-        guard !seen.contains(metro) else { continue }
-        seen.insert(metro)
-        if flight.year == year { firsts.append(metro) }
-      }
-    }
-    return firsts
-  }
+  func firstCities(in year: Int) -> [String] { firstVisits.filter { $0.date.hasPrefix(String(year)) }.map(\.metro) }
 
   // MARK: Records
 

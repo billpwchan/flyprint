@@ -38,10 +38,10 @@ struct SearchView: View {
     .scrollIndicators(.hidden)
     .scrollDismissesKeyboard(.immediately)
     .scrolledOffTop($scrolled)
-    .safeAreaInset(edge: .top, spacing: 0) {
+    .headed {
       HStack(spacing: 10) {
         Image(systemName: "magnifyingglass").font(.fp(16, .medium)).foregroundStyle(Ink.tertiary)
-        TextField("", text: $query, prompt: Text(lang.t("城市、机场、航班号、年份", "城市、機場、航班號、年份", "City, airport, flight, year")).foregroundStyle(Ink.tertiary))
+        TextField("", text: $query, prompt: Text(lang.t("城市、机场、航班号、年份", "城市、機場、航班編號、年份", "City, airport, flight, year")).foregroundStyle(Ink.tertiary))
           .font(.fp(17, relativeTo: .body))
           .foregroundStyle(Ink.primary)
           .focused($focused)
@@ -116,11 +116,13 @@ struct SearchView: View {
     }
     let metros = Set(cities)
     let trips = store.trips.filter { metros.contains(metroOf($0.destination)) || $0.start.hasPrefix(text) }
-      .sorted { $0.start > $1.start }
     let flights = all.reversed().filter { flight in
       flight.flight.lowercased().replacingOccurrences(of: " ", with: "").contains(compact)
         || "\(flight.origin)\(flight.destination)".lowercased().contains(compact)
         || flight.aircraft?.registration?.lowercased() == needle
+        || flight.seat?.lowercased() == compact
+        || flight.date.hasPrefix(text)
+        || flight.note?.lowercased().contains(needle) == true
     }
     return Found(cities: Array(cities.prefix(6)), trips: Array(trips.prefix(8)), flights: Array(flights.prefix(20)))
   }

@@ -121,10 +121,16 @@ async function centreOf(metro: string): Promise<[number, number] | null> {
   return centre;
 }
 
-async function tile(z: number, x: number, y: number) {
-  const response = await fetch(`${tiles()}/${z}/${y}/${x}.jpg`, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error(`tile ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+// A picture is a dozen tiles: one that fails is asked for once more before the rest are thrown away.
+async function tile(z: number, x: number, y: number, again = true): Promise<Buffer> {
+  try {
+    const response = await fetch(`${tiles()}/${z}/${y}/${x}.jpg`, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error(`tile ${response.status}`);
+    return Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    if (!again) throw error;
+    return tile(z, x, y, false);
+  }
 }
 
 // vinext's type stubs declare sharp as unknown; this is the part used here.
@@ -172,23 +178,24 @@ async function compose([lon, lat]: [number, number], kind: ImageKind) {
     .toBuffer();
 }
 
-const making = new Map<string, Promise<Buffer | null>>();
+const making = new Map<string, Promise<Buffer | null | "later">>();
 
 // The picture of a metro, made once and kept; null when the city's centre
-// is unknown or the day's budget is spent.
+// is unknown, "later" when the day's budget is spent or a source did not answer.
 const fileOf = (metro: string, kind: ImageKind) => join(dataDir(), "imagery", `${metro}-${kind}-v${IMAGE_VERSION}.jpg`);
 export const hasCityImage = (metro: string, kind: ImageKind) => existsSync(fileOf(metro, kind));
 
-export async function cityImage(metro: string, kind: ImageKind): Promise<Buffer | null> {
+export async function cityImage(metro: string, kind: ImageKind): Promise<Buffer | null | "later"> {
   cache();
   const file = fileOf(metro, kind);
   if (existsSync(file)) return readFileSync(file);
   const key = `${metro}:${kind}`;
   const pending = making.get(key);
   if (pending) return pending;
-  const job = turn(async () => {
+  const job = turn(async (): Promise<Buffer | null | "later"> => {
     const centre = await centreOf(metro);
-    if (!centre || !spend()) return null;
+    if (!centre) return null;
+    if (!spend()) return "later";
     try {
       const image = await compose(centre, kind);
       // Written whole or not at all: a release can stop the server mid-write.
@@ -199,7 +206,7 @@ export async function cityImage(metro: string, kind: ImageKind): Promise<Buffer 
       refund();
       throw error;
     }
-  }).catch(() => null).finally(() => making.delete(key));
+  }).catch(() => "later" as const).finally(() => making.delete(key));
   making.set(key, job);
   return job;
 }

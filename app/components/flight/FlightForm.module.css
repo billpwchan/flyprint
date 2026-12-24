@@ -12,11 +12,17 @@
   align-items: start;
 }
 
-.trio {
-  grid-template-columns: minmax(0, 0.6fr) repeat(2, minmax(0, 1fr));
+/* A date keeps the width its text needs, whatever the text size. */
+.pair > *,
+.trio > * {
+  min-width: 0;
 }
 
-@media (max-width: 420px) {
+.trio {
+  grid-template-columns: minmax(0, 0.55fr) minmax(0, 1.4fr) minmax(0, 0.95fr);
+}
+
+@media (max-width: 26.25em) {
   .trio {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -33,13 +39,13 @@
 }
 
 .cabins button {
-  height: 34px;
+  height: 2.125rem;
   padding: 0 14px;
   border: 0;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
   transition: background 140ms var(--ease), color 140ms var(--ease);
@@ -71,7 +77,7 @@
   display: grid;
   gap: 10px;
   margin-top: -8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--ink-2);
 }
@@ -83,13 +89,13 @@
 }
 
 .chips button {
-  min-height: 34px;
+  min-height: 2.125rem;
   padding: 6px 14px;
   border: 0;
   border-radius: 17px;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
-  font: 500 13px/1.4 var(--font);
+  font: 500 0.8125rem/1.4 var(--font);
   text-align: left;
   cursor: pointer;
   transition: background 140ms var(--ease);
@@ -113,7 +119,7 @@
   z-index: 5;
   top: 64px;
   left: -10px;
-  width: min(360px, 100vw - var(--gutter) * 2 + 20px);
+  width: min(360px, 100vw - var(--gutter) * 2 + 1.25rem);
   scroll-margin: 12px;
   margin: 0;
   padding: 6px;
@@ -130,13 +136,13 @@
 
 .suggestions li {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 10px;
   padding: 9px 10px;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .suggestions li[aria-selected="true"] {
@@ -158,7 +164,22 @@
 
 .suggestions i {
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-style: normal;
   white-space: nowrap;
+}
+
+textarea.note {
+  min-height: 0;
+}
+
+.reset {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

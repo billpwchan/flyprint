@@ -96,7 +96,14 @@ final class TourTests: XCTestCase {
   }
 
   // A flight typed in: the add menu, airport suggestions, the page it opens
-  // on, then putting it right and deleting it.
+  // on, then putting it right, deleting it and putting it back.
+  // The day starts empty; pressing it offers today, on wheels.
+  @MainActor private func chooseToday(_ app: XCUIApplication) {
+    let day = button(app, ["日期", "日期", "Date"])
+    XCTAssert(day.waitForExistence(timeout: 5), "no day to choose")
+    day.tap(); sleep(1); shot("editor-day"); day.tap(); sleep(1)
+  }
+
   @MainActor private func addByHand(_ app: XCUIApplication) {
     button(app, ["添加航班", "新增航班", "Add flights"]).tap()
     sleep(1)
@@ -104,13 +111,18 @@ final class TourTests: XCTestCase {
     button(app, ["添加一段航班", "新增一段航班", "Add a flight"]).tap()
     sleep(2)
     shot("editor-empty")
+    chooseToday(app)
     field(app, ["航班号", "航班號", "Flight number"]).tap(); app.typeText("CX238")
-    field(app, ["出发", "出發", "From"]).tap(); app.typeText("London")
+    sleep(3)
+    shot("editor-routed")
+    // The number filled both ends in; they are typed over to see the suggestions.
+    let clear = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4)
+    field(app, ["出发", "出發", "From"]).tap(); app.typeText(clear + "London")
     let heathrow = button(app, ["LHR", "LHR", "LHR"], prefix: true)
     _ = heathrow.waitForExistence(timeout: 6)
     shot("editor-suggest")
     heathrow.tap()
-    app.typeText("hong kong")
+    app.typeText(clear + "hong kong")
     let hongKong = button(app, ["HKG", "HKG", "HKG"], prefix: true)
     if hongKong.waitForExistence(timeout: 6) { hongKong.tap() }
     field(app, ["起飞时间", "起飛時間", "Departs"]).tap(); app.typeText("23:55")
@@ -119,6 +131,14 @@ final class TourTests: XCTestCase {
     button(app, ["保存", "儲存", "Save"]).tap()
     sleep(4)
     shot("added-flight")
+    // A line of their own, from the page.
+    onScreen(app, ["写一句", "寫一句", "Write a line"])?.tap()
+    let line = app.textViews.firstMatch.waitForExistence(timeout: 5) ? app.textViews.firstMatch : field(app, ["备注", "備註", "Note"])
+    XCTAssert(line.waitForExistence(timeout: 5), "no place to write a line")
+    sleep(1); line.tap(); app.typeText("Left side, clear all the way"); shot("note-writing")
+    button(app, ["保存", "儲存", "Save"]).tap()
+    XCTAssert(button(app, ["保存", "儲存", "Save"]).waitForNonExistence(timeout: 15), "saving a note leaves the form open")
+    shot("noted-flight")
     let calendar = button(app, ["加到日历", "加到日曆", "Add to Calendar"])
     if calendar.waitForExistence(timeout: 3) {
       calendar.tap(); sleep(2); shot("calendar")
@@ -133,7 +153,9 @@ final class TourTests: XCTestCase {
     sleep(2)
     shot("editor-edit")
     field(app, ["座位", "座位", "Seat"]).tap(); app.typeText("12A")
+    sleep(1)
     button(app, ["保存", "儲存", "Save"]).tap()
+    XCTAssert(button(app, ["保存", "儲存", "Save"]).waitForNonExistence(timeout: 15), "saving an edit leaves the form open")
     sleep(4)
     shot("edited-flight")
     onScreen(app, editLabels)?.tap()
@@ -143,8 +165,78 @@ final class TourTests: XCTestCase {
     shot("delete-confirm")
     let confirm = app.buttons.matching(NSPredicate(format: "label IN {'删除', '刪除', 'Delete'}")).allElementsBoundByIndex.first { $0.isHittable }
     confirm?.tap()
-    sleep(4)
+    sleep(3)
     shot("deleted")
+    let undo = app.buttons["restore"]
+    XCTAssert(undo.waitForExistence(timeout: 3), "a deleted flight offers no way back")
+    undo.tap()
+    sleep(4)
+    shot("restored")
+  }
+
+  // The bar over a page, with one of the page's own rows scrolled under Back.
+  @MainActor func testBackOverARow() {
+    let app = launch(["-fp.route", "place#TYO", "-fp.detent", "large"])
+    sleep(4)
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'NRT' OR label CONTAINS 'HND'")).firstMatch
+    let back = app.buttons.matching(NSPredicate(format: "label IN {'旅程', '足迹', '航班', 'Trips', 'Footprint', '足跡'}")).allElementsBoundByIndex.first { $0.frame.minY < 200 }
+    guard let back, row.waitForExistence(timeout: 5) else { return XCTFail("nothing to try") }
+    for _ in 0..<14 where abs(row.frame.midY - back.frame.midY) > 10 {
+      let from = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.6)), by = max(-300, min(300, back.frame.midY - row.frame.midY))
+      from.press(forDuration: 0.05, thenDragTo: from.withOffset(.init(dx: 0, dy: by + (by > 0 ? 10 : -10))), withVelocity: .slow, thenHoldForDuration: 0.4)
+    }
+    shot("back-over")
+    back.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); sleep(2); shot("back-over-after")
+    XCTAssert(app.buttons.matching(NSPredicate(format: "label IN {'添加航班', 'Add flights', '新增航班'}")).firstMatch.exists || !row.exists, "Back opened the row under it")
+  }
+
+  // A form scrolled so that something else lies under its Save: the tap is Save's.
+  @MainActor func testSaveOverAScrolledForm() throws {
+    let origin = try XCTUnwrap(env["FP_ORIGIN"])
+    let app = launch(["-fp.origin", origin, "-fp.reset", "YES", "-fp.sheet", "signup"])
+    XCTAssert(app.textFields.firstMatch.waitForExistence(timeout: 10))
+    app.textFields.element(boundBy: 0).tap(); app.textFields.element(boundBy: 0).typeText("Tour")
+    app.textFields.element(boundBy: 1).tap(); app.textFields.element(boundBy: 1).typeText("tour-\(UUID().uuidString.prefix(8).lowercased())@example.test")
+    app.secureTextFields.firstMatch.tap(); app.secureTextFields.firstMatch.typeText("pw-\(UUID().uuidString)")
+    app.buttons.matching(NSPredicate(format: "label IN {'创建账户', '建立帳戶', 'Create account'}")).firstMatch.tap()
+    let add = button(app, ["添加航班", "新增航班", "Add flights"])
+    let byHand = button(app, ["添加一段航班", "新增一段航班", "Add a flight"])
+    dismissPasswordOffer(app)
+    // The import sheet a new account opens on.
+    let close = app.buttons["Close"]
+    if close.waitForExistence(timeout: 5) { close.tap() }
+    XCTAssert(add.waitForExistence(timeout: 10)); sleep(1); add.tap()
+    XCTAssert(byHand.waitForExistence(timeout: 10), "no way to add one by hand"); sleep(1)
+    byHand.tap()
+    let origins = field(app, ["出发", "出發", "From"])
+    XCTAssert(origins.waitForExistence(timeout: 5)); sleep(1)
+    // Without a day it says so, and what was typed outlives closing the form.
+    origins.tap(); app.typeText("HKG"); button(app, ["保存", "儲存", "Save"]).tap(); sleep(1); shot("save-no-day")
+    XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '是哪天' OR label CONTAINS 'Which day'")).firstMatch.exists, "nothing says the day is missing")
+    app.buttons["Close"].firstMatch.tap(); XCTAssert(add.waitForExistence(timeout: 5)); sleep(1); add.tap(); XCTAssert(byHand.waitForExistence(timeout: 10)); sleep(1); byHand.tap(); sleep(2); shot("save-kept")
+    XCTAssert((origins.value as? String)?.contains("HKG") == true, "what was typed is gone: \(String(describing: origins.value))")
+    chooseToday(app)
+    field(app, ["到达", "到達", "To"]).tap(); app.typeText("LHR")
+    let save = button(app, ["保存", "儲存", "Save"]), pills = [["经济", "經濟", "Economy"], ["商务", "商務", "Business"], ["头等", "頭等", "First"]]
+    let first = button(app, pills[2]), note = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'备注', '備註', 'Note'}")).firstMatch
+    // Writing the note, with the keyboard up, is what brings the cabins under Save.
+    app.swipeUp(velocity: .slow); note.tap(); sleep(1); app.typeText("Left side"); sleep(1)
+    for _ in 0..<6 where abs(first.frame.midY - save.frame.midY) > 8 {
+      let from = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3)), by = max(-120, min(120, save.frame.midY - first.frame.midY))
+      from.press(forDuration: 0.05, thenDragTo: from.withOffset(.init(dx: 0, dy: by + (by > 0 ? 10 : -10))), withVelocity: .slow, thenHoldForDuration: 0.4)
+    }
+    shot("save-over"); save.tap()
+    let closed = save.waitForNonExistence(timeout: 15)
+    shot("save-over-after")
+    XCTAssert(closed, "Save under a scrolled form did nothing")
+    // Put right, the form is longer: with the note in hand the cabins go under Save.
+    let line = onScreen(app, ["Left side"]); XCTAssertNotNil(line); line?.tap()
+    XCTAssert(save.waitForExistence(timeout: 5)); sleep(2); app.typeText(", clear"); sleep(1)
+    XCTAssert(abs(first.frame.midY - save.frame.midY) < 30, "the cabins are not under Save: \(first.frame)")
+    shot("save-edit"); save.tap()
+    let shut = save.waitForNonExistence(timeout: 12)
+    shot("save-edit-after")
+    XCTAssert(shut, "Save over the cabins did nothing")
   }
 
   @MainActor func testAccountScreens() throws {
@@ -171,28 +263,55 @@ final class TourTests: XCTestCase {
       button.tap(); return true
     }
     defer { removeUIInterruptionMonitor(monitor) }
+    var met = false
     for _ in 0..<12 {
-      let candidates = [app] + hosts
-      // isHittable cannot see a sheet from another process, so only finding the offer ends the wait.
-      if let offer = candidates.map({ $0.buttons.matching(notNow).firstMatch }).first(where: { $0.exists }) {
-        print("FP tour: password offer in \(offer.debugDescription.prefix(120))")
-        offer.tap(); break
-      }
+      // isHittable cannot see a sheet from another process, so only finding the offer ends the wait,
+      // and only its going away says the tap landed: one tapped while it still slides in stays.
+      let offer = ([app] + hosts).map { $0.buttons.matching(notNow).firstMatch }.first { $0.exists }
+      if let offer { sleep(1); offer.tap(); met = true } else if met { break }
       sleep(1)
     }
-    // Anything still in front: an interaction lets the interruption monitor answer it.
-    if !app.textViews.firstMatch.isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap(); sleep(1) }
-    sleep(1)
     shot("import-empty")
     let editor = app.textViews.firstMatch
     XCTAssert(editor.waitForExistence(timeout: 10))
-    editor.tap()
-    editor.typeText("Date,Flight,From,To,Departure,Arrival\n2025-03-02,CX255,HKG,LHR,23:55,06:15\n2025-03-09,CX254,LHR,HKG,21:30,17:05\n2024-12-20,NH860,HND,TPE,09:00,11:45\n2024-12-27,CI222,TSA,HND,08:15,12:10")
+    for _ in 0..<4 {
+      editor.tap()
+      if app.keyboards.firstMatch.waitForExistence(timeout: 4) { break }
+      if let offer = hosts.map({ $0.buttons.matching(notNow).firstMatch }).first(where: { $0.exists }) { offer.tap(); sleep(1) }
+    }
+    editor.typeText("Date,Flight,From,To,Departure,Arrival\n2/3/2025,CX255,HKG,LHR,23:55,06:15\n9/3/2025,CX254,LHR,HKG,21:30,17:05\n12/11/2024,NH860,HND,TPE,09:00,11:45\n5/12/2024,CI222,TSA,HND,08:15,12:10\n6/12/2024,G7001,NKG,HFE,,\n7/12/2024,CX420,HKG,ICN,,\n,KE713,ICN,NRT,,\n8/12/2024,NH5,Narita Bay,LAX,,")
     shot("import-typed")
     app.buttons.matching(NSPredicate(format: "label IN {'开始读取', '開始讀取', 'Read'}")).firstMatch.tap()
     let save = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '保存' OR label BEGINSWITH '儲存' OR label BEGINSWITH 'Save'")).firstMatch
     XCTAssert(save.waitForExistence(timeout: 60))
     shot("import-review")
+    // Its dates could be read two ways: the answer turns them all, and back.
+    let other = app.buttons["reading.other"], first = app.buttons["reading.first"]
+    XCTAssert(other.waitForExistence(timeout: 5))
+    other.tap(); sleep(2)
+    XCTAssert(other.isSelected)
+    shot("import-turned")
+    first.tap(); sleep(2)
+    XCTAssert(first.isSelected)
+    // A row without a day is asked about, never given one.
+    let above = app.buttons["row.above"]
+    for _ in 0..<6 where !above.isHittable { scrollStep(app) }
+    XCTAssert(above.exists); shot("import-dayless")
+    above.tap(); sleep(2)
+    XCTAssert(above.isSelected)
+    // One whose airport nobody knows is put right in place.
+    let mend = app.buttons["row.mend"]
+    for _ in 0..<4 where !mend.isHittable { scrollStep(app) }
+    mend.tap(); sleep(1); shot("import-mend")
+    let from = field(app, ["出发", "出發", "From"])
+    from.tap(); from.press(forDuration: 1.2)
+    if let all = [app.menuItems["Select All"], app.menuItems["全选"], app.menuItems["全選"]].first(where: { $0.waitForExistence(timeout: 2) }) { all.tap() }
+    app.typeText("NRT"); sleep(1); shot("import-mend-typed")
+    app.buttons.matching(NSPredicate(format: "label IN {'保存', '儲存', 'Save'}")).firstMatch.tap()
+    XCTAssert(mend.waitForNonExistence(timeout: 10), "a row put right still asks")
+    shot("import-mended")
+    // The train in the list is said to be left out.
+    XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'G7001'")).firstMatch.exists)
     scrollStep(app); shot("import-review-1")
     save.tap()
     sleep(3)

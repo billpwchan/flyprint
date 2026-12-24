@@ -80,6 +80,10 @@ test("airports answer to old codes, new fields and names in Chinese", async () =
   assert.equal((await first("法兰克福")).airports[0].code, "FRA");
   assert.deepEqual((await first("XIY")).airports[0].city, ["西安", "西安", "Xi'an"], "the city, not the town the runway is in");
   assert.equal((await first("马尔代夫")).airports[0].code, "MLE");
+  for (const [name, code] of [["虹桥机场", "SHA"], ["台北桃园", "TPE"], ["上海浦东T2", "PVG"], ["Tokyo Haneda", "HND"]]) {
+    const { airports, resolved } = await first(name);
+    assert.deepEqual([airports[0].code, resolved], [code, code], name);
+  }
   const names = JSON.stringify((await first("BKK")).airports[0].city);
   assert.doesNotMatch(names, /區/);
 });
@@ -144,8 +148,8 @@ test("an airport the file gives as a code is never moved to another of its city'
   assert.equal(row("2024-05-05").fields.origin, "PVG");
   for (const date of ["2024-05-06", "2024-05-07", "2024-05-05"]) assert.equal(row(date).sure, false, `${date} is at odds with the timetable, so the reader checks it`);
   for (const date of ["2015-05-03", "2013-04-01"]) {
-    assert.notEqual(row(date).fields.destination, "PKX", "Daxing opened in 2019");
-    assert.equal(row(date).sure, false);
+    // And only China United flew from Nanyuan, so one airport is left; Shanghai still has two.
+    assert.deepEqual([row(date).fields.destination, row(date).sure], ["PEK", date === "2015-05-03"], "Daxing opened in 2019");
     assert.ok(!row(date).among?.destination?.includes("PKX"));
   }
 });
@@ -244,7 +248,7 @@ test("no piece of a border record goes to the model, however it was saved", asyn
   ]) {
     const draft = await read("张三.txt", text);
     assert.ok(["border_empty", "border_ground"].includes(draft.sources[0].error), `${text.slice(0, 40)}: ${JSON.stringify(draft.sources)}`);
-    assert.doesNotMatch(JSON.stringify(db().prepare("SELECT * FROM imports WHERE id = ?").get(draft.id)), /张三|1234/);
+    assert.doesNotMatch(JSON.stringify(db().prepare("SELECT * FROM imports WHERE id = ?").get(draft.id)).replace(/"\w+_at":\d+/g, ""), /张三|1234/);
   }
   const both = await read("张三.csv", ["姓名,证件号码,出入境日期,口岸,前往地,出境/入境,航班号", "张三,C12345678,2024-02-01,浦东机场,香港,出境,CX369", "张三,C12345678,2024-02-06,浦东机场,香港,入境,CX368"].join("\n"));
   assert.deepEqual(both.rows.map((row) => `${row.fields.flight} ${route(row)}`).toSorted(), ["CX368 HKG-PVG", "CX369 PVG-HKG"]);
@@ -278,10 +282,15 @@ test("a flight log that mentions 出境 is still a flight log", async () => {
   const personal = await read("personal.csv", ["日期,航班號,出發,到達,類型,護照號", "2024-05-01,CX520,HKG,NRT,出境,K12345678", "2024-05-10,CX521,NRT,HKG,入境,K12345678"].join("\n"));
   assert.deepEqual(personal.rows.map((row) => `${row.fields.date} ${row.fields.flight} ${route(row)}`).toSorted(), ["2024-05-01 CX520 HKG-NRT", "2024-05-10 CX521 NRT-HKG"]);
   // An itinerary in words is the model's to read; without a key, that is what it says.
-  for (const text of ["2024年5月1日出境，请于首都机场T3集合，CA981 北京飞往纽约", "CA981 2024-05-01 出境航班 北京首都机场 起飞 13:00，请携带护照", "请自备出入境记录和证件号码。\nCA981 2024-05-01 北京 纽约", "2024-02-01 出境 NH920 上海-东京", "CA981 北京 纽约 2024-05-01，国际出发（出境）请携带有效证件，提前3小时到达。客服 4008986999", "乘机人 ZHANG/SAN 护照 E12345678\nCA981 北京首都T3 - 纽约JFK 2024-05-01 13:00"]) {
+  for (const text of ["2024年5月1日出境，请于首都机场T3集合，CA981 北京飞往纽约", "CA981 2024-05-01 出境航班 北京首都机场 起飞 13:00，请携带护照", "CA981 北京 纽约 2024-05-01，国际出发（出境）请携带有效证件，提前3小时到达。客服 4008986999", "乘机人 ZHANG/SAN 护照 E12345678\nCA981 北京首都T3 - 纽约JFK 2024-05-01 13:00"]) {
     const draft = await read("itinerary.txt", text);
     assert.equal(draft.sources[0].error, "model_unavailable", `${text}: ${JSON.stringify(draft.sources)}`);
   }
+  // One whose flight stands on a line of its own needs no model.
+  const alone = await read("itinerary.txt", "请自备出入境记录和证件号码。\nCA981 2024-05-01 北京 纽约");
+  assert.deepEqual(alone.rows.map((row) => `${row.fields.date} ${row.fields.flight} ${route(row)}`), ["2024-05-01 CA981 PEK-JFK"]);
+  const line = await read("itinerary.txt", "2024-02-01 出境 NH920 上海-东京");
+  assert.deepEqual(line.rows.map((row) => [row.fields.date, row.fields.flight, row.fields.note]), [["2024-02-01", "NH920", ""]]);
 });
 
 test("a city with two airports counts once, and is found by every name it goes by", async () => {
@@ -292,6 +301,30 @@ test("a city with two airports counts once, and is found by every name it goes b
   const own = await (await fetch(`${origin}/places`, { headers: { cookie: as, "accept-language": "zh-CN" } })).text();
   assert.equal(own.match(/<strong>金边<\/strong>/g)?.length, 1);
   assert.match(own, /到访 2 次/);
+});
+
+test("the app counts the same airports as one city as the web does", async () => {
+  const table = async (file, from, to, entry) => {
+    const text = await readFile(new URL(file, import.meta.url), "utf8"), start = text.indexOf(from);
+    return Object.fromEntries([...text.slice(start, text.indexOf(to, start)).matchAll(entry)].map((found) => [found[1], found[2]]).filter(([code, metro]) => code !== metro).sort());
+  };
+  const web = await table("../app/lib/places.ts", "const metros", "export const metroOf", /\b([A-Z]{3}): "([A-Z]{3})"/g);
+  assert.ok(Object.keys(web).length > 100);
+  assert.deepEqual(await table("../ios/Flyprint/Globe/Geo.swift", "let metros", "func metroOf", /"([A-Z]{3})": "([A-Z]{3})"/g), web);
+});
+
+test("a city's page lists every flight that left or landed there, and never turns one round", async () => {
+  const as = await signUp("one-way@example.com");
+  for (const [date, flight, from, to] of [["2018-10-02", "CA1405", "PEK", "CKG"], ["2018-10-06", "CA1430", "CKG", "PEK"], ["2019-01-18", "CA4110", "PEK", "CKG"], ["2019-01-25", "3U8888", "CKG", "WUH"], ["2020-08-01", "CA1407", "PEK", "CKG"], ["2020-08-04", "CA1408", "CKG", "PEK"]]) await add({ date, flight, origin: from, destination: to }, as);
+  const page = async (metro) => (await (await fetch(`${origin}/places/${metro}`, { headers: { cookie: as, "accept-language": "zh-CN" } })).text()).replace(/<script[\s\S]*?<\/script>|<!-- -->/g, "");
+  const wuhan = await page("WUH"), chongqing = await page("CKG");
+  assert.match(wuhan, /aria-label="飞去 0"/);
+  assert.match(wuhan, /aria-label="飞来 1"/);
+  assert.match(wuhan, /3U8888/);
+  assert.match(wuhan, /北京 → 重庆 → 武汉/);
+  assert.match(chongqing, /3U8888/);
+  assert.match(chongqing, /出发 <span>3/);
+  assert.match(chongqing, /第一次是 2018年10月2日，最近一次是 2020年8月1日/);
 });
 
 test("an edit changes only what was changed, and a clash is refused rather than lost", async () => {
@@ -344,7 +377,7 @@ test("homes the reader states redraw the trips, and can be taken back", async ()
   const told = await trips();
   assert.deepEqual(told.homes, ["LHR", "HKG"]);
   // They were in Hong Kong from February, so that landing was the move and Tokyo a trip from there.
-  assert.ok(told.list.includes("move 2024-02-10..2024-02-10"), JSON.stringify(told.list));
+  assert.ok(told.list.includes("move 2024-02-10..2024-02-11"), JSON.stringify(told.list));
   assert.ok(told.list.includes("round 2024-06-01..2024-06-08"), JSON.stringify(told.list));
   assert.equal((await put(null)).status, 200);
   assert.deepEqual((await trips()).homes, ["HKG"]);
@@ -359,7 +392,7 @@ test("a public page never says where its owner lives, stated or worked out", asy
   const slug = (await api("/api/account/share", { body: { on: true }, as })).data.share;
   const visitor = async (path, headers = {}) => (await fetch(`${origin}${path}`, { headers: { "accept-language": "zh-CN", ...headers } })).text();
   const shared = await visitor(`/s/${slug}`);
-  assert.match(shared, /<strong>东京<\/strong><small>2 段航班/, "every city by its flights, so none stands out as home");
+  assert.match(shared, /<strong>东京<\/strong><small>2 班/, "every city by its flights, so none stands out as home");
   // The data under the page, too: a home on no flight must not be in it at all.
   assert.equal((await api("/api/account/homes", { method: "PUT", body: { homes: [{ code: "MAN", from: "" }, { code: "BHX", from: "2024-04-15" }] }, as })).status, 200);
   assert.match(await page("/places", as), /MAN/, "their own page has it");

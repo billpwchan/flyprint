@@ -5,11 +5,13 @@ import { useMemo } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Flight } from "../../lib/data";
 import { carrierName, type Locale } from "../../lib/i18n";
-import { cityOf, coordinatesOf, countryName } from "../../lib/places";
+import { cityOf, coordinatesOf, countryName, metroOf } from "../../lib/places";
+import { comingsOf, tripOf } from "../../lib/trips";
 import { skyAlong } from "../../lib/daylight";
 import { formatLegDate, formatNumber, ui } from "../../lib/copy";
 import { countdownOf, firstsOf, isAirborne, type First } from "../../lib/plan";
 import { countdownHeadline, planUi } from "../../lib/copy-plan";
+import { oldestFirst } from "../../lib/order";
 import { toneColor } from "../../lib/palette";
 import CarrierMark from "../CarrierMark";
 import { LegBoard } from "../common/LegBoard";
@@ -19,7 +21,11 @@ import { useStage } from "../stage/StageContext";
 import { useLivery } from "../common/livery";
 import styles from "./Plan.module.css";
 
-const sooner = (a: Flight, b: Flight) => `${a.date} ${a.depart}` < `${b.date} ${b.depart}`;
+// Whether a flight takes them somewhere, rather than to a change of planes or home.
+function goesTo(all: Flight[], flight: Flight) {
+  const trip = tripOf(all, flight.id), index = trip?.flights.findIndex((leg) => leg.id === flight.id) ?? -1;
+  return !trip || (trip.gaps[index]?.kind !== "connection" && comingsOf(trip).some((coming) => coming.metro === metroOf(flight.destination)));
+}
 
 // The flight that comes next, or the one in the air: when, where, and what it
 // will be the first of. It leaves the page by itself once the last one lands.
@@ -30,7 +36,7 @@ export default function NextFlight({ locale }: { locale: Locale }) {
   const { setPreview } = useStage();
   const flight = ahead.find((item) => isAirborne(item, clock.now)) ?? ahead[0];
   const livery = useLivery(flight?.airline);
-  const firsts = useMemo(() => flight ? firstsOf(flight, all.filter((other) => other.id !== flight.id && sooner(other, flight))) : [], [flight, all]);
+  const firsts = useMemo(() => flight ? firstsOf(flight, all.filter((other) => other.id !== flight.id && oldestFirst(other, flight) < 0), !goesTo(all, flight)) : [], [flight, all]);
   const sky = useMemo(() => flight?.departAt && flight.durationMinutes > 0
     ? skyAlong(coordinatesOf(flight.origin), coordinatesOf(flight.destination), flight.departAt, flight.durationMinutes)
     : null, [flight]);

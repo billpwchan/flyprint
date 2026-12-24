@@ -4,7 +4,7 @@
   align-items: center;
   gap: 4px 14px;
   margin-top: 8px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
@@ -17,7 +17,7 @@
 
 .day {
   padding: 14px 0 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
@@ -53,14 +53,14 @@
 }
 
 .times time {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .times sup {
   margin-left: 1px;
-  font-size: 9px;
+  font-size: 0.5625rem;
   color: var(--t);
   line-height: 0;
 }
@@ -108,7 +108,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-2);
 }
 
@@ -121,7 +121,7 @@
 
 .meta {
   justify-items: end;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -131,7 +131,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--ink-2);
@@ -140,7 +140,7 @@
 .gap {
   margin: 2px 0 2px calc(3.1em + 12px);
   padding: 4px 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 
@@ -167,4 +167,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+}
+
+/* A phone with its text or the page twice as large: one thing to a line. */
+@media screen and (max-width: 17.5em) {
+  .leg {
+    grid-template-columns: 3.4em 10px minmax(0, 1fr);
+  }
+
+  .meta {
+    grid-column: 3;
+    grid-template-rows: none;
+    justify-items: start;
+    row-gap: 2px;
+  }
 }

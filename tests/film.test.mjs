@@ -11,7 +11,7 @@ const scratch = await mkdtemp(join(tmpdir(), "flyprint-film-"));
 const entry = join(scratch, "entry.ts");
 await writeFile(entry, `export * from ${JSON.stringify(join(root, "app/components/cards/timeline.ts"))};`);
 await build({ input: entry, platform: "node", output: { file: join(scratch, "film.mjs"), format: "esm" }, logLevel: "silent" });
-const { FPS, planFilm, flown, travelOrder } = await import(pathToFileURL(join(scratch, "film.mjs")).href);
+const { FPS, planFilm, flown } = await import(pathToFileURL(join(scratch, "film.mjs")).href);
 test.after(() => rm(scratch, { recursive: true, force: true }));
 
 const year = (count, minutes = (index) => 60 + (index * 97) % 600) => Array.from({ length: count }, (_, index) => minutes(index));
@@ -76,15 +76,4 @@ test("a line is not there before take-off, whole on landing, and only ever grows
 test("flights with no recorded duration still get a line", () => {
   const plan = planFilm([0, 0, 0]);
   assert.ok(plan.legs.every((leg) => leg.land > leg.start && Number.isFinite(leg.land)));
-});
-
-test("flights on one date play in the order they left, even across the date line", () => {
-  // Tokyo 17:00 lands in Honolulu that same morning; Honolulu 09:00 leaves after it.
-  const tokyo = { id: "NRT-HNL", date: "2025-06-10", depart: "17:00", departAt: Date.UTC(2025, 5, 10, 8) };
-  const honolulu = { id: "HNL-LAX", date: "2025-06-10", depart: "09:00", departAt: Date.UTC(2025, 5, 10, 19) };
-  assert.deepEqual([honolulu, tokyo].sort(travelOrder).map((flight) => flight.id), ["NRT-HNL", "HNL-LAX"]);
-  const unknown = { id: "early", date: "2025-06-10", depart: "06:00" };
-  assert.deepEqual([tokyo, unknown].sort(travelOrder).map((flight) => flight.id), ["early", "NRT-HNL"], "without an instant, the local clock decides");
-  const next = { id: "next day", date: "2025-06-11", depart: "01:00", departAt: Date.UTC(2025, 5, 10, 1) };
-  assert.deepEqual([next, honolulu].sort(travelOrder).map((flight) => flight.id), ["HNL-LAX", "next day"], "the date comes first");
 });

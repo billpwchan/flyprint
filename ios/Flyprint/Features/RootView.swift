@@ -74,6 +74,8 @@ struct RootView: View {
   @State private var recentreKey = 0
   @State private var searching = false
   @State private var revealKey = 0
+  // The flight just deleted, while it can be put back from here.
+  @State private var removed: (id: String, name: String)?
 
   var body: some View {
     GeometryReader { geometry in
@@ -141,6 +143,8 @@ struct RootView: View {
               .containerBackground(.clear, for: .navigation)
           }
       }
+      .overlay(alignment: .bottom) { removedNotice }
+      .animation(.easeOut(duration: 0.22), value: removed?.id)
       .environment(navigator)
       .environment(\.pageTitles, [overviewTitle] + navigator.path.map(title))
       .presentationDetents([Detents.peek, Detents.middle, .large], selection: $detent)
@@ -229,7 +233,7 @@ struct RootView: View {
       if route.hasPrefix("trip#"), let n = Int(route.dropFirst(5)), trips.indices.contains(n) { navigator.path = [.trip(trips[n].id)] }
       if route == "flight#next", let next = store.ahead.first { navigator.path = [.flight(next.id)] }
       if route.hasPrefix("flight#"), let n = Int(route.dropFirst(7)) {
-        let landed = store.landed(in: year).sorted { ($0.date, $0.depart) > ($1.date, $1.depart) }
+        let landed = store.landed(in: year).sorted { Flight.inOrder($1, $0) }
         if landed.indices.contains(n) { navigator.path = [.flight(landed[n].id)] }
       }
       if route.hasPrefix("place#") { navigator.path = [.place(String(route.dropFirst(6)))] }
@@ -263,6 +267,37 @@ struct RootView: View {
     }
   }
 
+  @ViewBuilder
+  private var removedNotice: some View {
+    let lang = store.lang
+    if let removed {
+      HStack(spacing: 16) {
+        Text(lang.t("已删除 \(removed.name)", "已刪除 \(removed.name)", "Deleted \(removed.name)")).font(.body).foregroundStyle(Ink.primary).lineLimit(1)
+        Spacer(minLength: 0)
+        Button {
+          Task {
+            do {
+              try await store.restoreFlight(removed.id)
+              UINotificationFeedbackGenerator().notificationOccurred(.success)
+              self.removed = nil
+              if store.flightsByID[removed.id] != nil { navigator.open(.flight(removed.id)) }
+            } catch { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+          }
+        } label: { Text(lang.t("恢复", "恢復", "Undo")).font(.bodyStrong).foregroundStyle(store.tone).frame(minHeight: 44).contentShape(.rect) }
+          .buttonStyle(Press())
+          .accessibilityIdentifier("restore")
+      }
+      .padding(.horizontal, 18)
+      .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.11, green: 0.12, blue: 0.15)).shadow(color: .black.opacity(0.4), radius: 18, y: 6))
+      .padding(.horizontal, 16).padding(.bottom, 8)
+      .transition(.move(edge: .bottom).combined(with: .opacity))
+      .task(id: removed.id) {
+        try? await Task.sleep(for: .seconds(10))
+        if !Task.isCancelled { self.removed = nil }
+      }
+    }
+  }
+
   // A new flight opens on its own page; a deleted one closes the page it was on.
   private func edited(_ outcome: EditorOutcome) {
     switch outcome {
@@ -271,8 +306,9 @@ struct RootView: View {
       guard store.flightsByID[id] != nil else { return }
       navigator.open(.flight(id))
       if detent == Detents.peek { detent = Detents.middle }
-    case .deleted(let id):
+    case .deleted(let id, let name):
       if navigator.path.last == .flight(id) { navigator.path.removeLast() }
+      removed = (id, name)
     case .saved: break
     }
   }
@@ -328,7 +364,7 @@ struct RootView: View {
   private func globeScene(scope: [Flight], focus: [Flight], place: String?) -> GlobeScene {
     let tone = Palette.tone(store.owner.tone)
     let bows = bowsOf(scope)
-    let chronological = scope.sorted { ($0.date, $0.depart) < ($1.date, $1.depart) }
+    let chronological = scope.sorted(by: Flight.inOrder)
     var scene = GlobeScene()
     scene.base = chronological.compactMap { flight in
       guard let from = store.position(flight.origin), let to = store.position(flight.destination) else { return nil }

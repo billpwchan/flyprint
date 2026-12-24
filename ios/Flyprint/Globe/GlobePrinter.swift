@@ -125,7 +125,7 @@ extension GlobeStill {
     let half = tan(fov / 2) * Double(reach) / Double(size.height / 2)
     guard let cap = enclosingCap(points) else { return OrbitCamera(center: LngLat(110, 25), distance: sqrt(1 + 1 / (half * half))) }
     let whole = sqrt(1 + 1 / (half * half))
-    if cap.radius < 1.12 {
+    if cap.radius < oneFace {
       let radius = min(cap.radius * 1.06 + 0.03 + liftOf(cap.radius * 2) * 0.5, .pi / 2)
       var center = cap.center
       center.lat = max(-70, min(75, center.lat))
@@ -149,20 +149,8 @@ extension GlobeStill {
       }
       return camera
     }
-    // Too wide for one face: of every way the planet could face, the one that
-    // shows the most of the year's flying, nudged toward where most of it was.
-    let mean = simd_normalize(weighted.reduce(SIMD3<Double>.zero) { $0 + $1.0 * $1.1 } + SIMD3(0, 1e-6, 0))
-    let horizon = 1 / whole
-    var best: (center: SIMD3<Double>, score: Double) = (mean, -1)
-    for lat in stride(from: -50.0, through: 72.0, by: 3) {
-      for lng in stride(from: -180.0, to: 180.0, by: 3) {
-        let c = toVector(LngLat(lng, lat))
-        var seen = 0.0
-        for (p, w) in weighted where simd_dot(p, c) > horizon + 0.04 { seen += w }
-        let score = seen + 0.02 * simd_dot(c, mean)
-        if score > best.score { best = (c, score) }
-      }
-    }
-    return OrbitCamera(center: fromVector(best.center), distance: whole)
+    var center = fromVector(facing(weighted))
+    center.lat = max(-50, min(72, center.lat))
+    return OrbitCamera(center: center, distance: whole)
   }
 }

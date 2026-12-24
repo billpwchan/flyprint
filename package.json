@@ -1,6 +1,6 @@
 {
   "name": "flyprint",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -21,8 +21,8 @@
     "dev:demo": "node scripts/run-demo.mjs dev",
     "build:demo": "node scripts/run-demo.mjs build",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --test tests/repository-tools.test.mjs tests/trips.test.mjs tests/between.test.mjs tests/film.test.mjs",
-    "test:product": "npm run test:unit && npm run logos:check && npm run build && node --test tests/rendered-html.test.mjs tests/accounts.test.mjs tests/archive.test.mjs tests/admin.test.mjs tests/keys.test.mjs tests/originals.test.mjs tests/flown.test.mjs tests/weather.test.mjs",
+    "test:unit": "node --test tests/repository-tools.test.mjs tests/trips.test.mjs tests/search.test.mjs tests/between.test.mjs tests/film.test.mjs",
+    "test:product": "npm run test:unit && npm run logos:check && npm run build && node --test tests/rendered-html.test.mjs tests/accounts.test.mjs tests/archive.test.mjs tests/admin.test.mjs tests/keys.test.mjs tests/originals.test.mjs tests/flown.test.mjs tests/weather.test.mjs tests/keep.test.mjs tests/reading.test.mjs",
     "docs:check": "node scripts/check-docs.mjs",
     "verify": "node scripts/run-demo.mjs verify:demo",
     "verify:demo": "npm run privacy:check && npm run docs:check && npm run lint && npm run typecheck && npm test",

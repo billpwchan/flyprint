@@ -2,7 +2,7 @@
    headline and figures, findings, trip rows, the detail header, the flight board. */
 
 .lens {
-  --lens-head: 118px;
+  --lens-head: calc(5.875rem + 24px);
 }
 
 .lensHead {
@@ -27,7 +27,7 @@
   left: 0;
   right: 0;
   top: 100%;
-  height: 20px;
+  height: 1.25rem;
   background: linear-gradient(var(--panel-solid), rgba(7, 8, 11, 0));
   pointer-events: none;
 }
@@ -38,7 +38,7 @@
 
 .demo {
   margin: 14px var(--gutter) -8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 
@@ -59,7 +59,7 @@
 
 .emptyArchive p {
   margin-top: 12px;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.6;
   color: var(--ink-2);
   text-wrap: pretty;
@@ -69,13 +69,15 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
+  height: 2.625rem;
   margin-top: 26px;
   padding: 0 20px;
+  border: 0;
   border-radius: 21px;
   background: var(--ink);
   color: #07080b;
-  font-size: 14px;
+  font-family: inherit;
+  font-size: 0.875rem;
   font-weight: 600;
   transition: box-shadow 200ms var(--ease), transform 140ms var(--ease);
 }
@@ -89,8 +91,8 @@
 }
 
 .emptyAction svg {
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
   stroke-width: 2;
 }
 
@@ -105,7 +107,7 @@
 }
 
 .headline {
-  font-size: 26px;
+  font-size: 1.625rem;
   line-height: 1.25;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -121,14 +123,14 @@
 
 .lead {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.55;
   color: var(--ink-2);
   text-wrap: pretty;
 }
 
 .count {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -152,7 +154,7 @@
 }
 
 .figure strong {
-  font-size: 22px;
+  font-size: 1.375rem;
   line-height: 1.15;
   font-weight: 500;
   letter-spacing: -0.02em;
@@ -161,14 +163,14 @@
 }
 
 .figure span {
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.35;
   color: var(--ink-3);
 }
 
 .sectionTitle {
   padding-bottom: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.04em;
   color: var(--ink-3);
@@ -180,7 +182,7 @@
 
 .empty {
   padding: 40px 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 400;
   line-height: 1.5;
   color: var(--ink-3);
@@ -202,13 +204,13 @@
 }
 
 .groupHead h2 {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .groupHead span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -242,14 +244,14 @@
 }
 
 .reading strong {
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.4;
   font-weight: 500;
   color: var(--ink);
 }
 
 .reading > span {
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--ink-3);
   text-wrap: pretty;
@@ -279,7 +281,7 @@
   display: flex;
   align-items: flex-end;
   gap: 3px;
-  height: 32px;
+  height: 2rem;
 }
 
 .bar {
@@ -298,7 +300,7 @@
 .barAxis {
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-4);
   font-variant-numeric: tabular-nums;
 }
@@ -317,7 +319,7 @@
 
 .trip {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 3rem minmax(0, 1fr);
   align-items: center;
   gap: 14px;
   width: calc(100% + 20px);
@@ -337,8 +339,8 @@
 }
 
 .tripImage {
-  width: 48px;
-  height: 48px;
+  width: 3rem;
+  height: 3rem;
 }
 
 .tripMain {
@@ -357,7 +359,7 @@
 
 .tripMain strong {
   min-width: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 500;
   line-height: 1.35;
   overflow: hidden;
@@ -372,7 +374,7 @@
 
 .tripDate {
   flex: none;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -380,7 +382,7 @@
 
 .tripFacts {
   min-width: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.4;
   color: var(--ink-2);
   overflow: hidden;
@@ -392,7 +394,7 @@
 .tripSoon,
 .tripNote {
   flex: none;
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -440,7 +442,7 @@ a.owner:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 36px;
+  height: 2.25rem;
   margin-bottom: 14px;
 }
 
@@ -452,7 +454,7 @@ a.owner:hover {
   margin-left: -8px;
   padding: 6px 10px 6px 4px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-2);
   transition: color 140ms var(--ease), background-color 140ms var(--ease);
 }
@@ -470,8 +472,8 @@ a.owner:hover {
 
 .back svg {
   flex: none;
-  width: 17px;
-  height: 17px;
+  width: 1.0625rem;
+  height: 1.0625rem;
   stroke-width: 1.8;
 }
 
@@ -490,8 +492,8 @@ a.owner:hover {
 .pager span {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 2rem;
+  height: 2rem;
   border-radius: 8px;
   color: var(--ink-2);
   transition: color 140ms var(--ease), background-color 140ms var(--ease), transform 140ms var(--ease);
@@ -512,8 +514,8 @@ a.owner:hover {
 }
 
 .pager svg {
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
   stroke-width: 1.8;
 }
 
@@ -533,7 +535,7 @@ a.owner:hover {
 }
 
 .end strong {
-  font-size: 24px;
+  font-size: 1.5rem;
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -541,34 +543,34 @@ a.owner:hover {
 }
 
 .board[data-large="true"] .end strong {
-  font-size: 32px;
+  font-size: 2rem;
 }
 
 .end span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-2);
 }
 
 .end time {
   margin-top: 6px;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .board[data-large="true"] .end time {
-  font-size: 19px;
+  font-size: 1.1875rem;
 }
 
 .end small {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
 .end sup {
   margin-left: 2px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   color: var(--t);
   vertical-align: super;
@@ -587,7 +589,7 @@ a.owner:hover {
   align-items: center;
   gap: 6px;
   padding-top: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -642,7 +644,7 @@ a.owner:hover {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-2);
 }
 
@@ -657,9 +659,9 @@ a.owner:hover {
   color: var(--ink-3);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .lens {
-    --lens-head: 112px;
+    --lens-head: calc(5.875rem + 18px);
   }
 
   .lensHead {
@@ -667,19 +669,19 @@ a.owner:hover {
   }
 
   .headline {
-    font-size: 23px;
+    font-size: 1.4375rem;
   }
 
   .figure strong {
-    font-size: 17px;
+    font-size: 1.0625rem;
   }
 
   .end strong {
-    font-size: 22px;
+    font-size: 1.375rem;
   }
 
   .board[data-large="true"] .end strong {
-    font-size: 28px;
+    font-size: 1.75rem;
   }
 }
 
@@ -689,7 +691,7 @@ a.owner:hover {
 }
 
 .introLine {
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1.5;
   font-weight: 500;
   color: var(--ink);
@@ -708,7 +710,7 @@ a.owner:hover {
 }
 
 .introQuiet {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--ink-2);
   transition: color 140ms var(--ease);
@@ -728,7 +730,7 @@ a.owner:hover {
 }
 
 .trial p {
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--ink-2);
   text-wrap: pretty;
@@ -736,10 +738,10 @@ a.owner:hover {
 
 .trial .emptyAction {
   flex: none;
-  height: 36px;
+  height: 2.25rem;
   margin-top: 0;
   padding: 0 16px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* Whose public page this is, in their colour. */
@@ -749,13 +751,13 @@ a.owner:hover {
   flex-wrap: wrap;
   gap: 0 6px;
   padding: 18px var(--gutter) 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-2);
 }
 
 /* Whose map this is leads someone else's page. */
 .sharedBy strong {
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
   color: var(--ink);
 }
@@ -778,4 +780,65 @@ a.owner:hover {
 
 .outro {
   padding: 36px var(--gutter) 40px;
+}
+
+@media print {
+  .lensHead {
+    display: none;
+  }
+
+  .groupHead {
+    position: static;
+  }
+
+  .groupHead::after {
+    display: none;
+  }
+}
+
+/* A finger needs more than the words. */
+@media (pointer: coarse) {
+  .pager a {
+    position: relative;
+  }
+
+  .pager a::after {
+    content: "";
+    position: absolute;
+    inset: -6px -2px;
+  }
+}
+
+/* A phone with its text or the page twice as large: one thing to a line. */
+@media screen and (max-width: 17.5em) {
+  .figures {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .trip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tripImage {
+    display: none;
+  }
+
+  .tripLine {
+    flex-wrap: wrap;
+  }
+
+  .tripLine > * {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .path {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }

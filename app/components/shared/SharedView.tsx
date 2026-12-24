@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { countriesIn, citiesIn } from "../../lib/footprint";
 import { yearCounts } from "../../lib/insights";
 import { coordinatesOf } from "../../lib/places";
-import type { Trip } from "../../lib/trips";
+import { inYear, type Trip } from "../../lib/trips";
 import type { Locale } from "../../lib/i18n";
 import { formatNumber } from "../../lib/copy";
 import { publicUi } from "../../lib/copy-public";
@@ -47,7 +47,7 @@ export default function SharedView({ year: serverYear }: { year: number | null }
     const byId = new Map(all.map((flight) => [flight.id, flight]));
     return (portrait?.trips ?? []).map((trip): Trip => ({ ...trip, kind: "round", home: "", homeAfter: "", flights: trip.flights.flatMap((id) => byId.get(id) ?? []) }));
   }, [all, portrait]);
-  const trips = useMemo(() => year ? allTrips.filter((trip) => trip.year === year) : allTrips, [allTrips, year]);
+  const trips = useMemo(() => year ? allTrips.filter((trip) => inYear(trip, year)) : allTrips, [allTrips, year]);
   const shown = year ? trips : trips.slice(0, RECENT);
   const countries = useMemo(() => countriesIn(list), [list]);
   const cities = useMemo(() => citiesIn(list), [list]);
@@ -80,7 +80,7 @@ export default function SharedView({ year: serverYear }: { year: number | null }
           {shown.length ? (
             <section className={common.group} aria-labelledby="shared-trips">
               <header className={common.groupHead}>
-                <h2 id="shared-trips">{year ? t(locale, "这一年的旅程", "這一年的旅程", "Trips that year") : t(locale, "最近的旅程", "最近的旅程", "Latest trips")}</h2>
+                <h2 id="shared-trips">{year ? t(locale, "这一年的往返", "這一年的往返", "Round trips that year") : t(locale, "最近的往返", "最近的往返", "Latest round trips")}</h2>
                 <span>{t(locale, `共 ${n(trips.length)} 次`, `共 ${n(trips.length)} 次`, trips.length === 1 ? "1 in all" : `${n(trips.length)} in all`)}</span>
               </header>
               <ol className={common.tripList}>

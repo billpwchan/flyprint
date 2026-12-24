@@ -6,7 +6,7 @@ import { metroOf } from "../places";
 export type FlightRecord = {
   id: string; date: string; flight: string; airline: string; origin: string; destination: string;
   depart: string; arrive: string; arrivalDayOffset: number; durationMinutes: number; timeSource: TimeSource;
-  km: number; seat: string; cabin: string; aircraft?: Aircraft; operation?: FlightOperation;
+  km: number; seat: string; cabin: string; note?: string; aircraft?: Aircraft; operation?: FlightOperation;
 };
 
 // The archive format of earlier releases (and of docs/flight-archive.schema.json):

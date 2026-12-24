@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import type { YearCount } from "../../lib/insights";
 import { formatNumber, ui } from "../../lib/copy";
 import type { Locale } from "../../lib/i18n";
+import { arrowsTaken } from "../shell/keyboard";
 import styles from "./TimeBar.module.css";
 
 // Every year of the archive as one column: the shape of a travelling life and
 // the control that moves through it. A year narrows every section to itself.
-export default function TimeBar({ counts, year, locale, onSelect, onPreview }: {
+export default function TimeBar({ counts, matches, year, locale, onSelect, onPreview }: {
   counts: YearCount[];
+  matches?: Map<number, number> | null;
   year: number | null;
   locale: Locale;
   onSelect: (year: number | null) => void;
@@ -29,7 +31,7 @@ export default function TimeBar({ counts, year, locale, onSelect, onPreview }: {
     const flown = years.filter((entry) => entry.count).map((entry) => entry.year);
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
-      if ((event.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
+      if (arrowsTaken(event.target)) return;
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       const at = year === null ? flown.length : flown.indexOf(year);
       const next = event.key === "ArrowLeft" ? flown[at - 1] : year === null ? undefined : flown[at + 1];
@@ -42,11 +44,11 @@ export default function TimeBar({ counts, year, locale, onSelect, onPreview }: {
   });
 
   return (
-    <div className={styles.bar} data-all={year === null ? "true" : undefined}>
+    <div className={styles.bar} data-all={year === null ? "true" : undefined} data-searching={matches ? "true" : undefined}>
       <div className={styles.caption}>
         <button type="button" className={styles.all} aria-pressed={year === null} onClick={() => onSelect(null)}>{text.all}</button>
         <span className={styles.readout} aria-hidden="true">
-          {shownEntry ? <><b>{shownEntry.year}</b>{text.flights(formatNumber(shownEntry.count, locale))}</> : text.hint}
+          {shownEntry ? <><b>{shownEntry.year}</b>{text.flights(formatNumber(matches ? matches.get(shownEntry.year) ?? 0 : shownEntry.count, locale))}</> : text.hint}
         </span>
       </div>
       <div className={styles.years} role="group" aria-label={text.label} onMouseLeave={() => enter(null)}>
@@ -56,7 +58,8 @@ export default function TimeBar({ counts, year, locale, onSelect, onPreview }: {
             type="button"
             className={styles.year}
             aria-pressed={entry.year === year}
-            aria-label={`${entry.year}: ${text.flights(formatNumber(entry.count, locale))}`}
+            aria-label={`${entry.year}: ${text.flights(formatNumber(matches ? matches.get(entry.year) ?? 0 : entry.count, locale))}`}
+            data-none={matches && entry.count && !matches.get(entry.year) ? "true" : undefined}
             disabled={!entry.count}
             onClick={() => onSelect(entry.year === year ? null : entry.year)}
             onMouseEnter={() => enter(entry.year)}
@@ -64,7 +67,7 @@ export default function TimeBar({ counts, year, locale, onSelect, onPreview }: {
             onBlur={() => enter(null)}
           >
             <span className={styles.column}>
-              <i style={{ height: `${entry.count ? Math.max(8, (entry.count / max) * 100) : 4}%` }} />
+              <i style={{ height: `${entry.count ? Math.max(8, (entry.count / max) * 100) : 4}%` }}>{matches?.get(entry.year) ? <b style={{ height: `${Math.max(12, (matches.get(entry.year)! / entry.count) * 100)}%` }} /> : null}</i>
             </span>
             <small>{String(entry.year).slice(2)}</small>
           </button>

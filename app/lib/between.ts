@@ -1,7 +1,8 @@
 import type { Flight } from "./data";
 import { angularDistance, type LngLat } from "./geo";
-import { metroOf, positionOf } from "./places";
-import { arrivalDay, byTime, dayOf, near, residenceOf } from "./residence";
+import { oldestFirst } from "./order";
+import { metroOf, near, positionOf } from "./places";
+import { arrivalDay, dayOf, dayText, residenceOf } from "./residence";
 
 // Where two people were, read from both their flights, and what that says
 // about them: the times they were in one place before they first flew
@@ -40,7 +41,6 @@ export type Stay = { code: string; from: number; to: number; home: boolean; land
 export type Side = "me" | "them";
 
 export const kmApart = (a: LngLat, b: LngLat) => Math.round(angularDistance(a, b) * EARTH_KM);
-export const dayText = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
 const minutesOf = (clock: string) => /^\d{2}:\d{2}$/.test(clock) ? Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3)) : null;
 
@@ -276,7 +276,7 @@ export function storyOf(mine: Flight[], theirs: Flight[], today: number): Story 
   const begins = (list: Flight[]) => list.reduce((day, flight) => Math.min(day, dayOf(flight.date)), Infinity);
   const from = Math.max(begins(mine), begins(theirs));
   if (from > today) return null;
-  const first = mine.filter((flight) => flight.side === "both").sort(byTime)[0] ?? null;
+  const first = mine.filter((flight) => flight.side === "both").sort(oldestFirst)[0] ?? null;
   const all = crossingsOf(mine, theirs, first?.date ?? null, today);
   const since = first?.date ?? dayText(from);
   const reunions = first ? reunionsOf(mine, theirs, since, today) : [];

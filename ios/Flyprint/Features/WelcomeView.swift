@@ -63,7 +63,7 @@ struct WelcomeView: View {
           }
           .buttonStyle(Press())
           Button(action: explore) {
-            Text(lang.t("先看看示例", "先看看示例", "Look around the sample first")).font(.body).foregroundStyle(Ink.secondary)
+            Text(lang.t("先看看示例", "先看看範例", "Look around the sample first")).font(.body).foregroundStyle(Ink.secondary)
               .frame(maxWidth: .infinity, minHeight: 40).contentShape(.rect)
           }
           .buttonStyle(Press())
@@ -94,12 +94,12 @@ private struct BeatView: View {
       case 0:
         Text(lang.t("每一次飞行，都画在地球上", "每一次飛行，都畫在地球上", "Every flight you've taken, on one globe")).font(.title)
         Text(lang.t("这是示例旅客 \(store.owner.name) 的 \(store.flown.count) 次飞行。转动地球看看，点一条航线或一个城市。",
-                    "這是示例旅客 \(store.owner.name) 的 \(store.flown.count) 次飛行。轉動地球看看，點一條航線或一個城市。",
+                    "這是範例旅客 \(store.owner.name) 的 \(store.flown.count) 次飛行。轉動地球看看，點一條航線或一個城市。",
                     "These are the \(store.flown.count) flights of \(store.owner.name), a sample traveller. Turn the globe; tap a route or a city."))
           .font(.body).foregroundStyle(Ink.secondary).fixedSize(horizontal: false, vertical: true)
       case 1:
         Text(lang.t("自动分成一次次旅程", "自動分成一次次旅程", "Sorted into trips by itself")).font(.title)
-        Text(lang.t("看你在哪里过夜，就知道每次去了哪、住了几晚、怎么回来。", "看你在哪裏過夜，就知道每次去了哪、住了幾晚、怎樣回來。", "Where you spent the nights tells it where each trip went, for how long, and how you came back."))
+        Text(lang.t("看你在哪里过夜，就知道每次去了哪、住了几晚、怎么回来。", "看你在哪裡過夜，就知道每次去了哪、住了幾晚、怎樣回來。", "Where you spent the nights tells it where each trip went, for how long, and how you came back."))
           .font(.body).foregroundStyle(Ink.secondary).fixedSize(horizontal: false, vertical: true)
         if let trip = store.showcaseTrip { TripRow(trip: trip, yearInDates: true) {}.allowsHitTesting(false).padding(.top, 6) }
       default:
@@ -190,7 +190,7 @@ struct AuthPage: View {
           .submitLabel(.next)
           .onSubmit { focus = .password }
         Field(label: lang.t("密码", "密碼", "Password"), text: $password, secure: true,
-              hint: creating ? (password.count >= 8 ? lang.t("✓ 够长了", "✓ 夠長了", "✓ Long enough") : lang.t("至少 8 位", "至少 8 位", "At least 8 characters")) : nil,
+              hint: creating ? (password.count >= 8 ? lang.t("✓ 够长了", "✓ 夠長了", "✓ Long enough") : lang.t("至少 8 位", "至少 8 個字元", "At least 8 characters")) : nil,
               problem: text(for: .password), active: focus == .password)
           // Not .newPassword: a generated password, kept without the website's
           // domain, would not be offered when signing in on the web.
@@ -207,7 +207,7 @@ struct AuthPage: View {
     }
     .scrollIndicators(.hidden)
     .scrollDismissesKeyboard(.interactively)
-    .safeAreaInset(edge: .top, spacing: 0) {
+    .headed {
       Button { dismiss() } label: {
         HStack(spacing: 4) {
           Image(systemName: "chevron.left").font(.fp(15, .semibold))

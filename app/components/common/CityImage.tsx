@@ -34,6 +34,7 @@ function Picture({ src, fallback }: { src: string; fallback?: React.ReactNode })
   const fail = () => { missing.add(src); setState("missing"); };
   return (
     <>
+      {state === "missing" ? <i data-missing="" hidden /> : null}
       {state !== "shown" && fallback ? <span className={styles.fallback}>{fallback}</span> : null}
       {state !== "missing" ? (
         // eslint-disable-next-line @next/next/no-img-element -- a kept JPEG from this site, sized by its frame

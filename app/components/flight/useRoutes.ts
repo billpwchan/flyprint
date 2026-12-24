@@ -2,16 +2,15 @@
 
 import { useEffect, useState } from "react";
 import type { Names } from "../../lib/data";
+import { readsAsNumber } from "../../lib/flightNumber";
 
 export type End = { code: string; city: Names; name: Names };
 export type Suggested = { flight: string; legs: { origin: End; destination: End }[]; lead: boolean; sure: boolean };
 
-const NUMBER = /^(?:[A-Z][A-Z0-9]|[0-9][A-Z]|[A-Z]{3})\s?\d{1,4}[A-Z]?$/i;
-
 // Where the flight number being typed goes on that day, once it reads as one.
 export function useRoutes(flight: string, date: string): Suggested | null {
   const typed = flight.trim();
-  const asked = NUMBER.test(typed) ? `${typed.toUpperCase()}|${date}` : "";
+  const asked = readsAsNumber(typed) ? `${typed.toUpperCase()}|${date}` : "";
   const [answer, setAnswer] = useState<{ asked: string; routes: Suggested } | null>(null);
   useEffect(() => {
     if (!asked) return;

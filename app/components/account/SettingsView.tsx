@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Copy, Download, ExternalLink, Link2, Share } from "lucide-react";
 import { publicUi } from "../../lib/copy-public";
 import { accountUi, errorText, type AccountCopy } from "../../lib/copy-account";
@@ -14,13 +14,14 @@ import { planUi } from "../../lib/copy-plan";
 import { palette } from "../../lib/palette";
 import type { Sharing } from "../../lib/data";
 import { useScene, type Scene } from "../stage/StageContext";
+import { say, stepThrough } from "../shell/keyboard";
 import { useTitle } from "../common/Lens";
 import { call, reload } from "./api";
 import styles from "./Account.module.css";
 import InviteLink from "../pair/InviteLink";
 
 type Person = { id: string; name: string; label: string; email: string };
-type ImportSummary = { id: string; createdAt: number; status: "reading" | "ready" | "failed" | "saved" | "undone" | "discarded"; sources: { name: string }[]; added: number; updated?: number; removed?: number; found: number; kept: number; asked: boolean };
+type ImportSummary = { id: string; createdAt: number; status: "reading" | "ready" | "failed" | "saved" | "undone" | "discarded"; sources: { name: string }[]; added: number; updated?: number; removed?: number; found: number; kept: number; asked: boolean; back?: boolean };
 type Linked = Person & { tone: number; mine: Sharing; theirs: Sharing };
 type Account = { user: Person & { flights: number; tone: number }; links: Linked[]; sent: Person[]; received: Person[]; imports: ImportSummary[] };
 
@@ -52,7 +53,7 @@ export default function SettingsView() {
   // What changes the flights on screen reloads the archive with it.
   const changed = useCallback(async () => { await load(); router.refresh(); }, [load, router]);
 
-  if (!account) return <div className={styles.page}><p className={styles.error}>{errorText(text, error)}</p></div>;
+  if (!account) return <div className={styles.page}><p className={styles.error} role="alert">{errorText(text, error)}</p></div>;
   return (
     <div className={styles.page}>
       <h1 className={styles.title}>{account.user.name}</h1>
@@ -65,7 +66,10 @@ export default function SettingsView() {
 
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>{text.settings.data}</h2>
-        <a className={styles.quiet} href="/api/export" download><Download aria-hidden="true" />{text.settings.export}</a>
+        <div className={styles.actions}>
+          <a className={styles.quiet} href={`/api/export?table=${locale}`} download><Download aria-hidden="true" />{text.settings.exportTable}</a>
+          <a className={styles.quiet} href="/api/export" download><Download aria-hidden="true" />{text.settings.export}</a>
+        </div>
         <p className={styles.fine}>{text.settings.exportHint}</p>
       </section>
 
@@ -140,7 +144,7 @@ function PublicPage({ locale }: { locale: Locale }) {
           <button type="button" className={styles.primary} disabled={busy} onClick={() => turn(true)}><Link2 aria-hidden="true" />{busy ? words.working : words.on}</button>
         </div>
       )}
-      {error ? <p className={styles.error} style={{ marginTop: 10 }}>{errorText(accountText, error)}</p> : null}
+      {error ? <p className={styles.error} role="alert" style={{ marginTop: 10 }}>{errorText(accountText, error)}</p> : null}
     </section>
   );
 }
@@ -150,16 +154,18 @@ function Profile({ text, user, onSaved }: { text: AccountCopy; user: Account["us
   const [tone, setTone] = useState(user.tone);
   const [state, setState] = useState<{ busy: boolean; error: string | null; saved: boolean }>({ busy: false, error: null, saved: false });
   const dirty = name !== user.name;
+  const sending = useRef(Promise.resolve());
   const save = async (body: { name?: string; tone?: number }) => {
     setState({ busy: true, error: null, saved: false });
     const result = await call("/api/account", { method: "PATCH", body });
     setState({ busy: false, error: result.ok ? null : result.error, saved: result.ok });
-    if (result.ok) onSaved();
+    if (result.ok) { say(text.settings.saved); onSaved(); }
   };
   const pick = (value: number) => {
     if (value === tone) return;
     setTone(value);
-    void save({ tone: value });
+    // One at a time, the last one chosen last.
+    sending.current = sending.current.then(() => save({ tone: value }));
   };
   return (
     <section className={styles.section}>
@@ -171,9 +177,9 @@ function Profile({ text, user, onSaved }: { text: AccountCopy; user: Account["us
         </label>
         <div className={styles.field}>
           <span id="tone-label">{text.settings.tone}</span>
-          <div className={styles.tones} role="radiogroup" aria-labelledby="tone-label">
+          <div className={styles.tones} role="radiogroup" tabIndex={-1} aria-labelledby="tone-label" onKeyDown={(event) => stepThrough(event, "[role=radio]", true)}>
             {palette.tones.map((color, index) => (
-              <button key={color} type="button" role="radio" aria-checked={tone === index} aria-label={text.settings.toneName(index + 1)} style={{ "--tone": color } as React.CSSProperties} onClick={() => pick(index)} disabled={state.busy} />
+              <button key={color} type="button" role="radio" aria-checked={tone === index} tabIndex={tone === index ? 0 : -1} aria-label={text.settings.tones[index]} style={{ "--tone": color } as React.CSSProperties} onClick={() => pick(index)} />
             ))}
           </div>
           <small>{text.settings.toneHint}</small>
@@ -182,7 +188,7 @@ function Profile({ text, user, onSaved }: { text: AccountCopy; user: Account["us
           <div className={styles.actions}>
             {dirty ? <button type="submit" className={styles.primary} disabled={state.busy || !name.trim()}>{text.settings.save}</button> : null}
             {state.saved ? <span className={styles.ok}>{text.settings.saved}</span> : null}
-            {state.error ? <span className={styles.error}>{errorText(text, state.error)}</span> : null}
+            {state.error ? <span className={styles.error} role="alert">{errorText(text, state.error)}</span> : null}
           </div>
         ) : null}
       </form>
@@ -201,7 +207,7 @@ function Links({ text, locale, account, onChanged }: { text: AccountCopy; locale
     const result = await call<{ result?: string }>("/api/links", { body });
     setState({ busy: false, error: result.ok ? null : result.error, done: result.ok ? (result.data.result === "linked" ? text.settings.linked : done) : null });
     setArmed(null);
-    if (result.ok) { setEmail(""); onChanged(); }
+    if (result.ok) { say(result.data.result === "linked" ? text.settings.linked : done ?? ""); setEmail(""); onChanged(); }
   };
   const { links, sent, received } = account;
   return (
@@ -253,7 +259,7 @@ function Links({ text, locale, account, onChanged }: { text: AccountCopy; locale
         </div>
       </form>
       {state.done ? <p className={styles.ok} style={{ marginTop: 10 }}>{state.done}</p> : null}
-      {state.error ? <p className={styles.error} style={{ marginTop: 10 }}>{errorText(text, state.error)}</p> : null}
+      {state.error ? <p className={styles.error} role="alert" style={{ marginTop: 10 }}>{errorText(text, state.error)}</p> : null}
     </section>
   );
 }
@@ -261,6 +267,7 @@ function Links({ text, locale, account, onChanged }: { text: AccountCopy; locale
 function Imports({ text, locale, imports, onChanged }: { text: AccountCopy; locale: Locale; imports: ImportSummary[]; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
+  const [undoing, setUndoing] = useState<string | null>(null);
   const forgetAll = async () => {
     if (!sure) { setSure(true); return; }
     setBusy("all");
@@ -270,8 +277,16 @@ function Imports({ text, locale, imports, onChanged }: { text: AccountCopy; loca
     onChanged();
   };
   const undo = async (id: string) => {
+    if (undoing !== id) { setUndoing(id); return; }
     setBusy(id);
     await call(`/api/imports/${id}`, { method: "DELETE" });
+    setBusy(null);
+    setUndoing(null);
+    onChanged();
+  };
+  const putBack = async (id: string) => {
+    setBusy(id);
+    await call(`/api/imports/${id}`, { body: { action: "return" } });
     setBusy(null);
     onChanged();
   };
@@ -283,11 +298,11 @@ function Imports({ text, locale, imports, onChanged }: { text: AccountCopy; loca
           {imports.map((item) => (
             <div key={item.id} className={styles.row}>
               <div>
-                <strong>{item.sources.map((source) => source.name).join("、")}</strong>
+                <strong>{item.sources.map((source) => source.name).join(locale === "en" ? ", " : "、")}</strong>
                 <span>{formatDate(new Date(item.createdAt).toISOString().slice(0, 10), locale)} · {item.status === "ready" && !item.found ? text.import.waitingState[item.asked ? "asked" : "failed"] : text.settings.importStatus[item.status]}{item.status === "saved" ? ` · ${[item.added || !(item.updated || item.removed) ? text.settings.added(formatNumber(item.added, locale)) : "", item.updated ? text.settings.updated(formatNumber(item.updated, locale)) : "", item.removed ? text.settings.removed(formatNumber(item.removed, locale)) : ""].filter(Boolean).join(" · ")}` : ""}{item.kept ? ` · ${text.settings.kept(formatNumber(item.kept, locale))}` : ""}</span>
               </div>
-              {item.status === "saved" ? <button type="button" disabled={busy === item.id} onClick={() => undo(item.id)}>{text.settings.undo}</button>
-                : item.status === "undone" ? null : <Link href={`/import?id=${item.id}`}>{item.found || item.status === "reading" ? text.settings.review : text.settings.look}</Link>}
+              {item.status === "saved" ? <button type="button" disabled={busy === item.id} data-armed={undoing === item.id ? "true" : undefined} onBlur={() => setUndoing(null)} onClick={() => undo(item.id)}>{undoing === item.id ? text.settings.undoSure(formatNumber(item.added, locale), item.added > 0) : text.settings.undo}</button>
+                : item.status === "undone" ? item.back ? <button type="button" disabled={busy === item.id} onClick={() => putBack(item.id)}>{text.flight.putBack}</button> : null : <Link href={`/import?id=${item.id}`}>{item.found || item.status === "reading" ? text.settings.review : text.settings.look}</Link>}
             </div>
           ))}
         </div>
@@ -302,6 +317,9 @@ function Imports({ text, locale, imports, onChanged }: { text: AccountCopy; loca
   );
 }
 
+// Signed in already, so what is wrong can only be the password.
+const own = (error: string) => error === "credentials" ? "current_password" : error;
+
 function Password({ text }: { text: AccountCopy }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -311,7 +329,7 @@ function Password({ text }: { text: AccountCopy }) {
     setState({ busy: true, error: null, done: false });
     const result = await call("/api/account/password", { body: { current, next } });
     setState({ busy: false, error: result.ok ? null : result.error, done: result.ok });
-    if (result.ok) { setCurrent(""); setNext(""); }
+    if (result.ok) { say(text.settings.changed); setCurrent(""); setNext(""); }
   };
   return (
     <section className={styles.section}>
@@ -329,7 +347,7 @@ function Password({ text }: { text: AccountCopy }) {
         <div className={styles.actions}>
           <button type="submit" className={styles.primary} disabled={state.busy || !current || next.length < 8}>{text.settings.change}</button>
           {state.done ? <span className={styles.ok}>{text.settings.changed}</span> : null}
-          {state.error ? <span className={styles.error}>{errorText(text, state.error)}</span> : null}
+          {state.error ? <span className={styles.error} role="alert">{errorText(text, own(state.error))}</span> : null}
         </div>
       </form>
     </section>
@@ -344,7 +362,7 @@ function Close({ text }: { text: AccountCopy }) {
     event.preventDefault();
     setState({ busy: true, error: null });
     const result = await call("/api/account", { method: "DELETE", body: { password } });
-    if (result.ok) { reload("/"); return; }
+    if (result.ok) { reload("/login?closed"); return; }
     setState({ busy: false, error: result.error });
   };
   return (
@@ -360,7 +378,7 @@ function Close({ text }: { text: AccountCopy }) {
             <button type="submit" className={`${styles.quiet} ${styles.danger}`} disabled={state.busy || !password}>{text.settings.closeAction}</button>
             <button type="button" className={styles.quiet} onClick={() => setOpen(false)}>{text.settings.keep}</button>
           </div>
-          {state.error ? <p className={styles.error}>{errorText(text, state.error)}</p> : null}
+          {state.error ? <p className={styles.error} role="alert">{errorText(text, own(state.error))}</p> : null}
         </form>
       ) : <button type="button" className={`${styles.quiet} ${styles.danger}`} onClick={() => setOpen(true)}>{text.settings.close}</button>}
     </section>

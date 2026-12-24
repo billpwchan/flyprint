@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { pathPoints } from "../../lib/network";
 import { carriersIn, routesIn, typesIn } from "../../lib/fleet";
 import { carrierName } from "../../lib/i18n";
-import { formatDate, formatNumber, ui } from "../../lib/copy";
+import { formatDate, formatNumber, roughly, ui } from "../../lib/copy";
+import { isRough } from "../../lib/insights";
 import { fleetUi } from "../../lib/copy-fleet";
 import { useLocale } from "../LocaleProvider";
 import { useArchive } from "../ArchiveProvider";
@@ -12,6 +13,7 @@ import { useScene, useStage, type Scene } from "../stage/StageContext";
 import DetailHead from "../common/Pager";
 import { Figures, useTitle } from "../common/Lens";
 import CarrierMark from "../CarrierMark";
+import Gone from "../common/Gone";
 import common from "../common/common.module.css";
 import styles from "./Fleet.module.css";
 import { AllFlights, RouteBars, TailGrid, TypeLineup } from "./parts";
@@ -48,7 +50,7 @@ export default function AirlineView({ code }: { code: string }) {
     return (
       <div className={common.detail}>
         <DetailHead backHref="/places" backLabel={nav.places} previous={null} next={null} />
-        <h1 className={common.empty}>{text.carrierNotFound}</h1>
+        <Gone>{text.carrierNotFound}</Gone>
       </div>
     );
   }
@@ -63,11 +65,11 @@ export default function AirlineView({ code }: { code: string }) {
           <CarrierMark airline={code} size={52} />
           <h1 id="airline-title" className={common.headline}>{name}<span className={styles.code}>{code}</span></h1>
         </div>
-        <p className={common.lead}>{count > 1 ? text.lead(formatDate(entry.first, locale), formatDate(entry.last, locale), n(count)) : text.once(formatDate(entry.first, locale))}</p>
+        <p className={common.lead}>{entry.first !== entry.last ? text.lead(formatDate(entry.first, locale), formatDate(entry.last, locale), n(count)) : text.once(formatDate(entry.first, locale), n(count))}</p>
         <Figures items={[
           { value: n(count), label: text.flights(n(count)) },
           { value: n(entry.km), label: text.km },
-          { value: n(Math.round(entry.minutes / 60)), label: text.hours },
+          { value: roughly(n(Math.round(entry.minutes / 60)), isRough(entry.flights), locale), label: text.hours },
           { value: n(routes.length), label: text.routeCount(n(routes.length)) },
         ]} />
       </section>

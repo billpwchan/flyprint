@@ -156,8 +156,8 @@ function xlsxSheets(data: Buffer): { sheets: Sheet[]; cut: boolean } | null {
   for (const { title, path } of paths.slice(0, 60)) {
     const xml = file(path);
     if (!xml) continue;
-    const rows: string[][] = [];
-    for (const { inner: rowXml } of elements(xml, "row")) {
+    const rows: string[][] = [], numbered = new Map<number, string[]>();
+    for (const { attributes: rowAttributes, inner: rowXml } of elements(xml, "row")) {
       if (total >= MAX_ROWS || cells >= MAX_CELLS) { cut = true; break; }
       const row: string[] = [];
       for (const { attributes, inner } of elements(rowXml, "c")) {
@@ -171,7 +171,13 @@ function xlsxSheets(data: Buffer): { sheets: Sheet[]; cut: boolean } | null {
         row[index] = text.trim();
       }
       const filled = Array.from(row, (value) => value ?? "");
-      if (filled.some(Boolean)) { rows.push(filled); cells += filled.length; total++; }
+      if (filled.some(Boolean)) { rows.push(filled); numbered.set(Number(attribute(rowAttributes, "r")) || rows.length, filled); cells += filled.length; total++; }
+    }
+    // A cell merged down over several rows, a day with three flights, says the same for each of them.
+    for (const { attributes } of elements(xml, "mergeCell")) {
+      const [, letters, top, bottom] = attribute(attributes, "ref").match(/^([A-Z]{1,3})(\d{1,7}):[A-Z]{1,3}(\d{1,7})$/) ?? [];
+      const said = letters && numbered.get(Number(top))?.[column(letters)];
+      if (said) for (let at = Number(top) + 1; at <= Math.min(Number(bottom), Number(top) + 200); at++) { const row = numbered.get(at); if (row && !row[column(letters)]) row[column(letters)] = said; }
     }
     if (rows.length) sheets.push({ title, rows });
   }
@@ -282,6 +288,8 @@ function sourceOf(name: string, data: Buffer): Source {
   if (extension === "xml") return { kind: "text", name, text: htmlText(text) };
   // A plain text file that is really a table.
   const rows = parseDelimited(text);
-  if (rows.length > 2 && rows[0].length > 3 && rows.every((row) => Math.abs(row.length - rows[0].length) <= 1)) return { kind: "table", name, sheets: [{ title: "", rows }], format: "CSV" };
+  // Two rows are a table where the first is all short words, a heading, and the second is not.
+  const headed = rows.length === 2 && rows[0].every((cell) => cell.length > 0 && cell.length <= 20 && !/\d/.test(cell)) && /\d/.test(rows[1].join(""));
+  if ((rows.length > 2 || headed) && rows[0].length > 3 && rows.every((row) => Math.abs(row.length - rows[0].length) <= 1)) return { kind: "table", name, sheets: [{ title: "", rows }], format: "CSV" };
   return { kind: "text", name, text: text.slice(0, MAX_TEXT) };
 }

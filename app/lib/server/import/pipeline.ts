@@ -4,8 +4,9 @@ import { dropOriginal, keepOriginal, renameOriginal } from "../originals";
 import { modelAvailable, nameThings, QuotaError, readFlights, type Part } from "./claude";
 import { holdsPapers, readBorder, readBorderRows, readBorderText, type Border } from "./border";
 import { readBoardingPass, readCalendar, readJson, readTable, type TableRead } from "./formats";
+import { readLines } from "./lines";
 import { lookUp } from "./lookup";
-import { mergeRows, normalize, type Carriers } from "./normalize";
+import { mergeRows, normalize, ownRows, type Carriers } from "./normalize";
 import { DESIGNATORS } from "./designators";
 import { pdfWords } from "./pdf";
 import { readSource, tabbedRows, type Source } from "./sources";
@@ -26,15 +27,16 @@ const PARALLEL = 3;
 const CLEAN = 0.8;
 
 // fallback: what the fixed reader made of the same rows, used when the model
-// cannot be reached.
-type Job = { parts: Part[]; label: string; reports: SourceReport[]; fallback?: Candidate[] };
+// cannot be reached. left: lines the reader is shown if nobody could read them.
+type Job = { parts: Part[]; label: string; reports: SourceReport[]; fallback?: Candidate[]; left?: string[]; ground?: string[] };
 
 const BOARDING_PASS = /M[1-4][A-Z/ .-]{20}[E ][A-Z0-9 ]{7}[A-Z]{6}[A-Z0-9 ]{3}[0-9 ]{4}[A-Z ]?\d{3}[A-Z][^\r\n]*/g;
 
 // The fixed readers first; whatever they cannot read becomes work for the
 // model. Each file is planned as soon as it is read, so only one parsed file
 // is held in memory at a time.
-function planner() {
+// logged: the day the log has for each flight, by its ID.
+function planner(logged: Map<string, string>) {
   const candidates: Candidate[] = [];
   const jobs: Job[] = [];
   const images: { part: Part; report: SourceReport }[] = [];
@@ -80,6 +82,8 @@ function planner() {
       if (papers) { unnamed(report); for (const candidate of known.candidates) { candidate.source = report.name; candidate.passenger = ""; } }
       found(known.format, known.candidates);
       if (known.open) report.open = known.open;
+      if (known.left?.length) report.lines = known.left.slice(0, 500);
+      if (known.ground?.length) report.ground = known.ground.slice(0, 500);
     };
     switch (source.kind) {
       case "unsupported": report.error = source.reason; return;
@@ -91,7 +95,7 @@ function planner() {
       case "table": {
         if (source.cut) report.cut = -1;
         const cells = source.sheets.flatMap((sheet) => sheet.rows);
-        const known = readTable(source.sheets, source.name, source.format), papers = holdsPapers(cells.map((row) => row.join("\t")).join("\n"));
+        const known = readTable(source.sheets, source.name, source.format, logged), papers = holdsPapers(cells.map((row) => row.join("\t")).join("\n"));
         if (!isLog(known, papers) && border(readBorderRows(cells, source.name))) return;
         if (known && (known.clean >= CLEAN || papers)) { tabled(known, papers); return; }
         if (papers) { unnamed(report); report.format = "border"; report.error = "border_empty"; return; }
@@ -107,7 +111,7 @@ function planner() {
             jobs.push({ parts: [{ kind: "text", text: `Spreadsheet ${source.name}${title ? `, sheet ${title}` : ""}, rows ${start + 1}–${Math.min(taken.length, start + ROWS_PER_CALL)} (tab-separated, first line is the header):\n\n${text}` }], label: source.name, reports: [report] });
           }
         }
-        if (known && jobs[before]) jobs[before].fallback = known.candidates;
+        if (known && jobs[before]) Object.assign(jobs[before], { fallback: known.candidates, left: known.left?.slice(0, 500), ground: known.ground?.slice(0, 500) });
         return;
       }
       case "json": {
@@ -124,12 +128,24 @@ function planner() {
         if (passes.length) { found("BCBP", passes); return; }
         // A table copied out of a spreadsheet or a web page.
         const rows = tabbedRows(source.text), papers = holdsPapers(source.text);
-        const read = rows.length > 1 ? readTable([{ title: "", rows }], source.name) : null;
-        const table = read && read.clean >= CLEAN && read.candidates.length >= rows.length * 0.6 ? read : null;
+        const read = rows.length > 1 ? readTable([{ title: "", rows }], source.name, undefined, logged) : null;
+        const table = read && read.clean >= CLEAN && read.candidates.length + (read.ground?.length ?? 0) >= (rows.length - (read.headed ? 1 : 0)) * 0.6 ? read : null;
         if (!isLog(table, papers) && border(readBorderText(source.text, source.name))) return;
         if (table) { tabled(table, papers); return; }
         report.format = "text";
-        if (source.text.trim()) asText(source.text, report); else report.error = "empty";
+        if (!source.text.trim()) { report.error = "empty"; return; }
+        // One flight to a line, as people keep them in their notes.
+        const lines = papers ? null : readLines(source.text, source.name);
+        const first = jobs.length;
+        if (lines && lines.clean >= CLEAN) {
+          tabled({ ...lines, format: "text" }, false);
+          // The odd line out goes to the model by itself.
+          if (lines.left.length) { asText(lines.left.join("\n"), report); if (jobs[first]) { jobs[first].left = lines.left.slice(0, 500); delete report.lines; } }
+          return;
+        }
+        asText(source.text, report);
+        // Short of that it is only what stands in when the model cannot be reached, and never for a letter.
+        if (lines && lines.known > 0.5 && jobs[first]) Object.assign(jobs[first], { fallback: lines.candidates, left: lines.left.slice(0, 500), ground: lines.ground?.slice(0, 500) });
         return;
       }
       case "image": report.format = "image"; images.push({ part: { kind: "image", media: source.media, data: source.data }, report }); return;
@@ -154,6 +170,13 @@ function planner() {
     return { candidates, jobs };
   };
   return { add, finish, personal };
+}
+
+// Whether a flight the model read stands in this line: by its number, or by its day.
+function isIn(line: string, { flight, date }: Candidate) {
+  const plain = line.toUpperCase().replace(/[\s-]+/g, ""), digits = flight.match(/\d{1,4}[A-Z]?$/i)?.[0].toUpperCase().replace(/^0+/, "");
+  const numbers = new Set((line.match(/\d+/g) ?? []).map(Number));
+  return digits ? plain.includes(digits) : !!date && [5, 8].every((at) => numbers.has(Number(date.slice(at, at + 2))));
 }
 
 async function inParallel<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
@@ -196,7 +219,7 @@ async function learnNames(userId: string, candidates: Candidate[], carriers: Car
 // read of this import, when only its other files are read again.
 export async function runImport(id: string, userId: string, uploads: Upload[], reports: SourceReport[], { parsed, carry = [] }: { parsed?: () => void; carry?: DraftRow[] } = {}) {
   try {
-    const plan = planner();
+    const plan = planner(new Map(existingOf(userId).map((flight) => [flight.id, flight.date])));
     try {
       // Kept first, all of them: whatever happens to the read, it can be run again.
       for (const { name, position, data } of uploads) if (typeof data !== "function") await keepOriginal(id, position, name, data);
@@ -220,6 +243,8 @@ export async function runImport(id: string, userId: string, uploads: Upload[], r
     const { candidates, jobs } = plan.finish();
     // Without the model, a table still gives what its own cells say.
     const give = (job: Job, code: string) => {
+      if (job.left?.length) job.reports[0].lines = job.left;
+      if (job.ground?.length) job.reports[0].ground = job.ground;
       if (job.fallback?.length) { candidates.push(...job.fallback); for (const report of job.reports) report.flights += job.fallback.length; }
       else for (const report of job.reports) if (!report.flights) report.error ??= code;
     };
@@ -233,7 +258,13 @@ export async function runImport(id: string, userId: string, uploads: Upload[], r
         const found = await readFlights(userId, job.parts, job.label);
         // Screenshots read together cannot say which one held which flight.
         if (job.reports.length === 1) job.reports[0].flights += found.length;
+        // The reader's own words on a line are not something the model is asked for.
+        for (const flight of found) flight.note ||= job.fallback?.find((line) => line.note && line.flight === flight.flight && (line.date || line.yearless) === (line.date ? flight.date : flight.date.slice(5)))?.note ?? "";
         candidates.push(...found);
+        const missed = (lines?: string[]) => lines?.filter((line) => !found.some((flight) => isIn(line, flight))) ?? [];
+        const unread = missed(job.left), ground = missed(job.ground);
+        if (unread.length) job.reports[0].lines = unread;
+        if (ground.length) job.reports[0].ground = ground;
       } catch (error) {
         const code = error instanceof QuotaError ? error.message : error instanceof Error && ["refused", "too_long", "model_unavailable"].includes(error.message) ? error.message : "model_failed";
         if (!(error instanceof QuotaError)) console.error("import read failed:", error instanceof Error ? error.message : error);
@@ -253,6 +284,7 @@ export async function runImport(id: string, userId: string, uploads: Upload[], r
     try { await lookUp(userId, candidates, carriers); }
     catch (error) { console.error("import lookup failed:", error instanceof Error ? error.message : error); }
     const existing = existingOf(userId);
+    ownRows(candidates, existing);
     const rows = mergeRows(candidates.map((candidate) => normalize(candidate, existing, carriers)), existing, carriers, carry);
     finishImport(id, reports, rows);
   } catch (error) {

@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import BackLink from "./BackLink";
 import { swap } from "../shell/navigation";
+import { arrowsTaken } from "../shell/keyboard";
 import styles from "./common.module.css";
 
 type Target = { href: string; label: string; title: string } | null;
@@ -19,8 +20,7 @@ export default function DetailHead({ backHref, backLabel, previous, next, action
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
+      if (arrowsTaken(event.target)) return;
       const go = event.key === "ArrowLeft" ? previous : event.key === "ArrowRight" ? next : null;
       if (!go) return;
       event.preventDefault();

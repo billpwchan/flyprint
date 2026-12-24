@@ -11,7 +11,8 @@ const scratch = await mkdtemp(join(tmpdir(), "flyprint-between-"));
 const entry = join(scratch, "entry.ts");
 await writeFile(entry, `
 export { registerAtlas } from ${JSON.stringify(join(root, "app/lib/atlas.ts"))};
-export { storyOf, staysOf, placesByDay, kmBetweenCodes, dayText } from ${JSON.stringify(join(root, "app/lib/between.ts"))};
+export { storyOf, staysOf, placesByDay, kmBetweenCodes } from ${JSON.stringify(join(root, "app/lib/between.ts"))};
+export { dayText } from ${JSON.stringify(join(root, "app/lib/residence.ts"))};
 export { dayOf } from ${JSON.stringify(join(root, "app/lib/residence.ts"))};
 export { strandsOf } from ${JSON.stringify(join(root, "app/components/pair/shape.ts"))};
 `);

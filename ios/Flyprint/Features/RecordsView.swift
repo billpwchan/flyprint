@@ -56,8 +56,8 @@ struct FootprintTab: View {
   }
 }
 
-// The cities visited (homes aside), each as it looks from above, the most
-// stayed in first; a tap opens the city.
+// The cities, each as it looks from above: homes first, then the most
+// visited; a tap opens the city.
 private struct Cities: View {
   @Environment(Store.self) private var store
   let year: Int?
@@ -65,7 +65,7 @@ private struct Cities: View {
 
   var body: some View {
     let lang = store.lang
-    let places = visited
+    let places = seen
     VStack(alignment: .leading, spacing: 18) {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Text(String(places.count)).font(.display).monospacedDigit()
@@ -82,7 +82,7 @@ private struct Cities: View {
               .aspectRatio(1, contentMode: .fit)
               VStack(alignment: .leading, spacing: 1) {
                 Text(store.cityName(place.metro)).font(.captionStrong).lineLimit(1)
-                Text(lang.t("\(place.trips) 次", "\(place.trips) 次", place.trips == 1 ? "1 trip" : "\(place.trips) trips"))
+                Text(note(place, lang))
                   .font(.micro).monospacedDigit().foregroundStyle(Ink.tertiary)
               }
             }
@@ -94,20 +94,38 @@ private struct Cities: View {
     }
   }
 
-  // Trips that stayed in each city (a connection does not count), excluding
-  // wherever the person lived, newest visit breaking ties.
-  private var visited: [(metro: String, trips: Int, last: String)] {
-    let homes = Set(store.response.homes.map { metroOf($0.code) })
-    var count: [String: (Int, String)] = [:]
+  // Every city a flight took off from or landed in, as the website counts
+  // them: the home now, homes before, places stayed in, places changed at.
+  private struct Seen { let metro: String; let home: Bool?; let trips: Int; let changes: Int; let flights: Int; let last: String }
+
+  private func note(_ place: Seen, _ lang: Lang) -> String {
+    if let home = place.home { return home ? lang.t("常住", "常住", "Home") : lang.t("住过", "住過", "Lived here") }
+    var told: [String] = []
+    if place.trips > 0 { told.append(lang.t("到访 \(place.trips) 次", "到訪 \(place.trips) 次", place.trips == 1 ? "1 visit" : "\(place.trips) visits")) }
+    if place.changes > 0 { told.append(lang.t("转机 \(place.changes) 次", "轉機 \(place.changes) 次", place.changes == 1 ? "1 connection" : "\(place.changes) connections")) }
+    if !told.isEmpty { return told.joined(separator: " · ") }
+    return lang.t("\(place.flights) 段航班", "\(place.flights) 段航班", place.flights == 1 ? "1 flight" : "\(place.flights) flights")
+  }
+
+  private var seen: [Seen] {
+    var trips: [String: Int] = [:], changes: [String: Int] = [:], homes: [String: Bool] = [:]
     for trip in store.trips(in: year) {
-      let here = Set(trip.stays.map(metroOf)).subtracting(homes)
-      for metro in here {
-        let seen = count[metro] ?? (0, "")
-        count[metro] = (seen.0 + 1, max(seen.1, trip.start))
+      // Changing planes somewhere is not a visit, whatever the trip is called.
+      for metro in Set(trip.stays.map(metroOf)) { trips[metro, default: 0] += 1 }
+      for gap in trip.gaps where gap.kind == "connection" { changes[metroOf(gap.at), default: 0] += 1 }
+    }
+    for home in store.response.homes where homes[metroOf(home.code)] != true { homes[metroOf(home.code)] = home.to == nil }
+    var flights: [String: (count: Int, last: String)] = [:]
+    for flight in store.flown where year == nil || flight.year == year {
+      for metro in Set([metroOf(flight.origin), metroOf(flight.destination)]) {
+        let was = flights[metro] ?? (0, "")
+        flights[metro] = (was.count + 1, max(was.last, flight.date))
       }
     }
-    return count.map { (metro: $0.key, trips: $0.value.0, last: $0.value.1) }
-      .sorted { $0.trips != $1.trips ? $0.trips > $1.trips : $0.last > $1.last }
+    func rank(_ place: Seen) -> Int { place.home == true ? 0 : place.home == false ? 1 : place.trips > 0 ? 2 : 3 }
+    return flights
+      .map { Seen(metro: $0.key, home: homes[$0.key], trips: trips[$0.key] ?? 0, changes: changes[$0.key] ?? 0, flights: $0.value.count, last: $0.value.last) }
+      .sorted { (rank($0), -$0.trips, $1.last, $0.metro) < (rank($1), -$1.trips, $0.last, $1.metro) }
   }
 }
 
@@ -193,14 +211,17 @@ private struct Aloft: View {
     let minutes = flights.reduce(0) { $0 + $1.durationMinutes }
     let days = Double(minutes) / 1440
     let night = flights.filter { flight in store.sky(of: flight)?.allDark == true }.count
+    let timed = flights.filter { store.sky(of: $0)?.light.isEmpty == false }.count, lit = timed > 0
+    let aloft = Format.number(Double(Format.hours(minutes: minutes)), lang)
     let columns = hours.count > 1200 ? 48 : 24
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Text(Format.decimal(days, lang)).font(.display).monospacedDigit()
+          Text(Format.roughly(Format.decimal(days, lang), flights.isRough, lang)).font(.display).monospacedDigit()
           Text(lang.t("天在空中", "天在空中", "days in the air")).font(.body).foregroundStyle(Ink.secondary)
         }
-        Text(lang.t("\(Format.number(Double(Format.hours(minutes: minutes)), lang)) 小时，\(night) 班全程夜航", "\(Format.number(Double(Format.hours(minutes: minutes)), lang)) 小時，\(night) 班全程夜航", "\(Format.number(Double(Format.hours(minutes: minutes)), lang)) hours; \(night) in the dark all the way"))
+        Text(night == 0 ? lang.t("\(aloft) 小时", "\(aloft) 小時", "\(aloft) hours")
+          : lang.t("\(aloft) 小时，\(night) 班全程夜航", "\(aloft) 小時，\(night) 班全程夜航", "\(aloft) hours; \(night) \(night == 1 ? "flight" : "flights") in the dark all the way"))
           .font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
       }
       Canvas { context, size in
@@ -214,7 +235,9 @@ private struct Aloft: View {
       }
       .frame(height: gridHeight(columns))
       .accessibilityHidden(true)
-      Text(lang.t("每格是一小时，颜色是那一刻窗外的天色；每行是一天。", "每格是一小時，顏色是那一刻窗外的天色；每行是一天。", "Each square is an hour, coloured by the sky outside at the time; each row is a day."))
+      Text(lit && timed < flights.count ? lang.t("每格是一小时，每行是一天。颜色是那一刻窗外的天色，没记时刻的是灰色。", "每格是一小時，每行是一天。顏色是那一刻窗外的天色，沒記時刻的是灰色。", "Each square is an hour, each row a day. The colour is the sky outside at the time; grey where no time was logged.")
+        : lit ? lang.t("每格是一小时，颜色是那一刻窗外的天色；每行是一天。", "每格是一小時，顏色是那一刻窗外的天色；每行是一天。", "Each square is an hour, coloured by the sky outside at the time; each row is a day.")
+        : lang.t("每格是一小时，每行是一天。补上起飞时刻，就能看到窗外的天色。", "每格是一小時，每行是一天。補上起飛時刻，就能看到窗外的天色。", "Each square is an hour, each row a day. Add departure times to see the sky outside."))
         .font(.micro).foregroundStyle(Ink.tertiary)
     }
     .task(id: flights.count) { hours = skyHours() }
@@ -256,17 +279,20 @@ private struct Superlatives: View {
   var body: some View {
     let lang = store.lang
     let longest = flights.max { $0.durationMinutes < $1.durationMinutes }
-    let route = Dictionary(grouping: flights) { Set([metroOf($0.origin), metroOf($0.destination)]) }.max { $0.value.count < $1.value.count }
+    // Of routes flown equally often, the one flown last.
+    let routes = Dictionary(grouping: flights) { Set([metroOf($0.origin), metroOf($0.destination)]) }
+    let route = routes.max { ($0.value.count, $0.value.last?.date ?? "") < ($1.value.count, $1.value.last?.date ?? "") }
+    let tied = routes.filter { $0.value.count == route?.value.count }.count > 1
     VStack(alignment: .leading, spacing: 22) {
       if let longest {
         record(lang.t("最长的一程", "最長的一程", "Longest flight"),
                "\(store.city(longest.origin)) → \(store.city(longest.destination))",
-               "\(Format.duration(minutes: longest.durationMinutes, lang)) · \(longest.flight) · \(Format.date(longest.date, lang))") {
+               "\(Format.roughly(Format.duration(minutes: longest.durationMinutes, lang), [longest].isRough, lang)) · \(longest.flight) · \(Format.date(longest.date, lang))") {
           open(.flight(longest.id))
         }
       }
       if let route, route.value.count > 1, let sample = route.value.last {
-        record(lang.t("飞得最多的航线", "飛得最多的航線", "Most flown route"),
+        record(tied ? lang.t("飞得最多的航线之一", "飛得最多的航線之一", "One of the most flown routes") : lang.t("飞得最多的航线", "飛得最多的航線", "Most flown route"),
                "\(store.city(sample.origin)) — \(store.city(sample.destination))",
                lang.t("\(route.value.count) 次，从 \(route.value.first!.date.prefix(4)) 年起", "\(route.value.count) 次，從 \(route.value.first!.date.prefix(4)) 年起", "\(route.value.count) times since \(route.value.first!.date.prefix(4))")) {
           open(.flight(sample.id))

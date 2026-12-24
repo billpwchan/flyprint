@@ -37,7 +37,11 @@ enum Fleet {
 
   // 空客 A320 / 空中巴士 A320 / Airbus A320
   static func localModel(_ model: String, _ lang: Lang) -> String {
-    for (maker, names) in [("Airbus", ("空客", "空中巴士", "Airbus")), ("Boeing", ("波音", "波音", "Boeing"))] where model.hasPrefix(maker + " ") {
+    let makers = [
+      ("Airbus", ("空客", "空中巴士", "Airbus")), ("Boeing", ("波音", "波音", "Boeing")), ("Embraer", ("巴航工业", "巴西航空", "Embraer")),
+      ("COMAC", ("商飞", "商飛", "COMAC")), ("Bombardier", ("庞巴迪", "龐巴迪", "Bombardier")), ("McDonnell Douglas", ("麦道", "麥道", "McDonnell Douglas")),
+    ]
+    for (maker, names) in makers where model.hasPrefix(maker + " ") {
       return lang.t(names.0, names.1, names.2) + model.dropFirst(maker.count)
     }
     return model

@@ -9,7 +9,7 @@
 }
 
 .identity h1 {
-  font-size: 30px;
+  font-size: 1.875rem;
   line-height: 1.15;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -17,7 +17,7 @@
 }
 
 .identity p {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-2);
 }
 
@@ -26,7 +26,7 @@
   flex-wrap: wrap;
   gap: 4px 14px;
   margin-top: 14px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
@@ -42,14 +42,74 @@
 
 .sky {
   margin-top: 14px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   text-align: center;
 }
 
+/* The reader's own words, larger than what the page says about the flight. */
+.note {
+  display: block;
+  width: 100%;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+button.note {
+  cursor: text;
+}
+
+.noteAdd {
+  margin: -8px 0 18px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-4);
+  font: 400 0.8125rem/1.6 var(--font);
+  cursor: pointer;
+  transition: color 140ms var(--ease);
+}
+
+.noteAdd:hover {
+  color: var(--ink);
+}
+
+.noteForm {
+  margin: 0 0 26px;
+}
+
+.noteForm textarea {
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: inset 0 -1.5px 0 var(--b);
+  color: var(--ink);
+  font: 400 0.9375rem/1.7 var(--font);
+  resize: vertical;
+  outline: none;
+}
+
+.noteForm textarea::placeholder {
+  color: var(--ink-4);
+}
+
+.noteForm .remove {
+  margin-top: 12px;
+}
+
 .went {
   margin-top: 20px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.65;
   color: var(--ink-2);
 }
@@ -57,7 +117,7 @@
 .profile {
   display: block;
   width: 100%;
-  height: 40px;
+  height: 2.5rem;
   margin-bottom: 12px;
   overflow: visible;
 }
@@ -76,7 +136,7 @@
 
 .clash {
   margin-top: 18px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.6;
   color: #f0b07a;
 }
@@ -108,7 +168,7 @@
 .typeLine {
   display: grid;
   gap: 3px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.6;
   color: var(--ink-3);
 }
@@ -126,14 +186,14 @@
   gap: 3px;
   min-width: 0;
   padding-top: 2px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.6;
   color: var(--ink-3);
 }
 
 .tailText strong {
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 500;
   letter-spacing: 0.06em;
   color: var(--ink);
@@ -158,7 +218,7 @@
 }
 
 .facts dt {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-3);
   line-height: 1.6;
 }
@@ -168,13 +228,13 @@
   gap: 3px;
   margin: 0;
   min-width: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.6;
   color: var(--ink-3);
 }
 
 .people {
-  font-size: 15px;
+  font-size: 0.9375rem;
   justify-items: start;
 }
 
@@ -184,7 +244,7 @@
 
 .primary,
 .primaryLink {
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--ink);
 }
 
@@ -199,7 +259,7 @@
 
 .registration {
   margin-left: 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   letter-spacing: 0.04em;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -224,13 +284,13 @@
 
 .provenance {
   margin-top: 14px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-4);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .identity h1 {
-    font-size: 26px;
+    font-size: 1.625rem;
   }
 
   .facts > div {
@@ -245,7 +305,7 @@
   align-items: baseline;
   gap: 6px 14px;
   margin-top: 28px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-4);
 }
 
@@ -254,7 +314,7 @@
   border: 0;
   background: transparent;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
   transition: color 140ms var(--ease);
 }
@@ -269,13 +329,14 @@
 }
 
 .editing {
+  scroll-margin-top: 12px;
   margin-top: 30px;
   padding-top: 22px;
   box-shadow: inset 0 1px 0 var(--line);
 }
 
 .editTitle {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -298,8 +359,8 @@
 }
 
 .tripImage {
-  width: 44px;
-  height: 44px;
+  width: 2.75rem;
+  height: 2.75rem;
 }
 
 .tripLink > span {
@@ -308,7 +369,7 @@
 }
 
 .tripLink b {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 400;
   color: var(--ink);
   overflow: hidden;
@@ -317,6 +378,19 @@
 }
 
 .tripLink small {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-3);
+}
+
+/* A finger needs more than the words. */
+@media (pointer: coarse) {
+  .remove button {
+    position: relative;
+  }
+
+  .remove button::after {
+    content: "";
+    position: absolute;
+    inset: -12px -7px;
+  }
 }

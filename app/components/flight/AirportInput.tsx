@@ -12,8 +12,8 @@ type Answer = { query: string; found: Match[]; lead: Match | null };
 // A code, a city or an airport's name; suggestions come as the reader types,
 // and the airport a code stands for is named under the field. onPick hears a
 // choice made from the list, after onChange.
-export default function AirportInput({ label, hint = "", value, onChange, onPick, invalid = false, locale, side = "start", focused = false }: {
-  label: string; hint?: string; value: string; onChange: (value: string) => void; onPick?: (code: string) => void; invalid?: boolean; locale: Locale; side?: "start" | "end"; focused?: boolean;
+export default function AirportInput({ label, hint = "", value, onChange, onPick, invalid = false, problem = null, locale, side = "start", focused = false }: {
+  label: string; hint?: string; value: string; onChange: (value: string) => void; onPick?: (code: string) => void; invalid?: boolean; problem?: string | null; locale: Locale; side?: "start" | "end"; focused?: boolean;
 }) {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [open, setOpen] = useState(false);
@@ -91,7 +91,7 @@ export default function AirportInput({ label, hint = "", value, onChange, onPick
         }}
         onKeyDown={onKey}
       />
-      <small>{exact ? (exact.name[index] === exact.city[index] ? exact.name[index] : `${exact.name[index]} · ${exact.city[index]}`) : hint}</small>
+      {problem ? <small role="alert">{problem}</small> : <small>{exact ? (exact.name[index] === exact.city[index] ? exact.name[index] : `${exact.name[index]} · ${exact.city[index]}`) : hint}</small>}
       {listed ? (
         <ul ref={options} className={styles.suggestions} id={list} role="listbox">
           {shown.map((match, position) => (
@@ -105,8 +105,7 @@ export default function AirportInput({ label, hint = "", value, onChange, onPick
             >
               <b>{match.code}</b>
               <span>{match.name[index]}</span>
-              {/* Same-named cities elsewhere (London, Ontario) carry their country. */}
-              <i>{match.country === shown[0].country ? match.city[index] : `${match.city[index]} · ${match.countryName[index]}`}</i>
+              <i>{match.city[index] === match.countryName[index] ? match.city[index] : `${match.city[index]} · ${match.countryName[index]}`}</i>
             </li>
           ))}
         </ul>

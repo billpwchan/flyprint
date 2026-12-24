@@ -1,9 +1,9 @@
 import { allowAttempt } from "../../lib/server/auth";
-import { accept, cancelInvitation, decline, invite, inviteToken, join, setSharing, unlink } from "../../lib/server/links";
+import { accept, cancelInvitation, decline, invite, inviteToken, join, seen, setSharing, unlink } from "../../lib/server/links";
 import { body, fail, json, signedIn, text } from "../../lib/server/http";
 
 // invite { email } · accept { from } · decline { from } · cancel { to } ·
-// unlink { with } · share { with, shares } · token { shares } · join { token, shares, name }
+// unlink { with } · seen { with } · share { with, shares } · token { shares } · join { token, shares, name }
 export const POST = signedIn(async (request, user) => {
   const input = await body<{ action: string; email: string; from: string; to: string; with: string; shares: string; token: string; name: string }>(request);
   // A trial can accept an invite link and run the page it opens; asking others takes an account.
@@ -22,6 +22,7 @@ export const POST = signedIn(async (request, user) => {
     case "decline": decline(user.id, text(input.from, 40)); return json({ ok: true });
     case "cancel": cancelInvitation(user.id, text(input.to, 40)); return json({ ok: true });
     case "unlink": unlink(user.id, text(input.with, 40)); return json({ ok: true });
+    case "seen": seen(user.id, text(input.with, 40)); return json({ ok: true });
     case "share": {
       const shares = input.shares === "all" ? "all" : input.shares === "together" ? "together" : null;
       if (!shares) return fail("action");

@@ -19,7 +19,7 @@ struct TripPager: View {
   }
 
   var body: some View {
-    let ids = store.trips.sorted { $0.start < $1.start }.map(\.id)
+    let ids = store.trips.reversed().map(\.id)
     let index = ids.firstIndex(of: current) ?? 0
     Pager(ids: ids, selection: $current) { id in
       TripPage(id: id, open: open)
@@ -107,11 +107,11 @@ struct TripPage: View {
   private func figures(_ trip: Trip) -> some View {
     let lang = store.lang
     var items: [(String, String)] = []
-    items.append(trip.nights == 0 ? (lang.t("当天", "即日", "Same"), lang.t("往返", "往返", "day")) : (String(trip.nights), lang.t("晚", "晚", trip.nights == 1 ? "night" : "nights")))
+    if cameBack(trip, store) { items.append(trip.nights == 0 ? (lang.t("当天", "即日", "Same"), lang.t("往返", "往返", "day")) : (String(trip.nights), lang.t("晚", "晚", trip.nights == 1 ? "night" : "nights"))) }
     items.append((String(trip.flightIds.count), lang.t("段", "段", trip.flightIds.count == 1 ? "flight" : "flights")))
     items.append((Format.number(trip.km, lang), lang.t("公里", "公里", "km")))
     let hours = max(1, Format.hours(minutes: trip.minutes))
-    items.append((String(hours), lang.t("小时在空中", "小時在空中", hours == 1 ? "hour aloft" : "hours aloft")))
+    items.append((Format.roughly(String(hours), store.legs(of: trip).isRough, lang), lang.t("小时在空中", "小時在空中", hours == 1 ? "hour aloft" : "hours aloft")))
     return FigureRow(items: items).padding(.horizontal, 20)
   }
 }
@@ -174,8 +174,8 @@ struct LegRow: View {
   }
 
   private var times: String {
-    let clock = flight.depart.isEmpty ? "" : "\(flight.depart) → \(flight.arrive)\(flight.arrivalDayOffset > 0 ? " +\(flight.arrivalDayOffset)" : "") · "
-    return "\(flight.flight) · \(clock)\(Format.duration(minutes: flight.durationMinutes, store.lang))"
+    let clock = flight.depart.isEmpty ? "" : "\(flight.depart)\u{00A0}→\u{00A0}\(flight.arrive)\(flight.arrivalDayOffset > 0 ? " +\(flight.arrivalDayOffset)" : "") · "
+    return "\(flight.flight) · \(clock)\(Format.roughly(Format.duration(minutes: flight.durationMinutes, store.lang), [flight].isRough, store.lang))"
   }
 }
 
@@ -253,16 +253,33 @@ struct GapRow: View {
   }
 }
 
+// A trip is named after where it went, a move by the new home, and a flight home on its own by its two ends.
 func tripTitle(_ trip: Trip, _ store: Store) -> String {
+  if trip.kind == "return", let last = store.legs(of: trip).last { return "\(store.city(trip.origin)) → \(store.city(last.destination))" }
   let city = store.city(trip.destination)
   return trip.kind == "move" ? store.lang.t("迁居\(city)", "遷居\(city)", "Moved to \(city)") : city
 }
 
+// Back where it began, wherever that was; as app/lib/titles.ts has it.
+func cameBack(_ trip: Trip, _ store: Store) -> Bool {
+  if trip.kind == "round" { return true }
+  let legs = store.legs(of: trip)
+  guard trip.kind == "oneway", legs.count > 1, let last = legs.last else { return false }
+  return metroOf(last.destination) == metroOf(trip.origin)
+}
+
 func tripFacts(_ trip: Trip, _ store: Store) -> String {
-  let lang = store.lang
-  let nights = trip.nights == 0 ? lang.t("当天", "即日", "Same day") : lang.t("\(trip.nights) 晚", "\(trip.nights) 晚", trip.nights == 1 ? "1 night" : "\(trip.nights) nights")
-  let legs = lang.t("\(trip.flightIds.count) 段", "\(trip.flightIds.count) 段", trip.flightIds.count == 1 ? "1 flight" : "\(trip.flightIds.count) flights")
-  let stays = trip.stays.filter { $0 != trip.destination }.map(store.city)
-  let via = stays.isEmpty ? "" : " · " + lang.t("经", "經", "via ") + stays.joined(separator: lang.isChinese ? "、" : ", ")
-  return "\(nights) · \(legs)\(via)"
+  let lang = store.lang, flights = store.legs(of: trip), back = cameBack(trip, store)
+  let length = back ? (trip.nights == 0 ? lang.t("当天", "即日", "Same day") : lang.t("\(trip.nights) 晚", "\(trip.nights) 晚", trip.nights == 1 ? "1 night" : "\(trip.nights) nights"))
+    : trip.kind == "move" ? "" : lang.t("单程", "單程", "One way")
+  let count = trip.flightIds.count
+  let legs = count > 1 ? lang.t("\(count) 段", "\(count) 段", "\(count) flights") : ""
+  // One that did not end where it began has no round to name, so it says its path.
+  var path: [String] = []
+  for flight in flights { for code in [flight.origin, flight.destination] where path.last.map(metroOf) != metroOf(code) { path.append(code) } }
+  let stays = trip.stays.filter { metroOf($0) != metroOf(trip.destination) && metroOf($0) != metroOf(trip.origin) }.map(store.city)
+  let closed = flights.last.map { metroOf($0.destination) } == metroOf(trip.origin) && trip.kind != "move"
+  let rest = !closed ? (trip.kind != "return" && (count > 1 || trip.kind == "move") ? path.map(store.city).joined(separator: " → ") : "")
+    : stays.isEmpty ? "" : lang.t("还去了", "還去了", "also ") + stays.joined(separator: lang.isChinese ? "、" : ", ")
+  return [length, legs, rest].filter { !$0.isEmpty }.joined(separator: " · ")
 }

@@ -12,9 +12,10 @@ import { EarthLayer } from "./earth";
 import { useLocale } from "../LocaleProvider";
 import { formatDay, formatNumber, ui } from "../../lib/copy";
 import { BASEMAP_MAX_ZOOM, BASEMAP_PROTOCOL, loadBasemapTile } from "../../lib/basemap";
+import { reopen } from "../../lib/fresh";
 import { airportFeatures, bowsOf, sideOf } from "../../lib/network";
 import { palette, toneColor } from "../../lib/palette";
-import { angularDistance, centroid, enclosingCap, fromVector, toVector, type LngLat, type Vec3 } from "../../lib/geo";
+import { angularDistance, centroid, enclosingCap, facing, fromVector, ONE_FACE, toVector, type LngLat, type Vec3 } from "../../lib/geo";
 import { airportsIn, cityOf, coordinatesOf, metroOf } from "../../lib/places";
 import type { Flight } from "../../lib/data";
 import { useArchive, useClock } from "../ArchiveProvider";
@@ -199,6 +200,12 @@ function weightedCenter(list: Flight[]): LngLat {
   return [lng, Math.max(-25, Math.min(38, lat))];
 }
 
+// The face of the globe with the most of these routes on it, kept upright.
+function faceOf(points: LngLat[]): LngLat {
+  const [lng, lat] = fromVector(facing(points.map(toVector)));
+  return [lng, Math.max(-30, Math.min(48, lat))];
+}
+
 type LabelState = { element: HTMLSpanElement; code: string; lngLat: LngLat; narrow: number; wide: number; priority: number };
 type Box = [number, number, number, number];
 type Target = { kind: "airport"; code: string } | { kind: "arc"; arc: Arc };
@@ -212,6 +219,14 @@ const candidates = (x: number, y: number, w: number): { box: Box; side: string }
   { side: "below", box: [x - w / 2, y + 4, x + w / 2, y + LABEL_H + 4] },
 ];
 
+// The menu and the zoom buttons lie on the map: a name under them could not be read, nor could they.
+const coveredBoxes = (host: HTMLElement): Box[] => {
+  const from = host.getBoundingClientRect();
+  return [...document.querySelectorAll("[data-over-map]")].map((element) => element.getBoundingClientRect())
+    .filter((box) => box.width > 0 && box.height > 0)
+    .map((box) => [box.left - from.left, box.top - from.top, box.right - from.left, box.bottom - from.top]);
+};
+
 export default function MapStage() {
   const { scene, preview, inset, moments } = useStage();
   const { locale } = useLocale();
@@ -224,6 +239,7 @@ export default function MapStage() {
   const earthRef = useRef<EarthLayer | null>(null);
   const labels = useRef(new Map<string, LabelState>());
   const placeLabels = useRef<() => void>(() => {});
+  const covered = useRef<Box[] | null>(null);
   const lastCameraKey = useRef<string | null>(null);
   // Whether the reader has turned or zoomed the globe since the scene last framed it.
   const userMoved = useRef(false);
@@ -316,7 +332,7 @@ export default function MapStage() {
           }
         });
         map.on("move", () => placeLabels.current());
-        map.on("resize", () => placeLabels.current());
+        map.on("resize", () => { covered.current = null; placeLabels.current(); });
         const pick = (point: { x: number; y: number }, pad: number): Target | null => {
           const box: [PointLike, PointLike] = [[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]];
           const airport = map.queryRenderedFeatures(box, { layers: ["focus-airports", "airports"] })[0];
@@ -334,8 +350,8 @@ export default function MapStage() {
           const target = pick(event.point, coarse ? 14 : 6);
           if (target) interact.current.open(target);
         });
-      } catch {
-        if (!disposed) setFailed(true);
+      } catch (error) {
+        if (!disposed && !reopen(error)) setFailed(true);
       }
     })();
     const observer = new ResizeObserver(() => mapRef.current?.resize());
@@ -627,6 +643,7 @@ export default function MapStage() {
       label.narrow = (label.element.firstElementChild as HTMLElement).offsetWidth;
     }
 
+    covered.current = null;
     placeLabels.current = () => {
       const width = map.getContainer().clientWidth, height = map.getContainer().clientHeight;
       const edge = insetRef.current;
@@ -645,7 +662,8 @@ export default function MapStage() {
         : angularDistance([center.lng, center.lat], lngLat) > Math.PI * 0.47;
       const inside = (box: Box) => box[0] > edge.left + 10 && box[2] < width - edge.right - 10 && box[1] > edge.top + 6 && box[3] < height - edge.bottom - 6;
       // Emphasized dots are obstacles from the start, so no label covers a stop on the route in view.
-      const placed: Box[] = [];
+      covered.current ??= coveredBoxes(map.getContainer());
+      const placed: Box[] = [...covered.current];
       for (const label of ranked) {
         if (!pinned.has(label.code) && !focusAirports?.has(label.code)) continue;
         if (occludedAt(label.lngLat)) continue;
@@ -692,6 +710,8 @@ export default function MapStage() {
   // Anything drawn can be described; only the reader's own flights open a page.
   const byId = useMemo(() => new Map([...(base ?? []), ...(scene?.focus ?? []), ...(preview ?? [])].map((flight) => [flight.id, flight])), [base, scene?.focus, preview]);
   const own = useMemo(() => new Set(archive.map((flight) => flight.id)), [archive]);
+  const summary = base ? text.summary(formatNumber(base.length, locale), formatNumber(visits.size, locale)) : "";
+  useEffect(() => { if (ready && summary) mapRef.current?.getCanvas().setAttribute("aria-label", summary); }, [ready, summary]);
   const readOnly = !!scene?.readOnly;
   useEffect(() => {
     const n = (value: number) => formatNumber(value, locale);
@@ -777,7 +797,7 @@ export default function MapStage() {
       </div>
       <div ref={tooltip} className={styles.tooltip} data-visible="false" aria-hidden="true" />
       {failed ? <p className={styles.notice}>{text.unsupported}</p> : null}
-      <div className={styles.controls}>
+      <div className={styles.controls} data-over-map="">
         <button type="button" onClick={() => zoomBy(0.8)} aria-label={text.zoomIn} title={text.zoomIn}><Plus aria-hidden="true" /></button>
         <button type="button" onClick={() => zoomBy(-0.8)} aria-label={text.zoomOut} title={text.zoomOut}><Minus aria-hidden="true" /></button>
         <button type="button" onClick={reset} aria-label={text.reset} title={text.reset}><Globe2 aria-hidden="true" /></button>
@@ -802,13 +822,27 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+// Half the frame left for a route, with room for its arcs' rise.
+function reachOf(width: number, height: number, inset: Inset, radius: number) {
+  const { w, h } = visibleFrame(width, height, inset);
+  return (Math.min(w, h) / 2) * 0.76 / (1 + 0.6 * liftOf(radius * 2));
+}
+// As far around as East Asia, in radians; and how much closer such a map is seen, in zoom levels.
+const REGION = 0.62, CLOSER = 1.7;
+
 function moveCamera(map: MapLibreMap, camera: Camera, flights: Flight[], inset: Inset, instant: boolean, travel = 1500) {
   const container = map.getContainer();
   const duration = instant || prefersReducedMotion() ? 0 : travel;
   const padding = inset;
   if (camera.kind === "world") {
-    const center = weightedCenter(camera.around?.length ? camera.around : flights);
-    const zoom = worldZoom(container.clientWidth, container.clientHeight, inset, center[1]);
+    const list = camera.around?.length ? camera.around : flights;
+    const whole = weightedCenter(list), size = [container.clientWidth, container.clientHeight] as const;
+    // A map that stays in one part of the world is looked at from closer, still as a globe.
+    const cap = list.length ? enclosingCap([...airportsIn(list).keys()].map(coordinatesOf)) : null;
+    const near = cap && cap.radius < REGION ? capZoom(Math.max(cap.radius, 0.05), reachOf(...size, inset, cap.radius), size[1], cap.center[1]) : null;
+    const closer = near !== null && near > worldZoom(...size, inset, cap!.center[1]) + 0.1;
+    const center = closer ? cap!.center : whole, world = worldZoom(...size, inset, center[1]);
+    const zoom = closer ? Math.min(near, world + CLOSER) : world;
     // Turning the globe in place reads better as a glide than as a fly-over.
     if (Math.abs(map.getZoom() - zoom) < 0.4) map.easeTo({ center, zoom, padding, duration: duration ? Math.min(duration, 1100) : 0, easing: easeOut, essential: false });
     else map.flyTo({ center, zoom, padding, duration, curve: 1.2, essential: false });
@@ -817,10 +851,9 @@ function moveCamera(map: MapLibreMap, camera: Camera, flights: Flight[], inset: 
   if (!camera.points.length) return;
   // Frame the smallest cap around the route, with room for the arcs' rise.
   const cap = enclosingCap(camera.points);
-  const { w, h } = visibleFrame(container.clientWidth, container.clientHeight, inset);
-  const reach = (Math.min(w, h) / 2) * 0.76 / (1 + 0.6 * liftOf(cap.radius * 2));
-  const fitted = capZoom(Math.max(cap.radius, 0.002), reach, container.clientHeight, cap.center[1]);
-  const center = fitted === null && camera.anchor ? camera.anchor : cap.center;
+  const reach = reachOf(container.clientWidth, container.clientHeight, inset, cap.radius);
+  const fitted = cap.radius < ONE_FACE ? capZoom(Math.max(cap.radius, 0.002), reach, container.clientHeight, cap.center[1]) : null;
+  const center = fitted !== null ? cap.center : camera.anchor ?? faceOf(camera.points);
   // Zoom keeps the globe one size only for the latitude it was worked out at.
   const world = worldZoom(container.clientWidth, container.clientHeight, inset, center[1]);
   const zoom = fitted === null ? world : Math.max(world, Math.min(fitted, camera.maxZoom ?? 6.5));

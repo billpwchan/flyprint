@@ -1,8 +1,8 @@
 import { compareText, type Flight } from "./data";
 import { summarize, cityPairs, type Summary } from "./insights";
-import { citiesIn, type City } from "./footprint";
-import { metroOf } from "./places";
-import type { Trip } from "./trips";
+import { citiesIn, firstVisits } from "./footprint";
+import { oldestFirst } from "./order";
+import { comingsOf, inYear, type Coming, type Trip } from "./trips";
 
 export type Month = { month: number; flights: Flight[] };
 export type Ranked = { name: string; count: number; flights: Flight[] };
@@ -14,7 +14,7 @@ export type YearReport = {
   cities: number;
   months: Month[];
   busiest: Month | null;
-  newCities: City[];
+  newCities: Coming[];
   topPair: { a: string; b: string; count: number; ids: string[] } | null;
   longest: Flight | null;
   airlines: Ranked[];
@@ -24,8 +24,6 @@ export type YearReport = {
   // Where the year's trips went, most visited first; the year is named by these places.
   destinations: string[];
 };
-
-const ascending = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart);
 
 function rank(list: Flight[], key: (flight: Flight) => string | undefined): Ranked[] {
   const groups = new Map<string, Ranked>();
@@ -40,39 +38,33 @@ function rank(list: Flight[], key: (flight: Flight) => string | undefined): Rank
   return [...groups.values()].sort((a, b) => b.count - a.count || compareText(a.name, b.name));
 }
 
-// Places a set of trips went to, ordered by how many trips reached them and then by first visit.
-export function destinationsOf(trips: Trip[]) {
-  const counts = new Map<string, { code: string; count: number; first: string }>();
-  for (const trip of [...trips].sort((a, b) => a.start.localeCompare(b.start))) {
-    if (trip.kind === "return") continue;
-    // Where it stayed, once a trip; on a move, the new home too.
-    for (const metro of new Set([...trip.stays, ...(trip.kind === "move" ? [trip.destination] : [])].map(metroOf))) {
-      const code = [...trip.stays, trip.destination].find((item) => metroOf(item) === metro)!;
-      const entry = counts.get(metro) ?? { code, count: 0, first: trip.start };
-      entry.count++;
-      counts.set(metro, entry);
-    }
+// Places a set of trips went to, ordered by how many trips reached them and
+// then by first visit. within: only the ones reached on such a day.
+export function destinationsOf(trips: Trip[], within: (date: string) => boolean = () => true) {
+  const counts = new Map<string, Coming & { count: number }>();
+  for (const coming of trips.flatMap(comingsOf).filter((entry) => within(entry.date)).sort((a, b) => a.date.localeCompare(b.date))) {
+    const entry = counts.get(coming.metro);
+    if (entry) entry.count++; else counts.set(coming.metro, { ...coming, count: 1 });
   }
-  return [...counts.values()].sort((a, b) => b.count - a.count || a.first.localeCompare(b.first)).map((entry) => entry.code);
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.date.localeCompare(b.date)).map((entry) => entry.code);
 }
 
 // `scope` is every flight in view, so "first time" means first in the whole archive, not in the year.
 export function yearReport(scope: Flight[], year: number, scopeTrips: Trip[]): YearReport {
-  const flights = scope.filter((flight) => flight.year === year).sort(ascending);
+  const flights = scope.filter((flight) => flight.year === year).sort(oldestFirst);
   const months: Month[] = Array.from({ length: 12 }, (_, index) => ({ month: index + 1, flights: [] }));
   for (const flight of flights) months[Number(flight.date.slice(5, 7)) - 1].flights.push(flight);
   const busiest = months.reduce<Month | null>((best, month) => !best || month.flights.length > best.flights.length ? month : best, null);
-  const everCities = citiesIn(scope);
-  const yearCities = citiesIn(flights);
-  const newCities = [...yearCities.keys()].map((metro) => everCities.get(metro)!).filter((city) => city.first.startsWith(String(year))).sort((a, b) => a.first.localeCompare(b.first));
-  const trips = scopeTrips.filter((trip) => trip.year === year);
+  const during = (date: string) => date.startsWith(String(year));
+  const newCities = firstVisits(scopeTrips).filter((coming) => during(coming.date));
+  const trips = scopeTrips.filter((trip) => inYear(trip, year));
   const known = flights.filter((flight) => flight.aircraft?.model);
   const [topPair, nextPair] = cityPairs(flights);
   return {
     year,
     flights,
     summary: summarize(flights),
-    cities: yearCities.size,
+    cities: citiesIn(flights).size,
     months,
     busiest: busiest && busiest.flights.length > 1 ? busiest : null,
     newCities,
@@ -82,6 +74,6 @@ export function yearReport(scope: Flight[], year: number, scopeTrips: Trip[]): Y
     aircraft: rank(known, (flight) => flight.aircraft?.model),
     aircraftKnown: known.length,
     trips,
-    destinations: destinationsOf(trips),
+    destinations: destinationsOf(trips, during),
   };
 }

@@ -31,14 +31,14 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 58px;
+  height: 3.625rem;
   padding: 0 14px 0 18px;
 }
 
 .field > svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 1.125rem;
+  height: 1.125rem;
   color: var(--ink-3);
   stroke-width: 1.8;
 }
@@ -51,7 +51,7 @@
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 17px;
+  font-size: 1.0625rem;
   outline: none;
 }
 
@@ -61,14 +61,14 @@
 
 .close {
   flex: none;
-  height: 28px;
+  height: 1.75rem;
   padding: 0 10px;
   border: 0;
   border-radius: 7px;
   background: var(--fill);
   color: var(--ink-3);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
   transition: color 140ms var(--ease), background-color 140ms var(--ease);
 }
@@ -88,7 +88,7 @@
 
 .group h3 {
   padding: 12px 10px 6px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -119,30 +119,30 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 7px;
   background: var(--fill);
   color: var(--ink-3);
 }
 
 .icon svg {
-  width: 15px;
-  height: 15px;
+  width: 0.9375rem;
+  height: 0.9375rem;
   stroke-width: 1.8;
 }
 
 /* A city or trip shows its place from above, as in the app's search. */
 .place {
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 7px !important;
   color: var(--ink-3);
 }
 
 .place svg {
-  width: 15px;
-  height: 15px;
+  width: 0.9375rem;
+  height: 0.9375rem;
   stroke-width: 1.8;
 }
 
@@ -163,7 +163,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   color: inherit;
 }
@@ -172,7 +172,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -180,7 +180,7 @@
 .empty {
   padding: 28px 12px;
   text-align: center;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-3);
 }
 
@@ -189,7 +189,7 @@
   display: flex;
   gap: 18px;
   padding: 10px 18px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-4);
 }
 
@@ -202,13 +202,13 @@
 .hints kbd {
   display: inline-grid;
   place-items: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: 1.125rem;
+  height: 1.125rem;
   padding: 0 4px;
   border-radius: 4px;
   background: var(--fill-2);
   font: inherit;
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
 }
 
@@ -228,7 +228,7 @@
   from { opacity: 0; transform: translateY(-8px) scale(0.985); }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .backdrop {
     padding: calc(10px + env(safe-area-inset-top)) 10px 10px;
   }
@@ -239,7 +239,7 @@
   }
 
   .field {
-    height: 54px;
+    height: 3.375rem;
     padding-left: 14px;
   }
 

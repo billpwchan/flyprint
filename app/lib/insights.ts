@@ -1,5 +1,6 @@
 import type { Flight } from "./data";
 import { EARTH_CIRCUMFERENCE_KM } from "./geo";
+import { oldestFirst } from "./order";
 import { airportsIn, countriesIn, metroOf } from "./places";
 
 export type Summary = {
@@ -18,13 +19,15 @@ export type YearCount = { year: number; count: number; km: number };
 export type Insights = {
   summary: Summary;
   years: YearCount[];
-  latest: { year: number; count: number; previous: YearCount | null; peak: YearCount } | null;
+  latest: { year: number; count: number; previous: YearCount | null; peak: YearCount; tied: number } | null;
   topPairs: { a: string; b: string; count: number; ids: string[] }[];
   longest: Flight | null;
   firsts: { year: number; airports: string[]; ids: string[] } | null;
 };
 
-const ascending = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart);
+// Time in the air is only "about" where a good part of it was worked out from the distance.
+const airborne = (flights: Flight[]) => flights.reduce((sum, flight) => sum + (flight.durationMinutes || 0), 0);
+export const isRough = (flights: Flight[]) => airborne(flights.filter((flight) => flight.timeSource === "estimated")) > airborne(flights) * 0.05;
 
 export function summarize(list: Flight[]): Summary {
   const km = list.reduce((sum, flight) => sum + flight.km, 0);
@@ -70,7 +73,7 @@ export function buildInsights(list: Flight[]): Insights {
   const peak = years.reduce<YearCount | null>((best, year) => !best || year.count > best.count ? year : best, null);
   const previous = latestYear ? years.find((year) => year.year === latestYear.year - 1) ?? null : null;
 
-  const ordered = [...list].sort(ascending);
+  const ordered = [...list].sort(oldestFirst);
   const seen = new Set<string>();
   const firstVisitYear = new Map<string, number>();
   for (const flight of ordered) {
@@ -85,7 +88,7 @@ export function buildInsights(list: Flight[]): Insights {
   return {
     summary: summarize(list),
     years,
-    latest: latestYear && peak ? { year: latestYear.year, count: latestYear.count, previous, peak } : null,
+    latest: latestYear && peak ? { year: latestYear.year, count: latestYear.count, previous, peak, tied: years.filter((year) => year.count === peak.count).length } : null,
     topPairs: cityPairs(list).slice(0, 4),
     longest: list.reduce<Flight | null>((best, flight) => !best || flight.km > best.km ? flight : best, null),
     firsts: firstsYear && firstAirports.length && firstVisitYear.size > firstAirports.length ? { year: firstsYear, airports: firstAirports, ids: firstIds } : null,

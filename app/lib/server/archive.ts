@@ -6,6 +6,7 @@ import { toneBeside } from "../palette";
 import { storyOf } from "../between";
 import { hasLanded } from "../plan";
 import { buildTrips } from "../trips";
+import { interleaved, numbered } from "../order";
 import { clashesOf } from "./clash";
 import { draftWaiting } from "./imports";
 // Loaded with the pages, so that failed reads are taken up again whether or not anyone imports.
@@ -22,22 +23,22 @@ import { actingFor, adminOf, pageCookies } from "./admin/access";
 import { findings } from "./admin/audit";
 import { statedHomes, withHomes } from "./homes";
 import "./derive";
-import { linkBetween, linksOf, waitingFor, type Linked } from "./links";
+import { answeredFor, linkBetween, linksOf, waitingFor, type Linked } from "./links";
 
 type Row = {
   id: string; date: string; flight: string; airline: string; origin: string; destination: string; depart: string; arrive: string;
-  arrival_day_offset: number; duration_minutes: number; time_source: string; km: number; seat: string; cabin: string;
+  arrival_day_offset: number; duration_minutes: number; time_source: string; km: number; seat: string; cabin: string; note: string | null;
   aircraft: string | null; operation: string | null;
 };
 
 const parse = <T,>(value: string | null): T | undefined => { if (!value) return undefined; try { return JSON.parse(value) as T; } catch { return undefined; } };
 
 export function recordsOf(userId: string): FlightRecord[] {
-  const rows = database().prepare("SELECT id, date, flight, airline, origin, destination, depart, arrive, arrival_day_offset, duration_minutes, time_source, km, seat, cabin, aircraft, operation FROM flights WHERE user_id = ?").all(userId) as Row[];
+  const rows = database().prepare("SELECT id, date, flight, airline, origin, destination, depart, arrive, arrival_day_offset, duration_minutes, time_source, km, seat, cabin, note, aircraft, operation FROM flights WHERE user_id = ?").all(userId) as Row[];
   return rows.map((row) => ({
     id: row.id, date: row.date, flight: row.flight, airline: row.airline, origin: row.origin, destination: row.destination,
     depart: row.depart, arrive: row.arrive, arrivalDayOffset: row.arrival_day_offset, durationMinutes: row.duration_minutes,
-    timeSource: row.time_source as TimeSource, km: row.km, seat: row.seat, cabin: row.cabin,
+    timeSource: row.time_source as TimeSource, km: row.km, seat: row.seat, cabin: row.cabin, note: row.note ?? "",
     aircraft: parse<Aircraft>(row.aircraft), operation: parse<FlightOperation>(row.operation),
   }));
 }
@@ -76,6 +77,7 @@ const toFlight = (record: FlightRecord, asOf: number, extra: Partial<Flight> = {
   if (flight.arriveAt === undefined) delete flight.arriveAt;
   if (!record.seat) delete flight.seat;
   if (!record.cabin) delete flight.cabin;
+  if (!record.note) delete flight.note;
   if (!flight.with?.length) delete flight.with;
   if (!flight.clash) delete flight.clash;
   return flight;
@@ -100,12 +102,17 @@ const landedPairs = (pairs: Map<string, string>, flights: Flight[], asOf: number
   return [...pairs.keys()].filter((id) => !ahead.has(id)).length;
 };
 
-const newestFirst = (a: Flight, b: Flight) => b.date.localeCompare(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
 function withAtlas<T extends { flights: Flight[]; homes?: StatedHome[] }>(value: T) {
   const archive = { ...value, ...atlasFor(value.flights, value.homes) };
   registerAtlas(archive);
   return archive;
+}
+
+// In the order flown, newest first, each with its place in it. Where a time is
+// missing the places decide, so their positions come first.
+function inFlownOrder(flights: Flight[]) {
+  registerAtlas(atlasFor(flights));
+  return numbered(flights).reverse();
 }
 
 // Which home each flight left from and led to. Two airports are near each
@@ -131,10 +138,10 @@ function archiveFor(owner: Person, mine: FlightRecord[], links: { linked: Linked
     return { linked, pairs };
   });
   const clashes = clashesOf(mine);
-  const flights = atHome(mine.map((logged) => {
+  const flights = atHome(inFlownOrder(mine.map((logged) => {
     const { record, flown, departAt, arriveAt } = join(logged);
     return toFlight(record, asOf, { with: marks.get(record.id), clash: clashes.get(record.id), ...(flown ? { flown } : {}) }, { departAt, arriveAt });
-  }).sort(newestFirst), homes);
+  })), homes);
   const summaries = paired.map(({ linked, pairs }) => linkOf(owner, linked, landedPairs(pairs, flights, asOf)));
   return withAtlas({ owner, links: summaries, flights, asOf, ...(homes.length ? { homes } : {}) });
 }
@@ -145,12 +152,11 @@ function pairFor(owner: Person, mine: FlightRecord[], linked: Linked, theirs: Fl
   const pairs = sharedFlights(mine, theirs);
   const matched = new Set(pairs.values());
   const overlay = linked.mine === "all" && linked.theirs === "all";
-  const flights = [
-    ...mine.filter((record) => pairs.has(record.id)).map((record) => toFlight(record, asOf, { side: "both" })),
-    ...(overlay ? mine.filter((record) => !pairs.has(record.id)).map((record) => toFlight(record, asOf, { side: "me" })) : []),
-    ...(overlay ? theirs.filter((record) => !matched.has(record.id)).map((record) => theirFlight(record, asOf)) : []),
-  ].sort(newestFirst);
-  const { places, carriers, countries } = withAtlas({ flights });
+  const both = mine.filter((record) => pairs.has(record.id)).map((record) => toFlight(record, asOf, { side: "both" }));
+  const flightsOfMine = overlay ? mine.filter((record) => !pairs.has(record.id)).map((record) => toFlight(record, asOf, { side: "me" })) : [];
+  const flightsOfTheirs = overlay ? theirs.filter((record) => !matched.has(record.id)).map((record) => theirFlight(record, asOf)) : [];
+  const { places, carriers, countries } = withAtlas({ flights: [...both, ...flightsOfMine, ...flightsOfTheirs] });
+  const flights = interleaved([...both, ...flightsOfMine], [...both, ...flightsOfTheirs]).reverse();
   // Each one's homes, in their own words where they gave them, divide their
   // days; neither the homes nor the words are sent.
   const flown = flights.filter((flight) => hasLanded(flight, asOf));
@@ -193,9 +199,9 @@ export function sharedArchive(slug: string): Archive | null {
   const owner = database().prepare("SELECT id, name, label, tone FROM users WHERE share = ?").get(slug) as Pick<User, "id" | "name" | "label" | "tone"> | undefined;
   if (!owner) return null;
   const asOf = Date.now();
-  const flights = recordsOf(owner.id)
-    .map((record) => toFlight({ ...record, id: `s:${record.id}`, seat: "", cabin: "", operation: undefined }, asOf))
-    .filter((flight) => flight.arriveAt === undefined)
+  const flights = inFlownOrder(recordsOf(owner.id)
+    .map((record) => toFlight({ ...record, id: `s:${record.id}`, seat: "", cabin: "", note: "", operation: undefined }, asOf))
+    .filter((flight) => flight.arriveAt === undefined))
     .map((flight): Flight => {
       const open: Flight = { ...flight };
       delete open.departAt;
@@ -204,8 +210,7 @@ export function sharedArchive(slug: string): Archive | null {
         delete open.aircraft.registration;
       }
       return open;
-    })
-    .sort(newestFirst);
+    });
   return withAtlas({ owner: personOf(owner), links: [], flights, asOf, portrait: portraitOf(atHome(flights, statedHomes(owner.id))) });
 }
 // What a public page draws beside the routes. Only round trips are listed: a
@@ -234,7 +239,7 @@ export function pairOf(user: User | null, otherId: string): Pair | null {
 }
 
 export function viewerOf(user: User): Viewer {
-  return { id: user.id, name: user.name, email: user.email, label: user.label, invites: waitingFor(user.id), draft: draftWaiting(user.id), trial: user.guest ? guestDaysLeft(user) : null };
+  return { id: user.id, name: user.name, email: user.email, label: user.label, invites: waitingFor(user.id), answered: answeredFor(user.id), draft: draftWaiting(user.id), trial: user.guest ? guestDaysLeft(user) : null };
 }
 
 // What this request renders: the signed-in reader's archive, or the sample.

@@ -1,11 +1,12 @@
 "use client";
 
+import { Fragment } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { Flight } from "../../lib/data";
 import type { Locale } from "../../lib/i18n";
-import { summarize } from "../../lib/insights";
-import { formatNumber } from "../../lib/copy";
+import { isRough, summarize } from "../../lib/insights";
+import { formatNumber, roughly } from "../../lib/copy";
 import styles from "./ScopeFigures.module.css";
 
 const t = (locale: Locale, hans: string, hant: string, en: string) => locale === "en" ? en : locale === "zh-Hant" ? hant : hans;
@@ -19,11 +20,11 @@ export function scopeLine(list: Flight[], locale: Locale) {
   const distance = locale !== "en" && summary.km >= 10_000
     ? `${one(summary.km / 10_000, locale)} ${t(locale, "万公里", "萬公里", "")}`
     : `${formatNumber(summary.km, locale)} ${t(locale, "公里", "公里", "km")}`;
-  const aloft = hours >= 48
+  const aloft = roughly(hours >= 48
     ? t(locale, `${one(hours / 24, locale)} 天在空中`, `${one(hours / 24, locale)} 天在空中`, `${one(hours / 24, locale)} days in the air`)
-    : t(locale, `${Math.round(hours)} 小时在空中`, `${Math.round(hours)} 小時在空中`, `${Math.round(hours)} hours in the air`);
+    : t(locale, `${Math.round(hours)} 小时在空中`, `${Math.round(hours)} 小時在空中`, `${Math.round(hours)} ${Math.round(hours) === 1 ? "hour" : "hours"} in the air`), isRough(list), locale);
   const countries = formatNumber(summary.countries, locale);
-  const places = t(locale, `${countries} 个国家和地区`, `${countries} 個國家和地區`, summary.countries === 1 ? "1 country" : `${countries} countries`);
+  const places = t(locale, `${countries} 个国家和地区`, `${countries} 個國家和地區`, summary.countries === 1 ? "1 country" : `${countries} countries and regions`);
   return [distance, aloft, places].join(" · ");
 }
 
@@ -40,7 +41,7 @@ export default function ScopeFigures({ flights, locale, year, href, action }: { 
         <span>{t(locale, "次飞行", "次飛行", flights.length === 1 ? "flight" : "flights")}</span>
         {href ? <ChevronRight aria-hidden="true" className={styles.chevron} /> : null}
       </h1>
-      <span className={styles.line}>{scopeLine(flights, locale)}</span>
+      <span className={styles.line}>{scopeLine(flights, locale).split(" · ").map((part, index, all) => <Fragment key={part}><span>{part}{index < all.length - 1 ? " ·" : ""}</span>{" "}</Fragment>)}</span>
     </>
   );
   return (

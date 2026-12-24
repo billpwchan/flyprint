@@ -123,3 +123,29 @@ export function bowedTrack(from: LngLat, to: LngLat, bow: number): Vec3[] {
   }
   return track;
 }
+
+// Wider than this and points no longer fit on one face of the globe: a camera
+// that kept them all in view would look at the far side, with every city on the rim.
+export const ONE_FACE = 1.12;
+
+// Where to look at flights too spread out for one face: of all the ways the
+// globe could turn, the one that has the most of their length facing the
+// reader rather than edge-on. weights: how much each point stands for.
+export function facing(points: Vec3[], weights: number[] = []): Vec3 {
+  const seen = (c: Vec3) => points.reduce((sum, p, index) => sum + (weights[index] ?? 1) * Math.max(0, p[0] * c[0] + p[1] * c[1] + p[2] * c[2]) ** 2, 0);
+  const step = Math.max(1, Math.floor(points.length / 60));
+  let best: Vec3 = [0, 0, 1], most = -1;
+  for (let index = 0; index < points.length; index += step) {
+    const score = seen(points[index]);
+    if (score > most) { most = score; best = points[index]; }
+  }
+  // From the best of the points themselves, towards the middle of what it sees.
+  for (let round = 0; round < 24; round++) {
+    const next: Vec3 = [0, 0, 0];
+    points.forEach((p, index) => { const share = (weights[index] ?? 1) * Math.max(0, p[0] * best[0] + p[1] * best[1] + p[2] * best[2]); for (let axis = 0; axis < 3; axis++) next[axis] += p[axis] * share; });
+    const length = Math.hypot(...next);
+    if (length < 1e-9) break;
+    best = [next[0] / length, next[1] / length, next[2] / length];
+  }
+  return best;
+}

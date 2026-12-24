@@ -1,5 +1,6 @@
 import type { Flight } from "./data";
 import { aircraftType } from "./aircraft/catalog";
+import { inOrder, oldestFirst } from "./order";
 import { countryOf, metroOf } from "./places";
 
 // Flights still ahead: booked, boarding or in the air. A flight counts as
@@ -10,12 +11,10 @@ export type Clock = { now: number; today: string };
 export const hasLanded = (flight: Flight, now: number) => flight.arriveAt === undefined || flight.arriveAt <= now;
 export const isAirborne = (flight: Flight, now: number) => !hasLanded(flight, now) && flight.departAt !== undefined && flight.departAt <= now;
 
-const soonestFirst = (a: Flight, b: Flight) => (a.departAt ?? a.arriveAt ?? 0) - (b.departAt ?? b.arriveAt ?? 0) || a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart);
-
 // The landed flights keep the archive's own array when nothing is ahead, so
 // whatever is worked out per archive stays worked out.
 export function splitFlights(flights: Flight[], now: number) {
-  const ahead = flights.filter((flight) => !hasLanded(flight, now)).sort(soonestFirst);
+  const ahead = flights.filter((flight) => !hasLanded(flight, now)).sort(oldestFirst);
   return { landed: ahead.length ? flights.filter((flight) => hasLanded(flight, now)) : flights, ahead };
 }
 
@@ -26,7 +25,6 @@ export function progressOf(flight: Flight, now: number) {
   return Math.min(1, (now - flight.departAt) / Math.max(60_000, flight.arriveAt! - flight.departAt));
 }
 
-const oldestFirst = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart) || a.id.localeCompare(b.id);
 const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const arrivalDay = (flight: Flight) => addDays(flight.date, flight.arrivalDayOffset ?? 0);
 
@@ -39,9 +37,9 @@ export type Together =
 // sides' flights: a flight they both booked, or each landing in one city,
 // away from either one's home, while the other is still there.
 export function nextTogether(flights: Flight[], clock: Clock, isHome: (code: string, date: string) => boolean): Together | null {
-  const shared = flights.filter((flight) => flight.side === "both" && !hasLanded(flight, clock.now)).sort(soonestFirst)[0];
+  const shared = flights.filter((flight) => flight.side === "both" && !hasLanded(flight, clock.now)).sort(oldestFirst)[0];
   let best: Together | null = shared ? { kind: "flight", date: shared.date, flight: shared } : null;
-  const sideOf = (side: "me" | "them") => flights.filter((flight) => flight.side === side || flight.side === "both").sort(oldestFirst);
+  const sideOf = (side: "me" | "them") => inOrder(flights.filter((flight) => flight.side === side || flight.side === "both"));
   const mine = sideOf("me"), theirs = sideOf("them");
   // Each landing away, with the day it ends: the next flight, from wherever it
   // leaves (a trip may go on by land); after the last one, a few weeks at most.
@@ -100,8 +98,9 @@ export type First =
   | { kind: "farthest" };
 
 // What this flight will do for the first time, measured against every flight
-// before it, flown or booked earlier.
-export function firstsOf(flight: Flight, before: Flight[]): First[] {
+// before it, flown or booked earlier. passing: only changing planes there, or
+// flying home, which is no first time anywhere.
+export function firstsOf(flight: Flight, before: Flight[], passing = false): First[] {
   const countries = new Set<string>(), metros = new Set<string>(), airlines = new Set<string>(), types = new Set<string>();
   let farthest = 0;
   for (const other of before) {
@@ -113,7 +112,8 @@ export function firstsOf(flight: Flight, before: Flight[]): First[] {
   if (!before.length) return [];
   const firsts: First[] = [];
   const country = countryOf(flight.destination);
-  if (country && !countries.has(country)) firsts.push({ kind: "country", code: country });
+  if (passing) { /* nowhere new */ }
+  else if (country && !countries.has(country)) firsts.push({ kind: "country", code: country });
   else if (!metros.has(metroOf(flight.destination))) firsts.push({ kind: "city", code: flight.destination });
   if (flight.airline && !airlines.has(flight.airline)) firsts.push({ kind: "airline", code: flight.airline });
   const icao = flight.aircraft?.icao?.toUpperCase();

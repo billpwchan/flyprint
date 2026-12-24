@@ -98,7 +98,7 @@ struct AheadActions: View {
         }
       }
       Text(refused
-           ? lang.t("通知没有打开。可以在 iPhone 的「设置 → 通知 → 航迹」里打开。", "通知沒有打開。可以在 iPhone 的「設定 → 通知 → 航跡」裏打開。", "Notifications are off for Flyprint; turn them on in the iPhone's Settings.")
+           ? lang.t("通知没有打开。可以在 iPhone 的「设置 → 通知 → 航迹」里打开。", "通知沒有打開。可以在 iPhone 的「設定 → 通知 → 航跡」裡打開。", "Notifications are off for Flyprint; turn them on in the iPhone's Settings.")
            : lang.t("每段未来航班起飞前 24 小时提醒值机，起飞前 2 到 3 小时提醒出发。", "每段未來航班起飛前 24 小時提醒登記，起飛前 2 至 3 小時提醒出發。", "For every flight ahead: check-in 24 hours before, and when to leave 2 to 3 hours before."))
         .font(.micro).foregroundStyle(refused ? Palette.warning : Ink.tertiary)
         .fixedSize(horizontal: false, vertical: true)

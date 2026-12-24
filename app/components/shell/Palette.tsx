@@ -9,20 +9,23 @@ import { yearCounts } from "../../lib/insights";
 import { citiesIn } from "../../lib/footprint";
 import { searchCities, searchFlights, searchTrips, tokensOf } from "../../lib/search";
 import { cityOf, countryName, countryOf, metroOf } from "../../lib/places";
-import { carrierName } from "../../lib/i18n";
+import { carrierName, type Locale } from "../../lib/i18n";
 import { formatDay, formatNumber, formatTripRange, ui } from "../../lib/copy";
 import { tripTitle } from "../../lib/titles";
 import { useLocale } from "../LocaleProvider";
 import { planUi } from "../../lib/copy-plan";
+import { fleetUi } from "../../lib/copy-fleet";
+import { newestFirst } from "../../lib/order";
 import { useArchive, useViewer } from "../ArchiveProvider";
 import { accountUi } from "../../lib/copy-account";
 import { useStage } from "../stage/StageContext";
 import CarrierMark from "../CarrierMark";
+import { keepInside } from "./keyboard";
 import styles from "./Palette.module.css";
 
-const newestFirst = (a: Flight, b: Flight) => b.date.localeCompare(a.date) || b.depart.localeCompare(a.depart);
+const LOCALES: Locale[] = ["zh-Hans", "zh-Hant", "en"];
 
-type Item = { key: string; kind: "year" | "city" | "trip" | "flight" | "import" | "account"; href: string; title: string; detail: string; flights: Flight[]; airline?: string; place?: string };
+type Item = { key: string; kind: "year" | "city" | "airline" | "trip" | "flight" | "all" | "import" | "account"; href: string; title: string; detail: string; flights: Flight[]; airline?: string; place?: string };
 type Group = { title: string; items: Item[] };
 
 // One field for everything in the archive: a year, a city, a trip, a flight.
@@ -38,6 +41,11 @@ export default function Palette({ onClose, onGo }: { onClose: () => void; onGo: 
   const trips = useMemo(() => buildTrips(all).filter(isAway), [all]);
   const waiting = useMemo(() => new Set(ahead.map((flight) => flight.id)), [ahead]);
   const cities = useMemo(() => citiesIn(list), [list]);
+  const airlines = useMemo(() => {
+    const by = new Map<string, Flight[]>();
+    for (const flight of list) if (flight.airline) by.set(flight.airline, [...(by.get(flight.airline) ?? []), flight]);
+    return by;
+  }, [list]);
   const years = useMemo(() => yearCounts(list), [list]);
   const viewer = useViewer();
   const field = useRef<HTMLInputElement>(null);
@@ -48,7 +56,7 @@ export default function Palette({ onClose, onGo }: { onClose: () => void; onGo: 
     const tripItem = (trip: (typeof trips)[number]): Item => ({ key: `trip:${trip.id}`, kind: "trip", href: `/trips/${encodeURIComponent(trip.id)}`, title: tripTitle(trip, locale), detail: formatTripRange(trip.start, trip.end, locale), flights: trip.flights, place: trip.destination });
     const cityItem = (code: string): Item => {
       const metro = metroOf(code), city = cities.get(metro);
-      return { key: `city:${metro}`, kind: "city", href: `/places/${encodeURIComponent(metro)}`, title: cityOf(code, locale), detail: [countryName(countryOf(code), locale), city ? text.units.flights(n(city.arrivals)) : ""].filter(Boolean).join(" · "), flights: city?.flights ?? [], place: code };
+      return { key: `city:${metro}`, kind: "city", href: `/places/${encodeURIComponent(metro)}`, title: cityOf(code, locale), detail: [countryName(countryOf(code), locale), city ? text.units.flights(n(city.flights.length)) : ""].filter(Boolean).join(" · "), flights: city?.flights ?? [], place: code };
     };
     const tokens = tokensOf(query);
     const words = accountUi[locale];
@@ -74,26 +82,33 @@ export default function Palette({ onClose, onGo }: { onClose: () => void; onGo: 
       return [{ title: planUi[locale].ahead, items: coming }, { title: text.search.recent, items: recent }, { title: text.search.cities, items: top }, actionGroup].filter((group) => group.items.length);
     }
     const yearItems: Item[] = years
-      .filter((entry) => tokens.length === 1 && /^\d{2,4}$/.test(tokens[0]) && String(entry.year).includes(tokens[0]))
+      .filter((entry) => tokens.length === 1 && /^\d{2,4}年?$/.test(tokens[0]) && String(entry.year).includes(tokens[0].replace("年", "")))
       .reverse()
       .slice(0, 3)
       .map((entry) => ({ key: `year:${entry.year}`, kind: "year", href: `/?year=${entry.year}`, title: text.meta.years(entry.year), detail: text.units.flights(n(entry.count)), flights: list.filter((flight) => flight.year === entry.year) }));
     const cityItems = searchCities(new Set(all.flatMap((flight) => [flight.origin, flight.destination])), query).slice(0, 4).map(cityItem);
+    const typed = query.trim().toLowerCase();
+    const airlineItems = [...airlines].filter(([code]) => code.toLowerCase() === typed || LOCALES.some((each) => { const name = carrierName(code, each).toLowerCase(); return /\p{Script=Han}/u.test(typed) ? name.includes(typed) : typed.length > 2 && (` ${name}`).includes(` ${typed}`); }))
+      .sort((a, b) => b[1].length - a[1].length).slice(0, 3)
+      .map(([code, flights]): Item => ({ key: `airline:${code}`, kind: "airline", href: `/airlines/${encodeURIComponent(code)}`, title: carrierName(code, locale), detail: text.units.flights(n(flights.length)), flights, airline: code }));
     const tripItems = searchTrips(trips, query).slice(0, 5).map(tripItem);
-    const flightItems = [...searchFlights(all, query)].sort(newestFirst).slice(0, 6).map((flight): Item => ({
+    const found = [...searchFlights(all, query)].sort(newestFirst);
+    const flightItems = found.slice(0, 6).map((flight): Item => ({
       key: `flight:${flight.id}`, kind: "flight", href: `/flights/${encodeURIComponent(flight.id)}`,
       title: `${flight.flight}  ${cityOf(flight.origin, locale)} → ${cityOf(flight.destination, locale)}`,
       detail: `${formatDay(flight.date, locale)} · ${carrierName(flight.airline, locale)}`,
       flights: [flight], airline: flight.airline,
     }));
+    if (found.length > flightItems.length) flightItems.push({ key: "flights:all", kind: "all", href: `/log?q=${encodeURIComponent(query.trim())}`, title: text.search.all(n(found.length)), detail: "", flights: found });
     return [
       { title: text.search.years, items: yearItems },
       { title: text.search.cities, items: cityItems },
+      { title: fleetUi[locale].carriers, items: airlineItems },
       { title: text.search.trips, items: tripItems },
       { title: text.search.flights, items: flightItems },
       actionGroup,
     ].filter((group) => group.items.length);
-  }, [query, locale, trips, cities, years, list, all, waiting, text, viewer]);
+  }, [query, locale, trips, cities, airlines, years, list, all, waiting, text, viewer]);
 
   const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   const current = items[Math.min(active, items.length - 1)] ?? null;
@@ -108,11 +123,7 @@ export default function Palette({ onClose, onGo }: { onClose: () => void; onGo: 
     field.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); close.current(); return; }
-      if (event.key !== "Tab" || !dialog.current) return;
-      const stops = [...dialog.current.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1'])")];
-      const index = stops.indexOf(document.activeElement as HTMLElement);
-      const next = stops[(index + (event.shiftKey ? -1 : 1) + stops.length) % stops.length];
-      if (next) { event.preventDefault(); next.focus(); }
+      keepInside(event, dialog.current);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
@@ -136,7 +147,7 @@ export default function Palette({ onClose, onGo }: { onClose: () => void; onGo: 
     if (event.key === "Enter" && current) { event.preventDefault(); onGo(current.href); }
   };
 
-  const icon = (kind: Item["kind"]) => kind === "import" ? <Plus aria-hidden="true" /> : kind === "account" ? <UserRound aria-hidden="true" /> : kind === "year" ? <CalendarDays aria-hidden="true" /> : kind === "city" ? <MapPin aria-hidden="true" /> : kind === "trip" ? <Route aria-hidden="true" /> : <Plane aria-hidden="true" />;
+  const icon = (kind: Item["kind"]) => kind === "import" ? <Plus aria-hidden="true" /> : kind === "account" ? <UserRound aria-hidden="true" /> : kind === "year" ? <CalendarDays aria-hidden="true" /> : kind === "city" ? <MapPin aria-hidden="true" /> : kind === "trip" ? <Route aria-hidden="true" /> : kind === "all" ? <Search aria-hidden="true" /> : <Plane aria-hidden="true" />;
 
   return (
     <div className={styles.backdrop} onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -150,6 +161,9 @@ export default function Palette({ onClose, onGo }: { onClose: () => void; onGo: 
             onKeyDown={onKey}
             placeholder={text.search.placeholder}
             aria-label={text.search.open}
+            role="combobox"
+            aria-expanded={items.length > 0}
+            aria-autocomplete="list"
             aria-controls="palette-results"
             aria-activedescendant={current ? `palette-${current.key}` : undefined}
             autoComplete="off"
@@ -158,6 +172,7 @@ export default function Palette({ onClose, onGo }: { onClose: () => void; onGo: 
           />
           <button type="button" className={styles.close} onClick={onClose}>{text.search.close}</button>
         </label>
+        <p className="visually-hidden" role="status">{!query.trim() ? "" : items.length ? text.search.count(formatNumber(items.length, locale)) : text.search.none(query.trim())}</p>
         <div ref={listbox} id="palette-results" className={styles.results} role="listbox" aria-label={text.search.open}>
           {groups.length ? groups.map((group, groupIndex) => (
             <div key={group.title} className={styles.group} role="group" aria-labelledby={`palette-group-${groupIndex}`}>

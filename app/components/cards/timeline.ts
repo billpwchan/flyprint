@@ -19,10 +19,6 @@ export const ARC_SETTLE = 0.35;
 
 export type Leg = { start: number; land: number };
 
-// By date, then, on one date, by the instant each left where both are known:
-// local clocks would put the hop after a date-line crossing before it.
-export const travelOrder = (a: { date: string; depart: string; departAt?: number }, b: { date: string; depart: string; departAt?: number }) =>
-  a.date.localeCompare(b.date) || (a.departAt != null && b.departAt != null ? a.departAt - b.departAt : a.depart.localeCompare(b.depart));
 export type FilmPlan = { legs: Leg[]; every: number; cover: number; unwound: number; landed: number; finished: number; total: number; frames: number };
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));

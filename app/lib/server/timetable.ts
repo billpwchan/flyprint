@@ -29,6 +29,15 @@ export const traffic: ReadonlyMap<string, number> = (() => {
   for (const line of Object.values(routes)) for (const [, route] of line.matchAll(/ ([A-Z]{6,})/g)) for (const code of new Set(route.match(/.{3}/g))) calls.set(code, (calls.get(code) ?? 0) + 1);
   return calls;
 })();
+// City airports with no flights abroad to speak of (大阪伊丹, 圣保罗孔戈尼亚斯): one stray line in a hundred is a slip of the table.
+export const inland: ReadonlySet<string> = (() => {
+  const abroad = new Map<string, number>();
+  for (const line of Object.values(routes)) for (const [, route] of line.matchAll(/ ([A-Z]{6,})/g)) {
+    const codes = [...new Set(route.match(/.{3}/g))], lands = new Set(codes.map((code) => airport(code)?.country).filter(Boolean));
+    if (lands.size > 1) for (const code of codes) abroad.set(code, (abroad.get(code) ?? 0) + 1);
+  }
+  return new Set([...traffic].filter(([code, calls]) => calls >= 20 && (abroad.get(code) ?? 0) <= calls / 100).map(([code]) => code));
+})();
 // The first year the table knows; before it, a number's route is a guess.
 const FIRST = 2023;
 

@@ -51,7 +51,7 @@ struct HomeView: View {
         FootprintTab(year: $year, open: open, reveal: reveal, scrolled: $scrolled)
       }
     }
-    .safeAreaInset(edge: .top, spacing: 0) { dial }
+    .headed { dial }
     .safeAreaInset(edge: .bottom, spacing: 0) { TabBar(tab: $tab, search: search) }
     .onAppear { show(nil) }
     // Each part opens at its top, so the dial's backdrop starts clear.
@@ -146,7 +146,7 @@ struct FlightsTab: View {
   var body: some View {
     let lang = store.lang
     let ahead = store.ahead.filter { year == nil || $0.year == year }
-    let flown = store.landed(in: year).sorted { ($0.date, $0.depart) > ($1.date, $1.depart) }
+    let flown = store.landed(in: year).sorted { Flight.inOrder($1, $0) }
     let months = Dictionary(grouping: flown) { String($0.date.prefix(7)) }.sorted { $0.key > $1.key }
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
@@ -187,6 +187,8 @@ struct FlightsTab: View {
 struct LogRow: View {
   @Environment(Store.self) private var store
   let flight: Flight
+  // With the year, in a list that runs over years without a heading for each.
+  var dated = false
   var action: () -> Void
 
   var body: some View {
@@ -202,7 +204,7 @@ struct LogRow: View {
               if let countdown = flightCountdown(flight, at: context.date, lang) {
                 Text(countdown).font(.captionStrong).monospacedDigit().foregroundStyle(store.tone)
               } else {
-                Text(Format.date(flight.date, lang, year: false)).font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
+                Text(Format.date(flight.date, lang, year: dated)).font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
               }
             }
           }
@@ -219,7 +221,7 @@ struct LogRow: View {
   }
 
   private var detail: String {
-    let clock = flight.depart.isEmpty ? "" : " · \(flight.depart) → \(flight.arrive)\(flight.arrivalDayOffset > 0 ? " +\(flight.arrivalDayOffset)" : "")"
+    let clock = flight.depart.isEmpty ? "" : " · \(flight.depart)\u{00A0}→\u{00A0}\(flight.arrive)\(flight.arrivalDayOffset > 0 ? " +\(flight.arrivalDayOffset)" : "")"
     return "\(flight.origin) → \(flight.destination) · \(flight.flight)\(clock)"
   }
 }

@@ -33,7 +33,7 @@
   opacity: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .outline {
     --left: 0px;
     --top: 56px;
@@ -53,8 +53,12 @@
   opacity: 1;
 }
 
-.map :global(.maplibregl-canvas) {
+.map :global(.maplibregl-canvas):not(:focus-visible) {
   outline: none;
+}
+
+.map :global(.maplibregl-canvas):focus-visible {
+  outline-offset: -4px;
 }
 
 .labels {
@@ -139,17 +143,17 @@
 }
 
 .body b {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 16px;
+  line-height: 1rem;
   color: var(--tone);
 }
 
 .body i {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-style: normal;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 1.125rem;
   color: var(--ink);
 }
 
@@ -169,7 +173,7 @@
 .apart b {
   position: absolute;
   translate: -50% -140%;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -221,10 +225,10 @@
   display: flex;
   align-items: baseline;
   gap: 5px;
-  height: 18px;
+  height: 1.125rem;
   white-space: nowrap;
-  font-size: 11px;
-  line-height: 18px;
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
   color: var(--ink);
   text-shadow: 0 0 2px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg);
   opacity: 0;
@@ -240,7 +244,7 @@
 
 .label i {
   font-style: normal;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-2);
   display: none;
 }
@@ -275,8 +279,8 @@
 .controls button {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 2.125rem;
+  height: 2.125rem;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -303,15 +307,20 @@
 
 .notice {
   position: absolute;
-  inset: auto 0 50%;
+  inset: auto 0 50% var(--panel-w);
+  padding: 0 16px;
   text-align: center;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .controls {
     display: none;
+  }
+
+  .notice {
+    inset: auto 0 75%;
   }
 }
 
@@ -327,8 +336,8 @@
   border-radius: 8px;
   background: rgba(10, 12, 15, 0.92);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
   white-space: nowrap;
   color: var(--ink);
   pointer-events: none;

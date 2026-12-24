@@ -51,7 +51,7 @@
 
 .credit {
   margin-top: 28px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
   color: var(--ink-4);
   text-wrap: pretty;
@@ -67,6 +67,12 @@
   margin: 6px calc(var(--gutter) * -1) 0;
   padding: 0 var(--gutter) 2px;
   isolation: isolate;
+}
+
+/* No picture to be had: the name stands at the top, not under a hole. */
+.hero:has([data-missing]) {
+  min-height: 0;
+  padding-top: 18px;
 }
 
 .heroImage {
@@ -90,7 +96,7 @@
 }
 
 .heroText small {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-2);
 }
 

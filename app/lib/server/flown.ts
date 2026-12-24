@@ -5,7 +5,7 @@ import type { Aircraft, Flown, Track } from "../data";
 import { angularDistance } from "../geo";
 import { metroOf } from "../places";
 import { dataDir } from "./db";
-import { airport, carrierDesignators, splitFlightNumber } from "./gazetteer";
+import { airport, carrierDesignators, writtenNumber } from "./gazetteer";
 import { aircraftFor } from "./import/aircraft";
 import type { FlightRecord } from "./records";
 import { tailOf } from "./tails";
@@ -149,7 +149,7 @@ function readable<T>(items: unknown[], read: (item: Record<string, unknown>) => 
 
 // The number as the service writes it: two characters and no leading zeros.
 export function numberOf(flight: string) {
-  const parts = splitFlightNumber(flight);
+  const parts = writtenNumber(flight);
   if (!parts) return "";
   const carrier = parts[0].length === 3 ? carrierDesignators[parts[0]] ?? "" : parts[0];
   return carrier ? carrier + parts[1] : "";

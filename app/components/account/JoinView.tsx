@@ -88,6 +88,7 @@ export default function JoinView({ token, state, inviter }: { token: string; sta
           <p className={styles.lead}>{words.lead}</p>
           <div className={styles.actions} style={{ marginTop: 28 }}>
             {put}
+            <Link href={`/with/sample?join=${encodeURIComponent(token)}`} className={styles.quiet}>{pairUi[locale].index.sample}</Link>
             {state === "signed-out" ? <Link href={`/login?next=${encodeURIComponent(here)}`} className={styles.quiet}>{text.menu.signIn}</Link> : null}
           </div>
         </>

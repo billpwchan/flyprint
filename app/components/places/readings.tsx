@@ -1,15 +1,15 @@
 "use client";
 
 import type { Flight } from "../../lib/data";
-import type { Insights } from "../../lib/insights";
+import { isRough, type Insights } from "../../lib/insights";
 import { destinationsOf, type YearReport } from "../../lib/years";
 import { airportLabel, cityOf, metroOf } from "../../lib/places";
 import { carrierName, type Locale } from "../../lib/i18n";
-import { formatDuration, formatMonth, formatNumber, ui } from "../../lib/copy";
+import { formatDuration, formatMonth, formatNumber, roughly, ui } from "../../lib/copy";
 import Columns from "../common/Columns";
 import CarrierMark from "../CarrierMark";
 import AircraftProfile from "../aircraft/AircraftProfile";
-import { typeName, typesIn } from "../../lib/fleet";
+import { localModel, typeName, typesIn } from "../../lib/fleet";
 import { fleetUi } from "../../lib/copy-fleet";
 import type { Reading } from "../common/Readings";
 import styles from "./readings.module.css";
@@ -27,7 +27,8 @@ export function archiveReadings(insights: Insights, list: Flight[], locale: Loca
   const readings: Reading[] = [];
 
   // With a single year on record there is nothing to compare it with, and its count is the headline already.
-  if (insights.latest && (insights.latest.previous || insights.latest.peak.year !== insights.latest.year)) {
+  // So is a year like two or more of the others.
+  if (insights.latest && !(insights.latest.count === insights.latest.peak.count && insights.latest.tied > 2) && (insights.latest.previous || insights.latest.peak.year !== insights.latest.year)) {
     const { year, count, previous, peak } = insights.latest;
     const isPeak = peak.year === year, tied = !isPeak && peak.count === count;
     const title = year === currentYear ? text.paceCurrent(year, n(count)) : text.pacePast(year, n(count));
@@ -54,7 +55,7 @@ export function archiveReadings(insights: Insights, list: Flight[], locale: Loca
     readings.push({
       key: "longest",
       title: text.longest(n(flight.km)),
-      detail: text.longestDetail(`${city(flight.origin)}—${city(flight.destination)}`, formatMonth(flight.date, locale), formatDuration(flight.durationMinutes, locale)),
+      detail: text.longestDetail(text.route(city(flight.origin), city(flight.destination)), formatMonth(flight.date, locale), roughly(formatDuration(flight.durationMinutes, locale), isRough([flight]), locale)),
       flights: [flight],
     });
   }
@@ -65,14 +66,17 @@ export function archiveReadings(insights: Insights, list: Flight[], locale: Loca
 
 // The type flown most, drawn; the runners-up named beneath.
 function typeReading(list: Flight[], locale: Locale): Reading | null {
-  const [top, ...rest] = typesIn(list);
+  const all = typesIn(list), [top] = all;
   if (!top || top.flights.length < 2) return null;
-  const others = rest.slice(0, 3).map((entry) => entry.type?.name ?? entry.model);
+  // Two flown equally often share the first place; more than that is no finding.
+  const first = all.filter((entry) => entry.flights.length === top.flights.length), rest = all.slice(first.length);
+  if (first.length > 2) return null;
+  const others = rest.slice(0, 3).map((entry) => entry.type?.name ?? localModel(entry.model, locale));
   return {
     key: "type",
-    title: fleetUi[locale].mostType(typeName(top, locale), formatNumber(top.flights.length, locale)),
+    title: fleetUi[locale].mostType(first.map((entry) => typeName(entry, locale)), formatNumber(top.flights.length, locale)),
     detail: others.length ? fleetUi[locale].typeRest(others) : "",
-    flights: top.flights,
+    flights: first.flatMap((entry) => entry.flights),
     frame: false,
     chart: top.type ? <span className={styles.drawing}><AircraftProfile icao={top.icao} /></span> : undefined,
   };
@@ -102,15 +106,16 @@ export function yearReadings(report: YearReport, locale: Locale, firstYear: bool
   };
   const readings: Reading[] = [];
 
-  if (report.busiest) {
-    const { month, flights: monthFlights } = report.busiest;
-    const went = destinationsOf(report.trips.filter((trip) => Number(trip.start.slice(5, 7)) === month));
+  const peaks = report.busiest ? report.months.filter((entry) => entry.flights.length === report.busiest!.flights.length) : [];
+  if (peaks.length && peaks.length <= 2) {
+    const within = peaks.map((entry) => `${report.year}-${String(entry.month).padStart(2, "0")}`), monthFlights = peaks.flatMap((entry) => entry.flights);
+    const went = destinationsOf(report.trips, (date) => within.includes(date.slice(0, 7)));
     readings.push({
       key: "month",
-      title: text.years.busiest(text.years.month(month), n(monthFlights.length)),
+      title: text.years.busiest(peaks.map((entry) => text.years.month(entry.month)), n(peaks[0].flights.length)),
       detail: went.length ? text.years.went(places(went)) : "",
       flights: monthFlights,
-      chart: <Columns axis="all" columns={report.months.map((entry) => ({ key: entry.month, value: entry.flights.length, current: entry.month === month, label: locale === "en" ? text.years.month(entry.month).slice(0, 1) : String(entry.month) }))} />,
+      chart: <Columns axis="all" columns={report.months.map((entry) => ({ key: entry.month, value: entry.flights.length, current: peaks.includes(entry), label: locale === "en" ? text.years.month(entry.month).slice(0, 1) : String(entry.month) }))} />,
     });
   }
 
@@ -135,19 +140,19 @@ export function yearReadings(report: YearReport, locale: Locale, firstYear: bool
     readings.push({
       key: "longest",
       title: text.readings.longest(n(flight.km)),
-      detail: text.readings.longestDetail(`${city(flight.origin)}—${city(flight.destination)}`, formatMonth(flight.date, locale), formatDuration(flight.durationMinutes, locale)),
+      detail: text.readings.longestDetail(text.readings.route(city(flight.origin), city(flight.destination)), formatMonth(flight.date, locale), roughly(formatDuration(flight.durationMinutes, locale), isRough([flight]), locale)),
       flights: [flight],
     });
   }
 
   // The runners-up show as their marks, not a list of names.
-  const [airline] = report.airlines;
-  if (airline && airline.count > 1) {
+  const [airline] = report.airlines, most = report.airlines.filter((entry) => entry.count === airline.count);
+  if (airline && airline.count > 1 && most.length <= 2) {
     readings.push({
       key: "airline",
-      title: text.years.airline(carrierName(airline.name, locale), n(airline.count)),
+      title: text.years.airline(most.map((entry) => carrierName(entry.name, locale)), n(airline.count)),
       detail: "",
-      flights: airline.flights,
+      flights: most.flatMap((entry) => entry.flights),
       frame: false,
       chart: report.airlines.length > 1 ? <CarrierMarks airlines={report.airlines.slice(0, 7)} locale={locale} /> : undefined,
     });

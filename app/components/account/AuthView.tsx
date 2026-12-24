@@ -14,7 +14,7 @@ import styles from "./Account.module.css";
 
 // Sign in and create an account: two fields (three to sign up), one button,
 // and the way to the other form beneath.
-export default function AuthView({ mode, next, canReset }: { mode: "signin" | "signup"; next: string; canReset: boolean }) {
+export default function AuthView({ mode, next, canReset, closed = false }: { mode: "signin" | "signup"; next: string; canReset: boolean; closed?: boolean }) {
   const { locale } = useLocale();
   const text = accountUi[locale];
   const words = publicUi[locale];
@@ -29,7 +29,7 @@ export default function AuthView({ mode, next, canReset }: { mode: "signin" | "s
   const [name, setName] = useState(viewer?.trial != null ? viewer.name : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const title = signup ? (kept ? text.auth.keepTitle : text.auth.signUpTitle) : text.auth.signInTitle;
+  const title = closed ? text.settings.closed : signup ? (kept ? text.auth.keepTitle : text.auth.signUpTitle) : text.auth.signInTitle;
   useTitle(title);
   useScene(useMemo<Scene>(() => ({ flights, focus: null, camera: { kind: "world" }, cameraKey: "auth" }), [flights]));
 
@@ -46,6 +46,14 @@ export default function AuthView({ mode, next, canReset }: { mode: "signin" | "s
     setBusy(false);
   };
 
+  // An account just deleted: said once, and nothing asked.
+  if (closed) return (
+    <div className={styles.page}>
+      <h1 className={styles.title}>{title}</h1>
+      <p className={styles.lead}>{text.settings.closedLead}</p>
+      <div className={styles.actions} style={{ marginTop: 22 }}><Link href="/" className={styles.primary}>{text.settings.closedHome}</Link></div>
+    </div>
+  );
   const invalid = (codes: string[]) => (error && codes.includes(error) ? "true" : undefined);
   return (
     <div className={styles.page}>
@@ -67,7 +75,7 @@ export default function AuthView({ mode, next, canReset }: { mode: "signin" | "s
           <input className={styles.input} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={signup ? "new-password" : "current-password"} required minLength={signup ? 8 : undefined} aria-invalid={invalid(["password_short", "password_long", "credentials"])} />
           {!signup && canReset ? <Link href="/reset" className={styles.forgot}>{words.reset.forgot}</Link> : null}
         </label>
-        <p className={styles.error} role="alert" aria-live="polite">{errorText(text, error)}</p>
+        <p className={styles.error} role="alert">{errorText(text, error)}</p>
         <div className={styles.actions}>
           <button type="submit" className={styles.primary} disabled={busy || !email || !password}>{busy ? text.auth.working : signup ? (kept ? text.trial.keep : text.auth.signUp) : text.auth.signIn}</button>
         </div>

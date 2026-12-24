@@ -1,11 +1,15 @@
 import SwiftUI
 
 // A city: what it looks like from above, how it figures in this person's
-// flying, its airports as their runways, and where they flew from it.
+// flying, its airports as their runways, and every flight that left or landed.
 struct PlaceView: View {
   @Environment(Store.self) private var store
   let metro: String
   var open: (Route) -> Void
+  @State private var side = Side.either
+  @State private var whole = false
+
+  private enum Side: CaseIterable { case either, leaving, arriving }
 
   var body: some View {
     let reading = store.reading(of: metro)
@@ -17,6 +21,7 @@ struct PlaceView: View {
           figures(reading)
           airports
           if !reading.routes.isEmpty { routes(reading) }
+          flights
           if !reading.airlines.isEmpty { airlines(reading) }
           if !reading.trips.isEmpty { trips(reading) }
           ImageryCredit()
@@ -56,14 +61,15 @@ struct PlaceView: View {
   private func livedLine(_ home: Home) -> String {
     let lang = store.lang
     let from = Format.date(home.from, lang)
-    guard let to = home.to else { return lang.t("\(from)起住在这里", "\(from)起住在這裏", "Home since \(from)") }
-    return lang.t("\(from)至\(Format.date(to, lang))住在这里", "\(from)至\(Format.date(to, lang))住在這裏", "Home \(from) – \(Format.date(to, lang))")
+    guard let to = home.to else { return lang.t("\(from)起住在这里", "\(from)起住在這裡", "Home since \(from)") }
+    return lang.t("\(from)至\(Format.date(to, lang))住在这里", "\(from)至\(Format.date(to, lang))住在這裡", "Home \(from) – \(Format.date(to, lang))")
   }
 
   private func figures(_ reading: Store.CityReading) -> some View {
     let lang = store.lang
     var items: [(String, String)] = [(String(reading.flights.count), lang.t("班", "班", reading.flights.count == 1 ? "flight" : "flights"))]
-    if !reading.trips.isEmpty { items.append((String(reading.trips.count), lang.t("次到访", "次到訪", reading.trips.count == 1 ? "visit" : "visits"))) }
+    if !reading.trips.isEmpty || (reading.changes == 0 && reading.lived.isEmpty) { items.append((String(reading.trips.count), lang.t("次到访", "次到訪", reading.trips.count == 1 ? "visit" : "visits"))) }
+    if reading.changes > 0 { items.append((String(reading.changes), lang.t("次转机", "次轉機", reading.changes == 1 ? "connection" : "connections"))) }
     if reading.nights > 0 { items.append((String(reading.nights), lang.t("晚", "晚", reading.nights == 1 ? "night" : "nights"))) }
     if let first = reading.first { items.append((String(first.date.prefix(4)), lang.t("年第一次", "年第一次", "first"))) }
     return FigureRow(items: items)
@@ -94,26 +100,69 @@ struct PlaceView: View {
     }
   }
 
-  // Where they flew from here, longest bar the most flown.
+  // The cities flown to and from here, longest bar the most flown, and how
+  // many of the flights went each way.
   private func routes(_ reading: Store.CityReading) -> some View {
     let top = Array(reading.routes.prefix(8))
-    let most = Double(top.first?.count ?? 1)
+    let most = Double(top.first.map { $0.out + $0.back } ?? 1), lang = store.lang
     return VStack(alignment: .leading, spacing: 12) {
-      SectionTitle(text: store.lang.t("往来最多", "往來最多", "Most flown with"))
+      SectionTitle(text: lang.t("航线", "航線", "Routes"))
       ForEach(top, id: \.metro) { route in
         Button { open(.place(route.metro)) } label: {
           VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
               Text(store.cityName(route.metro)).font(.body)
               Spacer()
-              Text(String(route.count)).font(.bodyStrong).monospacedDigit()
+              Text([route.out > 0 ? lang.t("飞去 \(route.out)", "飛去 \(route.out)", "\(route.out) out") : nil,
+                    route.back > 0 ? lang.t("飞来 \(route.back)", "飛來 \(route.back)", "\(route.back) back") : nil].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption).monospacedDigit().foregroundStyle(Ink.secondary)
             }
             GeometryReader { geometry in
-              Capsule().fill(store.tone.opacity(0.75)).frame(width: max(3, geometry.size.width * Double(route.count) / most), height: 3)
+              Capsule().fill(store.tone.opacity(0.75)).frame(width: max(3, geometry.size.width * Double(route.out + route.back) / most), height: 3)
             }
             .frame(height: 3)
           }
           .contentShape(.rect)
+        }
+        .buttonStyle(Press())
+      }
+    }
+  }
+
+  // Every flight that left from here or landed here, the booked ones first.
+  private var flights: some View {
+    let lang = store.lang
+    let here = store.allInOrder.filter { metroOf($0.origin) == metro || metroOf($0.destination) == metro }
+    let ahead = here.filter { !$0.hasLanded(at: store.now) }
+    let ordered = ahead + here.filter { $0.hasLanded(at: store.now) }.reversed()
+    let leaving = ordered.filter { metroOf($0.origin) == metro }, arriving = ordered.filter { metroOf($0.destination) == metro }
+    let listed = side == .leaving ? leaving : side == .arriving ? arriving : ordered
+    return VStack(alignment: .leading, spacing: 4) {
+      SectionTitle(text: lang.t("航班", "航班", "Flights"))
+      if !leaving.isEmpty && !arriving.isEmpty {
+        HStack(spacing: 8) {
+          ForEach(Side.allCases, id: \.self) { item in
+            let count = item == .either ? ordered.count : item == .leaving ? leaving.count : arriving.count
+            let label = item == .either ? lang.t("全部", "全部", "All") : item == .leaving ? lang.t("出发", "出發", "Departures") : lang.t("到达", "到達", "Arrivals")
+            Button { side = item; whole = false } label: {
+              Text("\(label) \(count)").font(.captionStrong).monospacedDigit()
+                .foregroundStyle(side == item ? Color.black : Ink.secondary)
+                .padding(.horizontal, 14).frame(minHeight: 34)
+                .background(Capsule().fill(side == item ? Ink.primary : Ink.primary.opacity(0.08)))
+                .frame(minHeight: 44).contentShape(.capsule)
+            }
+            .buttonStyle(Press())
+            .accessibilityAddTraits(side == item ? .isSelected : [])
+          }
+        }
+      }
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(whole ? listed : Array(listed.prefix(6))) { flight in LogRow(flight: flight, dated: true) { open(.flight(flight.id)) } }
+      }
+      if listed.count > 6 && !whole {
+        Button { whole = true } label: {
+          Text(lang.t("看全部 \(listed.count) 班", "看全部 \(listed.count) 班", "Show all \(listed.count) flights")).font(.caption).monospacedDigit()
+            .foregroundStyle(Ink.secondary).frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(Press())
       }
@@ -141,7 +190,7 @@ struct PlaceView: View {
 
   private func trips(_ reading: Store.CityReading) -> some View {
     VStack(alignment: .leading, spacing: 14) {
-      SectionTitle(text: store.lang.t("来这里的旅程", "來這裏的旅程", "Trips here"))
+      SectionTitle(text: store.lang.t("来这里的旅程", "來這裡的旅程", "Trips here"))
       ForEach(reading.trips.prefix(8)) { trip in
         TripLink(trip: trip, within: metro) { open(.trip(trip.id)) }
       }

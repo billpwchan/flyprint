@@ -6,10 +6,12 @@ import { buildTrips, companionsOf, findTrip, type Gap } from "../../lib/trips";
 import type { Locale } from "../../lib/i18n";
 import { cityOf, coordinatesOf, countryName, countryOf, metroOf } from "../../lib/places";
 import { pathPoints } from "../../lib/network";
-import { formatDayRange, formatDuration, formatLegDate, formatNumber, formatTripRange, ui } from "../../lib/copy";
-import { tripTitle, tripVia } from "../../lib/titles";
+import { formatDayRange, formatDuration, formatLegDate, formatNumber, formatTripRange, roughly, ui } from "../../lib/copy";
+import { isRough } from "../../lib/insights";
+import { cameBack, tripLength, tripTitle, tripVia } from "../../lib/titles";
 import { toneColor } from "../../lib/palette";
 import CarrierMark from "../CarrierMark";
+import DayMark from "../common/DayMark";
 import { useLocale } from "../LocaleProvider";
 import { useArchive, useClock, useLinks } from "../ArchiveProvider";
 import { countdownOf, hasLanded } from "../../lib/plan";
@@ -23,12 +25,13 @@ import { CityHero, ImageryCredit } from "../common/CityImage";
 import { addDays } from "../../lib/weather";
 import DetailHead from "../common/Pager";
 import ShareCard from "../cards/ShareCard";
+import Gone from "../common/Gone";
 import common from "../common/common.module.css";
 import styles from "./TripView.module.css";
 
 // A trip as an itinerary: each leg's times and ends, and what happened between
 // them. The globe draws the legs in travel order and runs the route again.
-const nightsLabel: Record<Locale, string> = { "zh-Hans": "晚", "zh-Hant": "晚", en: "nights" };
+const nightsLabel = (count: number, locale: Locale) => locale !== "en" ? "晚" : count === 1 ? "night" : "nights";
 
 export default function TripView({ id }: { id: string }) {
   const { locale } = useLocale();
@@ -56,7 +59,7 @@ export default function TripView({ id }: { id: string }) {
     return (
       <div className={common.detail}>
         <DetailHead backHref="/" backLabel={text.nav.trips} previous={null} next={null} />
-        <h1 className={common.empty}>{text.trip.notFound}</h1>
+        <Gone>{text.trip.notFound}</Gone>
       </div>
     );
   }
@@ -67,7 +70,7 @@ export default function TripView({ id }: { id: string }) {
     return other ? { href: `/trips/${encodeURIComponent(other.id)}`, label: offset > 0 ? text.trip.previous : text.trip.next, title: `${tripTitle(other, locale)} · ${formatDayRange(other.start, other.end, locale)}` } : null;
   };
   const n = (value: number) => formatNumber(value, locale);
-  const length = trip.kind === "round" ? text.units.nights(trip.nights) : trip.kind === "move" ? text.trip.moved : text.trip.oneWay;
+  const length = tripLength(trip, locale);
   const next = trip.flights.find((flight) => !hasLanded(flight, clock.now));
   const status = !next ? null : next === trip.flights[0] ? countdownText(countdownOf(next, clock), next.depart, locale) : planUi[locale].underway;
 
@@ -94,10 +97,10 @@ export default function TripView({ id }: { id: string }) {
         })}
       </p>
       <Figures items={[
-        ...(trip.kind === "round" && trip.nights > 0 ? [{ value: n(trip.nights), label: nightsLabel[locale] }] : []),
-        { value: n(trip.flights.length), label: text.figures.legs },
+        ...(cameBack(trip) && trip.nights > 0 ? [{ value: n(trip.nights), label: nightsLabel(trip.nights, locale) }] : []),
+        { value: n(trip.flights.length), label: text.figures.legs(n(trip.flights.length)) },
         { value: n(trip.km), label: text.figures.km },
-        { value: formatDuration(trip.minutes, locale), label: text.figures.inAir },
+        { value: roughly(formatDuration(trip.minutes, locale), isRough(trip.flights), locale), label: text.figures.inAir },
       ]} />
 
       <ol className={styles.itinerary}>
@@ -107,7 +110,7 @@ export default function TripView({ id }: { id: string }) {
           const offset = flight.arrivalDayOffset ?? 0;
           return (
             <li key={flight.id}>
-              {newDay ? <p className={styles.day}>{formatLegDate(flight.date, locale)}</p> : null}
+              {newDay ? <h2 className={styles.day}>{formatLegDate(flight.date, locale)}</h2> : null}
               <Link
                 href={`/flights/${encodeURIComponent(flight.id)}`}
                 className={styles.leg}
@@ -118,7 +121,7 @@ export default function TripView({ id }: { id: string }) {
               >
                 <span className={styles.times}>
                   <time>{flight.depart}</time>
-                  <time>{flight.arrive}{offset ? <sup>{offset > 0 ? `+${offset}` : offset}</sup> : null}</time>
+                  <time>{flight.arrive}<DayMark days={offset} locale={locale} /></time>
                 </span>
                 <span className={styles.rail} aria-hidden="true"><i /><i /></span>
                 <span className={styles.ends}>
@@ -127,7 +130,7 @@ export default function TripView({ id }: { id: string }) {
                 </span>
                 <span className={styles.meta}>
                   <span className={styles.number}><CarrierMark airline={flight.airline} size={16} />{flight.flight}</span>
-                  <span>{formatDuration(flight.durationMinutes, locale)}</span>
+                  <span>{roughly(formatDuration(flight.durationMinutes, locale), isRough([flight]), locale)}</span>
                 </span>
               </Link>
               {gap ? (

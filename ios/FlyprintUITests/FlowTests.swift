@@ -32,12 +32,6 @@ final class FlowTests: XCTestCase {
     for _ in 0..<6 where !element.isHittable { app.swipeUp() }
   }
 
-  // The system offers to keep a new password; a person would answer it first.
-  @MainActor private func dismissPasswordOffer(_ app: XCUIApplication) {
-    let notNow = app.buttons.matching(NSPredicate(format: "label IN {'Not Now', '以后', '不是現在', '现在不'}")).firstMatch
-    if notNow.waitForExistence(timeout: 4) { notNow.tap() }
-  }
-
   @MainActor func testFirstSession() throws {
     let origin = try XCTUnwrap(env["FP_ORIGIN"])
     // Made up for this run on the local server only.
@@ -80,6 +74,35 @@ final class FlowTests: XCTestCase {
     shot("06-globe")
     XCTAssert(app.staticTexts["伦敦"].exists || app.staticTexts["东京"].exists)
 
+    // A second list leaves things open: a day unlike the log's, a city with two airports, a train.
+    app.buttons["添加航班"].tap()
+    let again = app.textViews.firstMatch
+    if !again.waitForExistence(timeout: 3) {
+      app.buttons.matching(NSPredicate(format: "label CONTAINS '导入'")).firstMatch.tap()
+      XCTAssert(again.waitForExistence(timeout: 5))
+    }
+    sleep(1)
+    again.tap()
+    XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    again.typeText("Date,Flight,From,To\n2025-03-03,CX255,HKG,LHR\n2024-07-01,,Shanghai,Osaka\n2024-07-05,G102,Shanghai,Beijing\n")
+    app.buttons["开始读取"].tap()
+    let take = app.buttons["near.take"], keep = app.buttons["near.keep"], hongqiao = app.buttons["among.SHA"]
+    XCTAssert(take.waitForExistence(timeout: 60))
+    shot("06a-questions")
+    XCTAssert(keep.isSelected)
+    XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'G102'")).firstMatch.exists)
+    reach(take, app); take.tap(); sleep(2)
+    XCTAssert(take.isSelected)
+    reach(hongqiao, app); hongqiao.tap(); sleep(2)
+    XCTAssert(hongqiao.isSelected)
+    shot("06b-answered")
+    XCTAssertEqual(save.label, "保存 2 段")
+    save.tap()
+    XCTAssert(see.waitForExistence(timeout: 30))
+    see.tap()
+    sleep(3)
+    shot("06c-globe")
+
     // The language switches in place and back to following the phone.
     app.buttons["设置"].tap()
     XCTAssert(app.staticTexts["语言"].waitForExistence(timeout: 5))
@@ -120,5 +143,18 @@ final class FlowTests: XCTestCase {
     shot("10-delete")
     button("删除账户和全部航班", app).tap()
     XCTAssert(button("创建账户", app).waitForExistence(timeout: 15))
+  }
+}
+
+// The system offers to keep a new password; a person would answer it first.
+// Its sheet belongs to one of several system services, depending on the device.
+@MainActor func dismissPasswordOffer(_ app: XCUIApplication) {
+  let notNow = NSPredicate(format: "label IN {'Not Now', '以后', '现在不', '以後', '不是現在', '暂不', '暫不'}")
+  let hosts = [app] + ["com.apple.SafariViewService", "com.apple.springboard"].map { XCUIApplication(bundleIdentifier: $0) }
+  var met = false
+  for _ in 0..<10 {
+    // While it slides in a tap misses it, so it is asked again until it is gone.
+    if let offer = hosts.map({ $0.buttons.matching(notNow).firstMatch }).first(where: { $0.exists }) { sleep(1); offer.tap(); met = true } else if met { return }
+    sleep(1)
   }
 }

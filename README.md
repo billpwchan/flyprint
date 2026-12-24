@@ -39,13 +39,13 @@ You can [try it on your own flights](https://flyprint.billpwchan.art/import?ref=
   - a satellite picture of every city you stayed in;
   - the weather on each day of a stay.
 - **What's ahead, too.** Booked flights count down and say what will be a first. While you are in the air, they show an estimated position along the route.
-- **Yours alone.** An account sees only its own flights. The public page is off by default. Once on, it shows only flights that landed at least three days earlier, the round trips and cities they make up, and their local times. It shows no seats, cabins, companions or aircraft registrations. Moves, flights home and open trips are not listed as trips, and the city you live in is not among its cities, though the routes themselves can still hint at it. You can export everything as JSON at any time.
+- **Yours alone.** An account sees only its own flights. The public page is off by default. Once on, it shows only flights that landed at least three days earlier, the round trips and cities they make up, and their local times. It shows no seats, cabins, companions or aircraft registrations. Moves, flights home and open trips are not listed as trips, and the city you live in is not among its cities, though the routes themselves can still hint at it. You can export everything as a spreadsheet or as JSON at any time.
 
 The interface is in English, Simplified Chinese and Traditional Chinese, and it renders in your language from the first byte of HTML.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/trip-en.webp" alt="A trip page: Amsterdam to Malé via Dubai, under a satellite picture of the atolls, with each leg, the connection, the nights and the weather; the globe is lit by the sun at take-off" width="100%" /></td>
+    <td width="50%"><img src="docs/assets/trip-en.webp" alt="A trip page: Amsterdam to Male via Dubai, under a satellite picture of the atolls, with each leg, the connection, the nights and the weather; the globe is lit by the sun at take-off" width="100%" /></td>
     <td width="50%"><img src="docs/assets/footprint-en.webp" alt="The footprint page: every hour in the air as a square, coloured by the sky outside the window at the time" width="100%" /></td>
   </tr>
   <tr>
@@ -72,6 +72,7 @@ The interface is in English, Simplified Chinese and Traditional Chinese, and it 
 | Flighty, Flightradar24 and OpenFlights exports, and Flyprint's own | Parsed directly |
 | Apple Wallet boarding passes (`.pkpass`), calendar files (`.ics`), a pasted boarding-pass barcode | IATA BCBP and iCalendar |
 | Any CSV or Excel sheet | Read directly, whatever the columns are called in English or Chinese; only a sheet it cannot make sense of goes to Claude |
+| A list you typed, one flight to a line (`3 Jul 2018 CX251`, `London to Rome 5 May`) | Read on the server; what a line leaves open is asked, and one it cannot read is shown to you |
 | China's border record (出入境记录), as the PDF or pasted text | Read on the server, never by Claude; names and document numbers are not kept |
 | Screenshots from airline and travel apps (Umetrip / 航旅纵横 included, long screenshots too), PDF and OFD e-tickets, booking emails | Read by Claude with structured outputs; long screenshots are cut into pieces in the browser first |
 

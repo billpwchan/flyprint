@@ -14,7 +14,8 @@
   --t: #f3cf7f;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --panel-w: clamp(392px, 28vw, 468px);
+  /* Grows with the reader's own text size, up to half the window. */
+  --panel-w: max(min(24.5rem, 52vw), min(28vw, 29.25rem));
   --panel: rgba(7, 8, 11, 0.9);
   /* The panel's colour as a solid, for what sticks to its top while the list scrolls under. */
   --panel-solid: #07080b;
@@ -46,7 +47,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font);
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -108,7 +109,7 @@ button {
   white-space: nowrap;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   :root {
     --gutter: 18px;
   }
@@ -127,5 +128,48 @@ body {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+/* On paper: the page's text in ink on white, without the globe or the controls. */
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #fff;
+    --panel: none;
+    --panel-solid: #fff;
+    --ink: #000;
+    --ink-2: #333;
+    --ink-3: #555;
+    --ink-4: #666;
+    --line: #ddd;
+    --line-strong: #bbb;
+    --fill: transparent;
+    --fill-2: transparent;
+  }
+
+  html,
+  body {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    background: #fff;
+  }
+
+  li,
+  figure,
+  h2 {
+    break-inside: avoid;
+  }
+
+  h2 {
+    break-after: avoid;
+  }
+
+  button:not([aria-pressed]),
+  input,
+  textarea,
+  kbd {
+    display: none !important;
   }
 }

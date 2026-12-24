@@ -58,7 +58,7 @@ export default function ResetView({ token }: { token: string | null }) {
             ? <input className={styles.input} type="password" value={value} onChange={(event) => setValue(event.target.value)} autoComplete="new-password" required minLength={8} aria-invalid={error ? "true" : undefined} />
             : <input className={styles.input} type="email" value={value} onChange={(event) => setValue(event.target.value)} autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck={false} required aria-invalid={error ? "true" : undefined} />}
         </label>
-        <p className={styles.error} role="alert" aria-live="polite">{errorText(text, error)}{error === "expired" ? <> <Link href="/reset">{words.send}</Link></> : null}</p>
+        <p className={styles.error} role="alert">{errorText(text, error)}{error === "expired" ? <> <Link href="/reset">{words.send}</Link></> : null}</p>
         <div className={styles.actions}>
           <button type="submit" className={styles.primary} disabled={busy || !value}>{busy ? text.auth.working : token ? words.save : words.send}</button>
         </div>

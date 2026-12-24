@@ -126,6 +126,11 @@ enum Format {
     }
   }
 
+  // A figure worked out from the distance, not logged: 约 2 小时 / ~2 h.
+  static func roughly(_ said: String, _ rough: Bool, _ lang: Lang = .current) -> String {
+    !rough ? said : lang.t("约 \(said)", "約 \(said)", "~\(said)")
+  }
+
   static func hours(minutes: Int) -> Int { Int((Double(minutes) / 60).rounded()) }
 }
 
@@ -138,7 +143,7 @@ func problemText(_ code: String, _ lang: Lang) -> String {
     "credentials": ("邮箱或密码不对", "電郵或密碼不對", "That email and password don't match"),
     "taken": ("这个邮箱已经注册过，直接登录吧", "這個電郵已經註冊過，直接登入吧", "That email already has an account; sign in instead"),
     "email": ("邮箱格式不对", "電郵格式不對", "That doesn't look like an email address"),
-    "password_short": ("密码至少 8 位", "密碼至少 8 位", "Use at least 8 characters"),
+    "password_short": ("密码至少 8 位", "密碼至少 8 個字元", "Use at least 8 characters"),
     "password_long": ("密码太长了", "密碼太長了", "That password is too long"),
     "throttled": ("试得太多了，过一刻钟再来", "試得太多了，過一刻鐘再來", "Too many tries; wait a quarter of an hour"),
     "signed_out": ("登录已过期，请重新登录", "登入已過期，請重新登入", "You've been signed out; sign in again"),

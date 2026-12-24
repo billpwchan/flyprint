@@ -15,7 +15,7 @@ const hans: Legal = {
       { heading: "我们保存什么", body: [
         "账户：邮箱、你填的名字、航线颜色，以及密码的加盐散列（我们看不到密码本身）。",
         "试用：不注册就导入时，航班存在一个没有邮箱和密码的试用账户里，7 天内注册或登录就留下，否则连同导入记录一起删除；结束试用会立即删除。",
-        "航班：你导入或填写的日期、航班号、航空公司、航线、起降时间、座位、舱位和机型，以及每次导入的记录。你填了住过的城市，也会存下来，用来划分旅程。",
+        "航班：你导入或填写的日期、航班号、航空公司、航线、起降时间、座位、舱位、机型和备注，以及每次导入的记录。你填了住过的城市，也会存下来，用来划分旅程。",
         "关系：你和谁联动、各自选择的共享范围，以及公开主页是否打开。",
       ] },
       { heading: "导入时发生什么", body: [
@@ -28,8 +28,8 @@ const hans: Legal = {
       { heading: "谁能看到你的航班", body: [
         "在其他用户里，默认谁都看不到。",
         "本站的维护者能看到存在服务器上的账户资料、航班和导入记录（看不到密码），用来排查问题、帮你修正或补上航班。维护者对你的数据做的每次改动都有记录，保留 30 天，期间可以还原。",
-        "联动后，对方能看到你们两人都记了的航班；只有双方都选择“全部航线”，才互相看到各自的其他航线。对方永远看不到你的座位和舱位。任一方可以随时解除。",
-        "公开主页需要你自己打开。打开后，拿到链接的人能看到你已经飞过的航线、由它们连成的旅程和城市、当地起降时刻和统计，看不到座位、舱位、和谁同飞和飞机注册号，也看不到还没飞的行程；航班落地 3 天后才出现在公开主页上。关闭后旧链接立即失效。",
+        "联动后，对方能看到你们两人都记了的航班；只有双方都选择“全部航线”，才互相看到各自的其他航线。对方永远看不到你的座位、舱位和备注。任一方可以随时解除。",
+        "公开主页需要你自己打开。打开后，拿到链接的人能看到你已经飞过的航线、由它们连成的旅程和城市、当地起降时刻和统计，看不到座位、舱位、备注、和谁同飞和飞机注册号，也看不到还没飞的行程；航班落地 3 天后才出现在公开主页上。关闭后旧链接立即失效。",
       ] },
       { heading: "第三方", body: [
         "机型照片由你的浏览器直接从 Planespotters 加载，对方会看到你的 IP 和所查的飞机注册号。",
@@ -82,28 +82,28 @@ const hant: Legal = {
     title: "私隱政策",
     updated: UPDATED.hant,
     sections: [
-      { heading: "我們保存甚麼", body: [
+      { heading: "我們儲存甚麼", body: [
         "帳戶：電郵、你填的名字、航線顏色，以及密碼的加鹽雜湊（我們看不到密碼本身）。",
         "試用：不註冊就匯入時，航班存在一個沒有電郵和密碼的試用帳戶裡，7 天內註冊或登入就留下，否則連同匯入記錄一起刪除；結束試用會立即刪除。",
-        "航班：你匯入或填寫的日期、航班號、航空公司、航線、起降時間、座位、艙等和機型，以及每次匯入的記錄。你填了住過的城市，也會存下來，用來劃分旅程。",
-        "關係：你和誰聯動、各自選擇的共享範圍，以及公開主頁是否開啟。",
+        "航班：你匯入或填寫的日期、航班編號、航空公司、航線、起降時間、座位、艙等、機型和備註，以及每次匯入的記錄。你填了住過的城市，也會存下來，用來劃分旅程。",
+        "關係：你和誰連結了帳戶、各自選擇的共享範圍，以及公開主頁是否開啟。",
       ] },
       { heading: "匯入時發生甚麼", body: [
         "你上載的檔案和貼上的文字會原樣存下來，只有兩個用途：沒讀出來時不用你再傳一次就能重讀，以及查出問題在哪、幫你把航班補上或改對。你可以隨時在匯入頁或帳戶設定裡刪掉；放棄一次匯入、刪除帳戶或結束試用，原檔也立即刪除。",
         "維護者只在排查問題、幫你處理匯入時打開原檔，每次打開都有記錄。",
-        "截圖、PDF 和無法直接解析的內容會傳送給 Anthropic 的 Claude 識別航班，按 Anthropic 的商業服務條款處理。Flighty 等 App 的匯出、表格、登機證、日曆和條碼在我們的伺服器上解析；其中本站還不認識的機場和航空公司，只把它們的代碼（機場連同本站機場表裡的英文城市、機場和國家名）交給 Claude 取三種語言的名稱，不帶日期、航班號或你是誰。",
-        "出入境記錄的 PDF、表格和貼上的文字只在我們的伺服器上讀，不傳給 Claude。讀出來以後不留原檔，只取日期、口岸和航班號；姓名和證件號碼不保存。沒讀出來的會存下來，方便查出原因。它的截圖和掃描件跟其他圖片一樣，會傳給 Claude 識別，也會存下來。",
-        "識別結果先作為草稿給你核對，你確認後才保存；放棄匯入時草稿一併刪除。",
+        "截圖、PDF 和無法直接解析的內容會傳送給 Anthropic 的 Claude 辨識航班，按 Anthropic 的商業服務條款處理。Flighty 等 App 的匯出、表格、登機證、日曆和條碼在我們的伺服器上解析；其中本站還不認識的機場和航空公司，只把它們的代碼（機場連同本站機場表裡的英文城市、機場和國家名）交給 Claude 取三種語言的名稱，不帶日期、航班編號或你是誰。",
+        "出入境記錄的 PDF、表格和貼上的文字只在我們的伺服器上讀，不傳給 Claude。讀出來以後不留原檔，只取日期、口岸和航班編號；姓名和證件號碼不儲存。沒讀出來的會存下來，方便查出原因。它的截圖和掃描件跟其他圖片一樣，會傳給 Claude 辨識，也會存下來。",
+        "辨識結果先作為草稿給你核對，你確認後才儲存；放棄匯入時草稿一併刪除。",
       ] },
       { heading: "誰能看到你的航班", body: [
         "在其他用戶裡，預設誰都看不到。",
         "本站的維護者能看到存在伺服器上的帳戶資料、航班和匯入記錄（看不到密碼），用來排查問題、幫你修正或補上航班。維護者對你的資料做的每次改動都有記錄，保留 30 天，期間可以還原。",
-        "聯動後，對方能看到你們兩人都記了的航班；只有雙方都選擇「全部航線」，才互相看到各自的其他航線。對方永遠看不到你的座位和艙等。任一方可以隨時解除。",
-        "公開主頁需要你自己開啟。開啟後，拿到連結的人能看到你已經飛過的航線、由它們連成的旅程和城市、當地起降時刻和統計，看不到座位、艙等、和誰同飛和飛機註冊編號，也看不到還沒飛的行程；航班落地 3 天後才出現在公開主頁上。關閉後舊連結立即失效。",
+        "連結帳戶後，對方能看到你們兩人都記了的航班；只有雙方都選擇「全部航線」，才互相看到各自的其他航線。對方永遠看不到你的座位、艙等和備註。任一方可以隨時解除。",
+        "公開主頁需要你自己開啟。開啟後，拿到連結的人能看到你已經飛過的航線、由它們連成的旅程和城市、當地起降時刻和統計，看不到座位、艙等、備註、和誰同飛和飛機註冊編號，也看不到還沒飛的行程；航班落地 3 天後才出現在公開主頁上。關閉後舊連結立即失效。",
       ] },
       { heading: "第三方", body: [
         "機型照片由你的瀏覽器直接從 Planespotters 載入，對方會看到你的 IP 和所查的飛機註冊編號。",
-        "實際起降時間、機型、註冊號和飛行航跡由本站的伺服器向飛常準（飛友科技）查詢，只送出航班號、日期和起降機場，不帶你的 IP、帳戶或是誰飛的。查到的只在你自己的頁面上補空著的地方，不改你填的內容，也不出現在公開主頁和聯動的人那裡。",
+        "實際起降時間、機型、註冊號和飛行航跡由本站的伺服器向飛常準（飛友科技）查詢，只送出航班編號、日期和起降機場，不帶你的 IP、帳戶或是誰飛的。查到的只在你自己的頁面上補空著的地方，不改你填的內容，也不出現在公開主頁和連結了帳戶的人那裡。",
         "航班和停留的天氣由本站的伺服器向 Open-Meteo 查詢（資料以 CC BY 4.0 授權），只送出機場的位置和日期，不帶你的 IP、帳戶或航班。",
         "城市的衛星影像由本站的伺服器向 EOX 取 Sentinel-2 cloudless 2024 拼成（含經修改的 Copernicus Sentinel 2024 資料，CC BY-NC-SA 4.0），城市中心的位置向 Open-Meteo 的地名庫查詢；每座城市只取一次、存在本站，只送出城市的名字和位置，不帶你的 IP、帳戶或航班。地球的晝夜照片是 NASA 的 Blue Marble 和 Black Marble（公有領域）。",
         "申請重設密碼時，以及沒讀出來的匯入後來讀好時，郵件透過 Resend 發送，對方會處理你的電郵地址和郵件內容。",
@@ -115,7 +115,7 @@ const hant: Legal = {
       { heading: "存放和保留", body: [
         "資料存放在 AWS 東京區域的伺服器上，傳輸全程加密。",
         "每個登入會記下最近一次使用的時間（精確到小時），用來清理長期沒用的登入。",
-        "資料庫每天備份一次，保留 7 天。刪除帳戶會立即刪除你的航班、匯入、工作階段和聯動；備份裡的副本最遲 7 天後隨備份輪換消失。為防伺服器損壞，維護者另在自己的硬碟上存有離線副本：每天一份，留 30 天；每月一份，長期保留，只用來恢復資料。刪除帳戶後，如果想把離線副本裡的也刪掉，寫信告訴我們。你刪掉的單段航班會留 30 天，方便恢復，之後清除。如果是維護者替你刪除的，會另留一份可以還原的副本，7 天後清除。",
+        "資料庫每天備份一次，保留 7 天。刪除帳戶會立即刪除你的航班、匯入、工作階段和帳戶連結；備份裡的副本最遲 7 天後隨備份輪換消失。為防伺服器損壞，維護者另在自己的硬碟上存有離線副本：每天一份，留 30 天；每月一份，長期保留，只用來恢復資料。刪除帳戶後，如果想把離線副本裡的也刪掉，寫信告訴我們。你刪掉的單段航班會留 30 天，方便恢復，之後清除。如果是維護者替你刪除的，會另留一份可以還原的副本，7 天後清除。",
       ] },
       { heading: "你可以做甚麼", body: [
         "在帳戶設定裡隨時匯出全部航班、修改資料、改密碼、關閉公開主頁或刪除帳戶。",
@@ -129,12 +129,12 @@ const hant: Legal = {
       { heading: "服務", body: ["航跡幫你記錄、查看和分享自己飛過的航班。目前免費提供。"] },
       { heading: "帳戶", body: ["請用你能收信的電郵註冊，保管好密碼。帳戶下發生的操作由你負責。"] },
       { heading: "你的內容", body: [
-        "你匯入的航班歸你所有。我們只為向你提供服務而保存和處理它們。",
+        "你匯入的航班歸你所有。我們只為向你提供服務而儲存和處理它們。",
         "請只匯入你有權使用的資料；替別人匯入行程前先徵得對方同意。",
       ] },
-      { heading: "分享", body: ["開啟公開主頁或聯動，即表示你同意對應的人看到私隱政策裡寫明的那部分內容。"] },
+      { heading: "分享", body: ["開啟公開主頁或連結帳戶，即表示你同意對應的人看到私隱政策裡寫明的那部分內容。"] },
       { heading: "合理使用", body: ["不要攻擊、批量抓取、濫用或干擾本服務，也不要用它冒充他人。違反的帳戶可能被暫停或刪除。"] },
-      { heading: "準確性", body: ["自動識別、機型、距離和時間都可能有誤，請自行核對。本服務不用於航空安全、出行憑證或法律用途。"] },
+      { heading: "準確性", body: ["自動辨識、機型、距離和時間都可能有誤，請自行核對。本服務不用於航空安全、出行憑證或法律用途。"] },
       { heading: "商標", body: ["航空公司名稱和標誌屬於各自的擁有者，這裡只用來標明你乘坐的航空公司，不代表任何合作或認可。"] },
       { heading: "變更和終止", body: [
         "服務可能調整或停止。影響你資料的重大變更會提前在網站上告知，並保證你能先匯出資料。",
@@ -155,7 +155,7 @@ const en: Legal = {
       { heading: "What we keep", body: [
         "Your account: email, the name you give, your route colour, and a salted hash of your password (never the password itself).",
         "A trial: if you import without signing up, your flights sit in a trial account with no email or password. Sign up or sign in within 7 days and they stay; otherwise they are deleted with their import records. Ending the trial deletes them at once.",
-        "Your flights: the dates, flight numbers, airlines, routes, times, seats, cabins and aircraft you import or enter, and a record of each import. If you say where you have lived, that is kept too, to tell your trips apart.",
+        "Your flights: the dates, flight numbers, airlines, routes, times, seats, cabins, aircraft and notes you import or enter, and a record of each import. If you say where you have lived, that is kept too, to tell your trips apart.",
         "Your connections: who you are linked with, what each of you chose to share, and whether your public page is on.",
       ] },
       { heading: "What happens when you import", body: [
@@ -168,8 +168,8 @@ const en: Legal = {
       { heading: "Who can see your flights", body: [
         "No other user, by default.",
         "The person who runs this site can see the account details, flights and imports stored on the server (never your password), to look into problems and to correct or add flights for you. Every change they make to your data is recorded for 30 days and can be put back.",
-        "Once you link with someone, they see the flights you both logged; only when both of you choose to share all routes do you see each other's other routes. They never see your seats or cabins. Either of you can unlink at any time.",
-        "Your public page is off until you turn it on. Then anyone with the link sees the routes you've flown, the trips and cities they make up, their local take-off and landing times and their totals, but not seats, cabins, who you flew with, aircraft registrations or flights still ahead; a flight appears there only 3 days after it lands. Turning it off retires the link at once.",
+        "Once you link with someone, they see the flights you both logged; only when both of you choose to share all routes do you see each other's other routes. They never see your seats, cabins or notes. Either of you can unlink at any time.",
+        "Your public page is off until you turn it on. Then anyone with the link sees the routes you've flown, the trips and cities they make up, their local take-off and landing times and their totals, but not seats, cabins, notes, who you flew with, aircraft registrations or flights still ahead; a flight appears there only 3 days after it lands. Turning it off retires the link at once.",
       ] },
       { heading: "Other services", body: [
         "Aircraft photos load in your browser straight from Planespotters, which sees your IP address and the registration looked up.",

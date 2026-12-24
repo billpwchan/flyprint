@@ -56,6 +56,7 @@ struct FlightPage: View {
           header(flight)
           board(flight)
           FlightWeather(flight: flight)
+          if !store.isSample && flight.side != "them" { note(flight) }
           if !store.isSample && flight.side != "them" && !flight.hasLanded(at: store.now) { AheadActions(flight: flight) }
           if let aircraft = flight.aircraft { AircraftSection(flight: flight, aircraft: aircraft) }
           RouteHistory(flight: flight)
@@ -99,18 +100,23 @@ struct FlightPage: View {
     let lang = store.lang
     let day = lang.isChinese ? "\(Format.date(flight.date, lang)) \(Format.weekday(flight.date, lang))" : "\(Format.weekday(flight.date, lang)) \(Format.date(flight.date, lang))"
     return HStack(alignment: .center, spacing: 12) {
-      AirlineMark(code: flight.airline, size: 40)
+      if !flight.airline.isEmpty { AirlineMark(code: flight.airline, size: 40) }
+      // The day keeps the whole width: a countdown beside it cut it short.
       VStack(alignment: .leading, spacing: 2) {
-        Text(flight.flight).font(.title).monospacedDigit()
-        Text("\(store.carrier(flight.airline)) · \(day)").font(.caption).foregroundStyle(Ink.secondary).lineLimit(1).minimumScaleFactor(0.85)
-      }
-      Spacer(minLength: 8)
-      TimelineView(.periodic(from: .now, by: 30)) { context in
-        if let countdown = flightCountdown(flight, at: context.date, lang) {
-          Text(countdown).font(.bodyStrong).monospacedDigit().foregroundStyle(store.tone)
-        } else if let n = store.ordinal(of: flight) {
-          Text(lang.t("第 \(n) 次飞行", "第 \(n) 次飛行", "Flight \(n)")).font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(flight.flight.isEmpty ? day : flight.flight).font(.title).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+          Spacer(minLength: 0)
+          TimelineView(.periodic(from: .now, by: 30)) { context in
+            if let countdown = flightCountdown(flight, at: context.date, lang) {
+              Text(countdown).font(.bodyStrong).monospacedDigit().foregroundStyle(store.tone)
+            } else if let n = store.ordinal(of: flight) {
+              Text(lang.t("第 \(n) 次飞行", "第 \(n) 次飛行", "Flight \(n)")).font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
+            }
+          }
+          .lineLimit(1).layoutPriority(1)
         }
+        let line = [flight.airline.isEmpty ? "" : store.carrier(flight.airline), flight.flight.isEmpty ? "" : day].filter { !$0.isEmpty }.joined(separator: " · ")
+        if !line.isEmpty { Text(line).font(.caption).foregroundStyle(Ink.secondary).lineLimit(2) }
       }
     }
   }
@@ -128,7 +134,7 @@ struct FlightPage: View {
         end(flight.destination, flight.arrive, alignment: .trailing, dayOffset: flight.arrivalDayOffset)
       }
       VStack(spacing: 8) {
-        Text("\(Format.duration(minutes: flight.durationMinutes, lang)) · \(lang.t("\(Format.number(flight.km, lang)) 公里", "\(Format.number(flight.km, lang)) 公里", "\(Format.number(flight.km, lang)) km"))")
+        Text("\(Format.roughly(Format.duration(minutes: flight.durationMinutes, lang), [flight].isRough, lang)) · \(lang.t("\(Format.number(flight.km, lang)) 公里", "\(Format.number(flight.km, lang)) 公里", "\(Format.number(flight.km, lang)) km"))")
           .font(.caption).monospacedDigit().foregroundStyle(Ink.tertiary)
           .frame(maxWidth: .infinity)
         if let sky {
@@ -163,6 +169,21 @@ struct FlightPage: View {
       .contentShape(.rect)
     }
     .buttonStyle(Press())
+  }
+
+  // The reader's own line, or the place to write one.
+  private func note(_ flight: Flight) -> some View {
+    let lang = store.lang, written = flight.note ?? ""
+    return Button { navigator.editing = .note(flight.id) } label: {
+      Text(written.isEmpty ? lang.t("写一句", "寫一句", "Write a line") : written)
+        .font(.body).foregroundStyle(written.isEmpty ? Ink.tertiary : Ink.primary)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(.rect)
+    }
+    .buttonStyle(Press())
+    .accessibilityHint(lang.t("修改备注", "修改備註", "Edits the note"))
+    .padding(.vertical, -12)
   }
 
   private func seat(_ flight: Flight) -> String? {
@@ -343,7 +364,8 @@ struct AirlineMark: View {
   private static var cache: [String: UIImage] = [:]
   static func image(_ code: String) -> UIImage? {
     if let image = cache[code] { return image }
-    guard let url = Bundle.main.url(forResource: code, withExtension: "webp", subdirectory: "airlines"),
+    // Asked for a file without a name, the bundle gives back any one of them.
+    guard !code.isEmpty, let url = Bundle.main.url(forResource: code, withExtension: "webp", subdirectory: "airlines"),
           let image = UIImage(contentsOfFile: url.path) else { return nil }
     cache[code] = image
     return image

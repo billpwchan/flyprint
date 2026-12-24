@@ -16,38 +16,108 @@ const day = (year: number, month: number, date: number) => {
   return isDay(value) ? value : "";
 };
 
-// Which way a column writes its dates, judged from all of them: any first
-// part over 12 means day first, any second part over 12 month first. When
-// neither happens, a log kept in order still tells: read the wrong way round
-// it jumps back and forth. "open" is a column nothing settles, read day first
-// until the reader says otherwise.
-export type DayOrder = "dmy" | "mdy";
-const SHORT = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/;
-export function dayOrderOf(values: string[]): { order: DayOrder; open: boolean } {
-  const short = values.map((value) => value.trim()).filter((value) => SHORT.test(value));
-  for (const value of short) {
-    const match = value.match(SHORT)!;
-    if (Number(match[1]) > 12) return { order: "dmy", open: false };
-    if (Number(match[2]) > 12) return { order: "mdy", open: false };
-  }
-  if (!short.some((value) => { const match = value.match(SHORT)!; return match[1] !== match[2]; })) return { order: "dmy", open: false };
-  // Where dates are written with dots, the day comes first.
-  if (short.every((value) => /^\d{1,2}\./.test(value))) return { order: "dmy", open: false };
-  const turns = (order: DayOrder) => {
-    const days = short.map((value) => parseDay(value, order));
-    let up = 0, down = 0;
-    for (let at = 1; at < days.length; at++) { if (days[at] > days[at - 1]) up++; if (days[at] < days[at - 1]) down++; }
-    return Math.min(up, down);
-  };
-  if (short.length >= 4) {
-    const dmy = turns("dmy"), mdy = turns("mdy");
-    if (dmy === 0 && mdy > 0) return { order: "dmy", open: false };
-    if (mdy === 0 && dmy > 0) return { order: "mdy", open: false };
-  }
-  return { order: "dmy", open: true };
+// Which way the short dates of one file are written, judged from all of them
+// together: 18/7/3 with the year first, as Chinese notes have it, 3/7/2018 with
+// the day first, 7/3/2018 with the month first. What cannot be a date one way
+// settles it, and so does a log that only runs in order one way, or that says
+// which logged flight a row is. "other" is the second reading where nothing
+// settles it: the reader is asked. The same for 7/3 with its year elsewhere.
+export type DayOrder = "dmy" | "mdy" | "ymd";
+type Loose = "dmy" | "mdy";
+export type Days = { order: DayOrder; other: DayOrder | ""; loose: Loose; looseOther: Loose | "" };
+const SHORT = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{1,2})(?!\d)/;
+export const YEARLESS = /^(?:(\d{1,2})\s*月\s*(\d{1,2})\s*[日号號]?|(\d{1,2})[/.-](\d{1,2})|(\d{1,2})\s*([a-z]{3})[a-z]*|([a-z]{3})[a-z]*\.?\s*(\d{1,2}))(?:$|[\s,(（])/i;
+const HAN = /\p{Script=Han}/u, TRADITIONAL = /[東國飛機場廣灣倫紐約門聯龍羅蘭號時間與來經長濟馬達爾費舊華連島臺]/;
+
+const parts = (value: string) => { const match = value.match(SHORT) ?? value.match(YEARLESS); return match ? match.slice(1) : []; };
+const between = (list: number[]) => list.reduce((most, value) => Math.max(most, value), -Infinity) - list.reduce((least, value) => Math.min(least, value), Infinity);
+
+// The orders that read the most of the list, best first; one alone is settled.
+function readings<Order extends string>(orders: Order[], count: number, read: (at: number, order: Order) => string, told: (at: number) => string): Order[] {
+  const latest = shiftDay(today(), 400);
+  const all = new Map(orders.map((order) => [order, Array.from({ length: count }, (_, at) => { const day = read(at, order); return day > latest ? "" : day; })]));
+  const best = (score: (days: string[]) => number, among: Order[]) => { const scores = among.map((order) => score(all.get(order)!)), most = Math.max(...scores); return { most, among: among.filter((_, at) => scores[at] === most) }; };
+  const known = best((days) => days.filter((day, at) => day && day === told(at)).length, orders);
+  if (known.most > 0) return known.among.slice(0, 1);
+  const fitting = best((days) => days.filter(Boolean).length, orders).among;
+  const apart = fitting.filter((order, at) => !fitting.slice(0, at).some((earlier) => all.get(earlier)!.every((day, row) => day === all.get(order)![row])));
+  if (count < 4 || apart.length < 2) return apart;
+  const steady = apart.filter((order) => { const days = all.get(order)!.filter(Boolean); let up = 0, down = 0; for (let at = 1; at < days.length; at++) { if (days[at] > days[at - 1]) up++; if (days[at] < days[at - 1]) down++; } return !up || !down; });
+  if (steady.length !== 1) return apart;
+  return apart.includes("ymd" as Order) ? [...steady, ...apart.filter((order) => order !== steady[0])] : steady;
 }
-// Whether swapping day and month gives another real date.
-export const swappedDay = (date: string) => { const [year, month, date_] = date.split("-"); const other = `${year}-${date_}-${month}`; return date_ !== month && isDay(other) ? other : ""; };
+
+// words: what else the file says, for the language it is written in. told: the
+// day the log has for the flight a row names, where it names one.
+export function daysOf(values: string[], words = "", told: string[] = []): Days {
+  const rows = values.map((value, at) => ({ value: value.trim(), told: told[at] ?? "" }));
+  const short = rows.filter((row) => SHORT.test(row.value)), loose = rows.filter((row) => !SHORT.test(row.value) && parts(row.value)[2]);
+  const han = HAN.test(words);
+  let among: DayOrder[] = han ? ["ymd", "dmy", "mdy"] : ["dmy", "mdy", "ymd"];
+  if (short.length) {
+    // Outside Chinese hardly anybody writes 19/05/13 for 2019: only where the other ways cannot read it.
+    const reads = (order: DayOrder) => short.filter((row) => written(row.value, order)).length;
+    if (!han && reads("ymd") <= Math.max(reads("dmy"), reads("mdy"))) among = ["dmy", "mdy"];
+    // Where dates are written with dots, the day comes before the month.
+    if (short.every((row) => /^\d{1,2}\./.test(row.value)) && short.some((row) => parseDay(row.value, "dmy"))) among = among.filter((order) => order !== "mdy");
+    // The years of a log lie closer together than its days of the month; four dates are enough to tell.
+    const enough = short.length >= 4, first = between(short.map((row) => Number(parts(row.value)[0]))), last = between(short.map((row) => Number(parts(row.value)[2]) % 100));
+    const lead = first * 3 <= last && last > 0, trail = last * 3 <= first && first > 0;
+    if (enough && lead && short.every((row) => written(row.value, "ymd"))) among = ["ymd"];
+    if (enough && trail && short.some((row) => written(row.value, "dmy") || written(row.value, "mdy"))) among = among.filter((order) => order !== "ymd");
+    among = readings(among, short.length, (at, order) => written(short[at].value, order), (at) => short[at].told);
+  }
+  let pairs: Loose[] = han ? ["mdy", "dmy"] : ["dmy", "mdy"];
+  if (loose.length) {
+    const ways = readings(pairs, loose.length, (at, order) => pairDay(loose[at].value, order, loose[at].told.slice(0, 4) || "2024"), (at) => loose[at].told);
+    // Lines that can only be read opposite ways settle nothing between them.
+    const only = (["dmy", "mdy"] as const).filter((order) => loose.some((row) => pairDay(row.value, order, "2024") && !pairDay(row.value, order === "dmy" ? "mdy" : "dmy", "2024")));
+    pairs = only.length > 1 && ways.length === 1 ? [ways[0], ways[0] === "dmy" ? "mdy" : "dmy"] : ways;
+    if (pairs.length > 1) {
+      const full = short.length ? among.filter((order): order is Loose => order !== "ymd") : [];
+      // Whoever writes the year first writes the month next; in the mainland 7/3 is the third of July.
+      if (full.length) pairs = full;
+      else if (short.length || rows.some((row) => /^\d{4}\D/.test(row.value)) || (han && !TRADITIONAL.test(words))) pairs = ["mdy"];
+    } else if (among.length > 1 && !among.includes("ymd")) among = pairs;
+  }
+  return { order: among[0], other: short.length ? among[1] ?? "" : "", loose: pairs[0], looseOther: loose.length ? pairs[1] ?? "" : "" };
+}
+export const PLAIN: Days = { order: "dmy", other: "", loose: "dmy", looseOther: "" };
+
+// Two digits of a year: 98 is 1998, 27 the year after this one.
+const yearOf = (text: string) => { const year = Number(text); return year >= 100 ? year : year + (year <= new Date().getUTCFullYear() - 1999 ? 2000 : 1900); };
+// A short date read one way, or "" where nobody would write it so: a year has two digits or four.
+function written(value: string, order: DayOrder) {
+  const [first, second, last] = parts(value);
+  if (order === "ymd") return first.length === 2 && last.length <= 2 ? day(yearOf(first), Number(second), Number(last)) : "";
+  if (last.length === 1) return "";
+  return order === "mdy" ? day(yearOf(last), Number(first), Number(second)) : day(yearOf(last), Number(second), Number(first));
+}
+function pairDay(value: string, order: Loose, year: string) {
+  const [, , first, second] = value.match(YEARLESS)!.slice(1);
+  return order === "mdy" ? day(Number(year), Number(first), Number(second)) : day(Number(year), Number(second), Number(first));
+}
+
+// A day as one cell gives it, with the year from the heading over it when the
+// cell leaves it out.
+export function dayOf(text: string, days: Days, year: string) {
+  const full = parseDay(text, days.order);
+  if (full || !year) return full;
+  const value = text.trim(), match = value.match(YEARLESS);
+  if (!match) return "";
+  if (match[1]) return parseDay(`${year}-${match[1]}-${match[2]}`);
+  if (match[3]) return pairDay(value, days.loose, year) || pairDay(value, days.loose === "dmy" ? "mdy" : "dmy", year);
+  return parseDay(match[5] ? `${match[5]} ${match[6]} ${year}` : `${match[7]} ${match[8]} ${year}`);
+}
+// The same cell read the other way, where nothing settled which is right.
+export function otherDay(text: string, days: Days, year: string) {
+  const value = text.trim();
+  const other = SHORT.test(value) ? days.other && written(value, days.other) : days.looseOther && year && !parseDay(value, days.order) && value.match(YEARLESS)?.[3] ? pairDay(value, days.looseOther, year) : "";
+  return other && other !== dayOf(text, days, year) ? other : "";
+}
+// "07-03" of a day whose year nobody wrote; the reader is asked for it.
+export const yearlessDay = (text: string, days: Days) => parseDay(text, days.order) ? "" : dayOf(text, days, "2024").slice(5);
+export const otherYearless = (text: string, days: Days) => parseDay(text, days.order) ? "" : otherDay(text, days, "2024").slice(5);
 
 export function parseDay(raw: string, order: DayOrder = "dmy"): string {
   const value = raw.trim();
@@ -56,14 +126,10 @@ export function parseDay(raw: string, order: DayOrder = "dmy"): string {
   if (match) return day(Number(match[1]), Number(match[2]), Number(match[3]));
   match = value.match(/^(\d{4})(\d{2})(\d{2})(?:T|$)/);
   if (match) return day(Number(match[1]), Number(match[2]), Number(match[3]));
-  match = value.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
-  if (match) {
-    const year = Number(match[3]) < 100 ? 2000 + Number(match[3]) : Number(match[3]);
-    const [first, second] = [Number(match[1]), Number(match[2])];
-    return order === "mdy" ? day(year, first, second) : day(year, second, first);
-  }
+  match = value.match(SHORT);
+  if (match) return written(value, match[3].length === 1 ? "ymd" : order);
   match = value.match(/^(?:[a-z]{3,9},?\s+)?(\d{1,2})[\s-]*([a-z]{3})[a-z]*\.?,?[\s-]*(\d{4}|\d{2}\b)/i);
-  if (match && MONTHS[match[2].toLowerCase()]) return day(Number(match[3]) < 100 ? 2000 + Number(match[3]) : Number(match[3]), MONTHS[match[2].toLowerCase()], Number(match[1]));
+  if (match && MONTHS[match[2].toLowerCase()]) return day(yearOf(match[3]), MONTHS[match[2].toLowerCase()], Number(match[1]));
   match = value.match(/^(?:[a-z]{3,9},\s+)?([a-z]{3})[a-z]*\.?\s*(\d{1,2}),?\s*(\d{4})/i);
   if (match && MONTHS[match[1].toLowerCase()]) return day(Number(match[3]), MONTHS[match[1].toLowerCase()], Number(match[2]));
   // A spreadsheet serial: days since 1899-12-30.

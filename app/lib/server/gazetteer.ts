@@ -163,3 +163,14 @@ export function splitFlightNumber(text: string): [string, string] | null {
   const icao = value.match(/^([A-Z]{3})0*(\d{1,4}[A-Z]?)$/);
   return icao ? [icao[1], icao[2]] : null;
 }
+
+// The same as people write it: 国航1590, 国航 CA1590次, Cathay Pacific 251.
+export function writtenNumber(text: string): [string, string] | null {
+  const value = text.trim().replace(/\s*(?:次航班|次|航班|號班機|号班机)$/u, "");
+  const plain = splitFlightNumber(value);
+  if (plain) return plain;
+  const named = value.match(/^(.*?[^\d\s-])[\s-]*0*(\d{1,4}[A-Z]?)$/i), code = named && carrierNamed(named[1]);
+  if (code) return [code, named[2].toUpperCase()];
+  const after = value.match(/^[\p{Script=Han}\s]+([A-Z0-9][A-Z0-9\s-]*)$/iu);
+  return after ? splitFlightNumber(after[1]) : null;
+}

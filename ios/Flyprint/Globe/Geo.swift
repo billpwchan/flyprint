@@ -73,7 +73,18 @@ let metros: [String: String] = [
   "BWI": "WAS", "ORD": "CHI", "MDW": "CHI", "YYZ": "YTO", "YTZ": "YTO", "EZE": "BUE", "AEP": "BUE", "GRU": "SAO",
   "CGH": "SAO", "VCP": "SAO", "GIG": "RIO", "SDU": "RIO", "CTU": "CTU", "TFU": "CTU", "NGO": "NGO", "NKM": "NGO",
   "IAH": "HOU", "HOU": "HOU", "DFW": "DFW", "DAL": "DFW", "OSL": "OSL", "TRF": "OSL", "RYG": "OSL", "BRU": "BRU",
-  "CRL": "BRU", "KBP": "IEV", "IEV": "IEV",
+  "CRL": "BRU", "KBP": "IEV", "IEV": "IEV", "BER": "BER", "TXL": "BER", "SXF": "BER", "THF": "BER", "FBU": "OSL",
+  "BSL": "BSL", "MLH": "BSL", "PBI": "DJT", "DJT": "DJT", "TSE": "NQZ", "NQZ": "NQZ", "NAY": "BJS", "BVA": "PAR",
+  "NYO": "STO", "ZIA": "MOW", "OSF": "MOW", "CKL": "MOW", "ISL": "IST", "NHD": "DXB", "NLU": "MEX", "KTI": "PNH",
+  "SAI": "REP", "DIA": "DOH", "DSS": "DKR", "ANK": "ESB", "ETH": "ETM", "VDA": "ETM", "BHD": "BFS", "BLB": "PTY",
+  "BPM": "HYD", "PLU": "CNF", "NHA": "CXR", "NBJ": "LAD", "EOH": "MDE", "GOX": "GOI", "GSE": "GOT", "PIK": "GLA",
+  "HLA": "JNB", "THR": "IKA", "IZA": "JDF", "JOG": "YIA", "MES": "KNO", "RKV": "KEF", "SFB": "MCO", "MJI": "TIP",
+  "SHI": "MMY", "BBU": "OTP", "SDV": "TLV", "WSI": "SYD", "TFN": "TFS", "WMI": "WAW", "YHU": "YUL", "YMX": "YUL",
+  "COV": "ADA", "UAB": "ADA", "AVV": "MEL", "MEB": "MEL", "KJT": "BDO", "AZI": "AUH", "DAX": "DZH", "HSR": "RAJ",
+  "AZA": "PHX", "ISN": "XWA", "RTW": "GSV", "RVI": "ROV", "ADJ": "AMM", "GEA": "NOU", "SIG": "SJU", "PZS": "ZCO",
+  "ALY": "HBE", "XFW": "HAM", "XXN": "RUH", "MKC": "MCI", "MHR": "SMF", "BFI": "SEA", "ULN": "UBN",
+  "ARK": "JRO", "DRP": "LGP", "EPA": "BUE", "JBQ": "SDQ", "LBG": "PAR", "LCK": "CMH", "OGL": "GEO", "ORG": "PBM",
+  "PAC": "PTY", "QNS": "POA", "RRJ": "RIO", "ULY": "ULV", "VST": "STO", "WMT": "ZYI", "XSP": "SIN", "YZD": "YTO",
 ]
 func metroOf(_ code: String) -> String { metros[code] ?? code }
 
@@ -89,7 +100,7 @@ func bowsOf(_ flights: [Flight]) -> [String: Double] {
     group.sort {
       let a = order.firstIndex(of: $0.side ?? "me") ?? 0, b = order.firstIndex(of: $1.side ?? "me") ?? 0
       if a != b { return a < b }
-      return ($0.date, $0.depart) < ($1.date, $1.depart)
+      return Flight.inOrder($0, $1)
     }
     let gap = group.count > 1 ? min(step, (widest - first) / Double(group.count - 1)) : 0
     for (index, flight) in group.enumerated() { bows[flight.id] = first + Double(index) * gap }
@@ -110,4 +121,26 @@ func enclosingCap(_ points: [LngLat]) -> (center: LngLat, radius: Double)? {
   }
   let radius = vectors.map { acos(min(1, max(-1, simd_dot(center, $0)))) }.max() ?? 0
   return (fromVector(center), radius)
+}
+
+// Wider than this and points no longer fit on one face of the globe: a camera
+// that kept them all in view would look at the far side, with every city on the rim.
+let oneFace = 1.12
+
+// Where to look at flights too spread out for one face: of all the ways the
+// globe could turn, the one that has the most of their length facing the
+// reader rather than edge-on. As app/lib/geo.ts.
+func facing(_ points: [(SIMD3<Double>, Double)]) -> SIMD3<Double> {
+  func seen(_ c: SIMD3<Double>) -> Double { points.reduce(0) { $0 + $1.1 * pow(max(0, simd_dot($1.0, c)), 2) } }
+  var best = SIMD3<Double>(0, 0, 1), most = -1.0
+  for index in stride(from: 0, to: points.count, by: max(1, points.count / 60)) {
+    let score = seen(points[index].0)
+    if score > most { most = score; best = points[index].0 }
+  }
+  for _ in 0..<24 {
+    let next = points.reduce(SIMD3<Double>.zero) { $0 + $1.0 * ($1.1 * max(0, simd_dot($1.0, best))) }
+    guard simd_length(next) > 1e-9 else { break }
+    best = simd_normalize(next)
+  }
+  return best
 }

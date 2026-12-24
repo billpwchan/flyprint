@@ -6,10 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardPaste, PenLine, Plus } from "lucide-react";
 import { accountUi, errorText, type AccountCopy } from "../../lib/copy-account";
 import { pairUi } from "../../lib/copy-pair";
-import { formatDate, formatNumber } from "../../lib/copy";
+import { formatDate, formatDayRange, formatNumber } from "../../lib/copy";
 import { citiesIn, countriesIn } from "../../lib/footprint";
 import { registerAtlas } from "../../lib/atlas";
-import { airportLabel, cityOf } from "../../lib/places";
+import { airportLabel, cityOf, metroOf } from "../../lib/places";
 import { pathPoints } from "../../lib/network";
 import type { Archive, Flight } from "../../lib/data";
 import { brandName, type Locale } from "../../lib/i18n";
@@ -22,15 +22,17 @@ import { useTitle } from "../common/Lens";
 import { call } from "./api";
 import FlightForm, { type Saved } from "../flight/FlightForm";
 import AirportInput from "../flight/AirportInput";
+import ShareCard from "../cards/ShareCard";
 import { Consent } from "./AuthView";
 import { publicUi } from "../../lib/copy-public";
+import { useEscape } from "../shell/keyboard";
 import base from "./Account.module.css";
 import styles from "./Import.module.css";
 
 type Status = "reading" | "ready" | "failed" | "saved" | "undone" | "discarded";
 type Progress = { stage: "reading" | "extracting" | "naming" | "checking"; done: number; total: number };
-type Draft = { id: string; status: Status; sources: SourceReport[]; added: number; updated?: number; removed?: number; error: string | null; rows: DraftRow[]; progress: Progress | null; originals: { position: number; name: string; size: number }[]; asked: boolean; atlas?: Pick<Archive, "places" | "carriers" | "countries"> };
-type Edit = { include?: boolean; fields: Partial<Fields> };
+type Draft = { id: string; status: Status; sources: SourceReport[]; added: number; updated?: number; removed?: number; error: string | null; rows: DraftRow[]; progress: Progress | null; originals: { position: number; name: string; size: number }[]; asked: boolean; rest?: { id: string; count: number } | null; atlas?: Pick<Archive, "places" | "carriers" | "countries"> };
+type Edit = { include?: boolean; fields: Partial<Fields>; same?: boolean };
 
 const BLOCKING = new Set(["date", "origin", "destination", "same_airport"]);
 const ACCEPT = "image/*,.pdf,.ofd,.csv,.tsv,.txt,.json,.xlsx,.xls,.ics,.eml,.pkpass,.html,.htm,.xml";
@@ -71,8 +73,18 @@ const size = (bytes: number) => bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFi
 const valueOf = (row: DraftRow, edit: Edit | undefined) => ({ ...row.fields, ...edit?.fields });
 const isBlocked = (row: DraftRow) => row.problems.some((problem) => BLOCKING.has(problem));
 // What a reader should look at before saving.
-const needsLook = (row: DraftRow) => row.problems.length > 0 || !row.sure || !!row.filled || !!row.choices?.length || !!row.among || !!row.twin;
-const includedOf = (row: DraftRow, edit: Edit | undefined) => !isBlocked(row) && (edit?.include ?? row.include);
+// The day is written, its year is not.
+const yearless = (row: DraftRow) => !!row.candidate.yearless && !row.fields.date;
+// All it gave was a day and a number, from before the timetable's own years.
+const numbered = (row: DraftRow) => row.state === "new" && row.filled === "old" && !row.candidate.origin && !row.candidate.destination;
+const YEARS = Array.from({ length: 30 }, (_, back) => new Date().getFullYear() - back);
+const needsLook = (row: DraftRow) => row.problems.length > 0 || !row.sure || !!row.filled || (!row.settled && (!!row.choices?.length || !!row.among)) || !!row.twin || (!!row.near && row.state === "duplicate");
+// Surely in the log already, and nothing to add to it: there is nothing to tick.
+const isLogged = (row: DraftRow) => row.state === "duplicate" && !row.likely;
+// What the reader is taken to want until they say otherwise.
+const isWanted = (row: DraftRow) => !isBlocked(row) && (row.state === "new" || row.state === "update" || row.state === "fill" || row.state === "remove");
+const STATES = ["new", "update", "fill", "differ", "remove", "duplicate", "cancelled", "problem"] as const;
+const includedOf = (row: DraftRow, edit: Edit | undefined) => !isBlocked(row) && !isLogged(row) && (edit?.include ?? row.include);
 
 // A row as a flight the globe can draw before it is saved.
 const asFlight = (row: DraftRow): Flight => ({
@@ -108,12 +120,15 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
   const [busy, setBusy] = useState<"upload" | "save" | "undo" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
+  // Files whose dates the reader said to read the other way.
+  const [turned, setTurned] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [only, setOnly] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
   // Goes up when the same import is read again, to follow it once more.
   const [round, setRound] = useState(0);
-  const [undone, setUndone] = useState<{ removed: number; restored: number } | null>(null);
+  const [undone, setUndone] = useState<{ id: string; removed: number; restored: number } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const pasteBox = useRef<HTMLTextAreaElement>(null);
   useTitle(text.import.title);
@@ -143,9 +158,10 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
   useEffect(() => { if (begun) router.refresh(); }, [begun, router]);
 
   // Once saved, a phone's sheet comes down so the new routes show on the globe.
+  const landed = added && !added.next ? added.saved.id : null;
   useEffect(() => {
-    if (phase === "saved") window.dispatchEvent(new CustomEvent("flyprint:sheet", { detail: 1 }));
-  }, [phase]);
+    if (phase === "saved" || landed) window.dispatchEvent(new CustomEvent("flyprint:sheet", { detail: 1 }));
+  }, [phase, landed]);
 
   // Files dropped anywhere on the window join the list.
   useEffect(() => {
@@ -172,14 +188,15 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
 
   const rows = useMemo(() => draft?.rows ?? [], [draft]);
   const chosen = useMemo(() => rows.filter((row) => includedOf(row, edits[row.key])), [rows, edits]);
-  const lit = useMemo(() => (phase === "review" || phase === "saved" ? chosen : []).filter((row) => !isBlocked(row)).map(asFlight), [phase, chosen]);
+  // A flight added by hand is drawn as soon as the log has it.
+  const lit = useMemo(() => landed ? all.filter((flight) => flight.id === landed) : (phase === "review" || phase === "saved" ? chosen : []).filter((row) => !isBlocked(row)).map(asFlight), [phase, chosen, landed, all]);
   // A visitor's Earth starts empty, so the first routes drawn on it are their own.
   useScene(useMemo<Scene>(() => ({
     flights: viewer ? flights : [],
     focus: lit.length ? lit : null,
     camera: lit.length ? { kind: "fit", points: pathPoints(lit), maxZoom: 5 } : { kind: "world" },
-    cameraKey: `import:${id ?? "new"}:${phase}:${lit.length ? "lit" : "world"}`,
-  }), [flights, viewer, lit, id, phase]));
+    cameraKey: `import:${id ?? "new"}:${phase}:${landed ?? ""}:${lit.length ? "lit" : "world"}`,
+  }), [flights, viewer, lit, id, phase, landed]));
 
   const start = async () => {
     if (busy) return;
@@ -221,13 +238,14 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
   };
 
   // Each edit carries the state the reader was shown, so the server acts only on that.
-  const editsFor = (overrides: Record<string, Edit> = edits) => rows.map((row) => ({ key: row.key, include: includedOf(row, overrides[row.key]), fields: overrides[row.key]?.fields ?? {}, seen: row.state }));
+  // A row that lacked something keeps the wish to be saved, so that it is ticked once whole.
+  const editsFor = (overrides: Record<string, Edit> = edits) => rows.map((row) => ({ key: row.key, include: isBlocked(row) ? !!overrides[row.key]?.include : includedOf(row, overrides[row.key]), fields: overrides[row.key]?.fields ?? {}, seen: row.state, same: overrides[row.key]?.same }));
 
   // Rows the server sees differently now take its tick, which the reader can change again.
   const adopt = (next: DraftRow[], atlas: Draft["atlas"]) => {
     const was = new Map(rows.map((row) => [row.key, row.state]));
     const moved = new Set(next.filter((row) => was.get(row.key) !== row.state).map((row) => row.key));
-    if (moved.size) setEdits((current) => Object.fromEntries(Object.entries(current).map(([key, edit]) => [key, moved.has(key) ? { fields: edit.fields } : edit])));
+    if (moved.size) setEdits((current) => Object.fromEntries(Object.entries(current).map(([key, edit]) => [key, moved.has(key) ? { fields: edit.fields, same: edit.same } : edit])));
     setDraft((current) => current ? { ...current, rows: next, atlas } : current);
   };
 
@@ -241,10 +259,34 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
   };
 
   // One of the answers offered under a row: the row takes it and joins.
-  const choose = (key: string, fields: Partial<Fields>) => check({ ...edits, [key]: { include: true, fields: { ...edits[key]?.fields, ...fields } } });
+  // What was already said of it stands, and one like a logged flight joins only by the answer to that.
+  const taking = (row: DraftRow | undefined, fields: Partial<Fields>): Edit => { const kept = row ? edits[row.key] : undefined; return { ...kept, ...(row?.near ? {} : { include: true }), fields: { ...kept?.fields, ...fields } }; };
+  // An answer for many rows at once: those that waited for it join, and one left out by hand stays out.
+  const joining = (row: DraftRow, fields: Partial<Fields>): Edit => ({ ...taking(row, fields), ...(isBlocked(row) ? {} : { include: includedOf(row, edits[row.key]) }) });
+  const choose = (key: string, fields: Partial<Fields>) => check({ ...edits, [key]: taking(rows.find((row) => row.key === key), fields) });
 
-  // A date that reads two ways is settled for the whole file at once.
-  const readDates = (source: string, other: boolean) => check({ ...edits, ...Object.fromEntries(rows.filter((row) => row.candidate.other && row.sources.includes(source)).map((row) => [row.key, { ...edits[row.key], fields: { ...edits[row.key]?.fields, date: other ? row.candidate.other! : row.candidate.date } }])) });
+  // A row like a logged flight: that flight as the file has it, or another one.
+  const compare = (key: string, same: boolean, include: boolean) => check({ ...edits, [key]: { ...edits[key], fields: edits[key]?.fields ?? {}, include, same } });
+
+  // A date that reads two ways is settled for the whole file at once. A row of
+  // our own spreadsheet waited for it; a day without its year is read so once it has one.
+  const readDates = (source: string, other: boolean) => {
+    setTurned((current) => [...current.filter((name) => name !== source), ...(other ? [source] : [])]);
+    void check({ ...edits, ...Object.fromEntries(rows.filter((row) => row.sources.includes(source)).flatMap((row) => {
+      const { date, other: swapped, yearless: day, yearlessOther: turnedDay, id: own } = row.candidate;
+      const next = swapped ? (other ? swapped : date) : turnedDay && row.fields.date ? `${row.fields.date.slice(0, 4)}-${other ? turnedDay : day}` : "";
+      return next ? [[row.key, { ...edits[row.key], ...(own ? { include: true } : {}), fields: { ...edits[row.key]?.fields, date: next } }]] : [];
+    })) });
+  };
+  const dayWritten = (row: DraftRow) => row.candidate.yearlessOther && row.sources.some((source) => turned.includes(source)) ? row.candidate.yearlessOther : row.candidate.yearless ?? "";
+  const dayIn = (year: number, row: DraftRow) => `${year}-${dayWritten(row)}`;
+
+  // Days written without a year, given one together.
+  const inYear = (year: number) => check({ ...edits, ...Object.fromEntries(rows.filter((row) => row.candidate.yearless).map((row) => [row.key, joining(row, { date: dayIn(year, row) })])) });
+
+  // Rows without a date, each on the day of the row above it, read the way that one is.
+  const aboveOf = (row: DraftRow) => (row.sources.some((source) => turned.includes(source)) && rows.find((other) => other.candidate.other && other.candidate.date === row.candidate.above)?.candidate.other) || row.candidate.above || "";
+  const sameDay = () => check({ ...edits, ...Object.fromEntries(rows.filter((row) => row.candidate.above).map((row) => [row.key, joining(row, { date: aboveOf(row) })])) });
 
   const check = async (next: Record<string, Edit>) => {
     setEdits(next);
@@ -256,14 +298,14 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
     if (busy || !id) return;
     setBusy("save");
     setError(null);
-    const result = await call<{ added: number; updated: number; removed: number; changed?: undefined } | { changed: true; rows: DraftRow[]; atlas: Draft["atlas"] }>(`/api/imports/${id}`, { body: { action: "save", edits: editsFor() } });
+    const result = await call<{ added: number; updated: number; removed: number; rest?: Draft["rest"]; changed?: undefined } | { changed: true; rows: DraftRow[]; atlas: Draft["atlas"] }>(`/api/imports/${id}`, { body: { action: "save", edits: editsFor() } });
     setBusy(null);
     if (!result.ok) { setError(result.error); return; }
     const saved = result.data;
     if (saved.changed) { adopt(saved.rows, saved.atlas); setError("changed"); return; }
     setFiles([]);
     setPasted("");
-    setDraft((current) => current ? { ...current, status: "saved", added: saved.added, updated: saved.updated, removed: saved.removed } : current);
+    setDraft((current) => current ? { ...current, status: "saved", added: saved.added, updated: saved.updated, removed: saved.removed, rest: saved.rest } : current);
     router.refresh();
   };
 
@@ -273,8 +315,20 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
     const result = await call<{ status: string; removed: number; restored?: number; reverted?: number }>(`/api/imports/${id}`, { method: "DELETE" });
     setBusy(null);
     if (!result.ok) { setError(result.error); return; }
-    if (result.data.status === "undone") { setUndone({ removed: result.data.removed, restored: (result.data.restored ?? 0) + (result.data.reverted ?? 0) }); router.refresh(); }
+    if (result.data.status === "undone") { setUndone({ id, removed: result.data.removed, restored: (result.data.restored ?? 0) + (result.data.reverted ?? 0) }); router.refresh(); }
     reset();
+  };
+
+  // Undone by mistake: the import as it was.
+  const putBack = async () => {
+    if (busy || !undone) return;
+    setBusy("undo");
+    const result = await call(`/api/imports/${undone.id}`, { body: { action: "return" } });
+    setBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setUndone(null);
+    router.push("/log");
+    router.refresh();
   };
 
   const reset = () => { setFiles([]); setPasted(""); back(); };
@@ -284,10 +338,17 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
     setId(null);
     setDraft(null);
     setEdits({});
+    setTurned([]);
     setOpen(null);
     setError(null);
     router.replace(`/import${forTwo && `?${forTwo}`}`, { scroll: false });
   };
+
+  const tick = (which: DraftRow[], include: boolean) => setEdits((current) => ({ ...current, ...Object.fromEntries(which.map((row) => [row.key, { ...current[row.key], include, fields: current[row.key]?.fields ?? {} }])) }));
+  const differing = rows.filter((row) => row.state === "differ"), byNumber = rows.filter(numbered), undated = rows.filter((row) => row.candidate.yearless), dayless = rows.filter((row) => row.candidate.above);
+  // A long file mostly in the log already: what is new or changed is what there is to see.
+  const logged = rows.filter(isLogged).length, folded = !unfolded && logged > 8 && logged < rows.length;
+  const wanted = rows.filter(isWanted), allWanted = wanted.every((row) => includedOf(row, edits[row.key]));
 
   const setInclude = (key: string, include: boolean) => setEdits((current) => ({ ...current, [key]: { ...current[key], include, fields: current[key]?.fields ?? {} } }));
   const setField = (key: string, field: keyof Fields, value: string) => setEdits((current) => ({ ...current, [key]: { ...current[key], fields: { ...current[key]?.fields, [field]: value } } }));
@@ -301,7 +362,7 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
           <h1 className={base.title}>{text.import.title}</h1>
           <p className={base.lead}>{join ? words.join.importLead(join.name) : viewer ? text.import.lead : text.trial.importLead}</p>
           {waiting && viewer && all.length ? <p style={{ marginTop: 14 }}><Link href={waiting} className={base.primary}>{words.join.back(join!.name)}</Link></p> : null}
-          {undone !== null ? <p className={base.ok} style={{ marginTop: 14 }}>{undone.removed || !undone.restored ? text.import.undone(formatNumber(undone.removed, locale)) : text.import.restored(formatNumber(undone.restored, locale))}</p> : null}
+          {undone !== null ? <p className={base.ok} role="status" style={{ marginTop: 14 }}>{undone.removed || !undone.restored ? text.import.undone(formatNumber(undone.removed, locale)) : text.import.restored(formatNumber(undone.restored, locale))} <button type="button" className={styles.again} disabled={!!busy} onClick={putBack}>{text.flight.putBack}</button></p> : null}
           <div className={styles.start}>
             <button type="button" className={base.primary} onClick={() => picker.current?.click()}><Plus aria-hidden="true" />{text.import.choose}</button>
             <button type="button" className={base.quiet} onClick={() => { setPasting(!pasting); setAdding(false); if (!pasting) requestAnimationFrame(() => pasteBox.current?.focus()); }} aria-expanded={pasting}><ClipboardPaste aria-hidden="true" />{text.import.paste}</button>
@@ -313,7 +374,7 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
               <p className={base.note}>{text.flight.addLead}</p>
               {added && !added.next ? (
                 <div className={styles.added} role="status">
-                  <p>{text.flight.added(routeName(added.saved, locale))}</p>
+                  <p>{text.flight.added(routeName(added.saved, locale), formatDate(added.saved.date, locale))}</p>
                   <div className={styles.start}>
                     <button type="button" className={base.primary} onClick={() => setAdded({ ...added, next: "return" })}>{text.flight.addReturn}</button>
                     <button type="button" className={base.quiet} onClick={() => setAdded({ ...added, next: "another" })}>{text.flight.addAnother}</button>
@@ -323,7 +384,7 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
               ) : (
                 <FlightForm
                   key={added ? `${added.saved.id}:${added.next}` : "first"}
-                  prefill={added ? { date: added.saved.date, ...(added.next === "return" ? { origin: added.saved.destination, destination: added.saved.origin } : {}) } : undefined}
+                  prefill={added?.next === "return" ? { origin: added.saved.destination, destination: added.saved.origin } : undefined}
                   onCancel={() => { setAdding(false); setAdded(null); }}
                   onDone={(_id, _log, saved) => { setAdded({ saved, next: null }); router.refresh(); }}
                 />
@@ -349,7 +410,7 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
             </div>
           ) : null}
           {!viewer && (files.length || pasted.trim() || adding) ? <div style={{ marginTop: 12 }}><Consent parts={publicUi[locale].legal.agreeImport} /></div> : null}
-          {error ? <p className={base.error} style={{ marginTop: 14 }}>{errorText(text, error)}</p> : null}
+          {error ? <p className={base.error} role="alert" style={{ marginTop: 14 }}>{errorText(text, error)}</p> : null}
 
           {unfinished.length && !files.length && !pasted.trim() && !adding ? (
             <section className={base.section}>
@@ -358,7 +419,7 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
                 {unfinished.map((item) => (
                   <Link key={item.id} href={`/import?id=${item.id}${forTwo && `&${forTwo}`}`} className={styles.file} onClick={() => follow(item.id)}>
                     <strong>{item.sources.map((source) => source.name).join(locale === "en" ? ", " : "、")}</strong>
-                    <span>{dayOf(item.createdAt, locale)} · {item.status === "reading" ? text.import.waitingState.reading : item.found ? text.import.waitingState.found(formatNumber(item.found, locale)) : item.asked ? text.import.waitingState.asked : text.import.waitingState.failed}</span>
+                    <span>{dayOf(item.createdAt, locale)} · {item.status === "reading" ? text.import.waitingState.reading : item.left ? text.import.waitingState.found(formatNumber(item.left, locale)) : item.asked ? text.import.waitingState.asked : text.import.waitingState.failed}</span>
                   </Link>
                 ))}
               </div>
@@ -397,34 +458,63 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
 
       {phase === "review" && draft && rows.length ? (
         <>
-          <h1 className={base.title}>{(chosen.some((row) => row.state === "update" || row.state === "remove") ? text.import.foundChanges : text.import.found)(formatNumber(rows.length, locale), formatNumber(chosen.length, locale))}</h1>
+          <h1 className={base.title}>{!chosen.length && rows.every((row) => isLogged(row) || row.state === "differ") ? (differing.length ? text.import.foundDiffer(formatNumber(rows.length, locale), formatNumber(differing.length, locale)) : text.import.foundNone(formatNumber(rows.length, locale))) : !chosen.length ? text.import.foundPlain(formatNumber(rows.length, locale)) : (chosen.some((row) => row.state !== "new") ? text.import.foundChanges : text.import.found)(formatNumber(rows.length, locale), formatNumber(chosen.length, locale))}</h1>
           {draft.sources.filter((source) => source.open).map((source) => {
             // The row the question quotes, so the two readings are of the date it shows.
-            const open = rows.filter((item) => item.candidate.other && item.sources.includes(source.name));
+            const open = rows.filter((item) => (item.candidate.other || item.candidate.yearlessOther) && item.sources.includes(source.name));
             const digits = (source.open!.match(/\d+/g) ?? []).map(Number);
-            const row = open.find((item) => [5, 8].every((at) => digits.includes(Number(item.candidate.date.slice(at, at + 2))))) ?? open[0];
+            const row = open.find((item) => (item.candidate.other ? item.candidate.date.slice(5) : item.candidate.yearless!).split("-").every((part) => digits.includes(Number(part)))) ?? open[0];
             if (!row) return null;
-            const other = row.fields.date === row.candidate.other;
+            const { date, other: swapped, yearless: day, yearlessOther: turnedDay } = row.candidate, read = row.fields.date, other = swapped ? read === swapped : read ? read.slice(5) === turnedDay : turned.includes(source.name);
+            const said = (full: string, short: string) => swapped ? formatDate(full, locale) : formatDayRange(`2024-${short}`, `2024-${short}`, locale);
             return (
               <div key={source.name} className={styles.ask} role="group" aria-label={source.open}>
                 <p>{text.import.open(source.open!)}</p>
                 <div className={styles.answers}>
-                  <button type="button" aria-pressed={!other} onClick={() => readDates(source.name, false)}>{formatDate(row.candidate.date, locale)}</button>
-                  <button type="button" aria-pressed={other} onClick={() => readDates(source.name, true)}>{formatDate(row.candidate.other!, locale)}</button>
+                  <button type="button" aria-pressed={!other} onClick={() => readDates(source.name, false)}>{said(date, day ?? "")}</button>
+                  <button type="button" aria-pressed={other} onClick={() => readDates(source.name, true)}>{said(swapped ?? "", turnedDay ?? "")}</button>
                 </div>
               </div>
             );
           })}
+          <LeftOut sources={draft.sources} text={text} locale={locale} />
+          {undated.length > 1 ? (
+            <div className={styles.ask} role="group" aria-label={text.import.whichYearAll(formatNumber(undated.length, locale))}>
+              <p>{text.import.whichYearAll(formatNumber(undated.length, locale))}</p>
+              <div className={styles.answers}>{YEARS.slice(0, 10).map((year) => <button key={year} type="button" aria-pressed={undated.every((row) => row.fields.date === dayIn(year, row))} onClick={() => inYear(year)}>{year}</button>)}</div>
+            </div>
+          ) : null}
+          {dayless.length > 1 ? (
+            <div className={styles.ask} role="group" aria-label={text.import.aboveAll(formatNumber(dayless.length, locale))}>
+              <p>{text.import.aboveAll(formatNumber(dayless.length, locale))}</p>
+              <div className={styles.answers}><button type="button" aria-pressed={dayless.every((row) => row.fields.date === aboveOf(row))} onClick={sameDay}>{text.import.aboveYes}</button></div>
+            </div>
+          ) : null}
+          {byNumber.length > 1 ? (
+            <div className={styles.ask} role="group" aria-label={text.import.numbered(formatNumber(byNumber.length, locale))}>
+              <p>{text.import.numbered(formatNumber(byNumber.length, locale))}</p>
+              <div className={styles.answers}>
+                <button type="button" aria-pressed={byNumber.every((row) => includedOf(row, edits[row.key]))} onClick={() => tick(byNumber, true)}>{text.import.numberedAdd}</button>
+                <button type="button" aria-pressed={!byNumber.some((row) => includedOf(row, edits[row.key]))} onClick={() => tick(byNumber, false)}>{text.import.numberedLeave}</button>
+              </div>
+            </div>
+          ) : null}
+          {differing.length ? (
+            <div className={styles.ask} role="group" aria-label={text.import.differ(formatNumber(differing.length, locale))}>
+              <p>{text.import.differ(formatNumber(differing.length, locale))}</p>
+              <div className={styles.answers}>
+                <button type="button" aria-pressed={!differing.some((row) => includedOf(row, edits[row.key]))} onClick={() => tick(differing, false)}>{text.import.differKeep}</button>
+                <button type="button" aria-pressed={differing.every((row) => includedOf(row, edits[row.key]))} onClick={() => tick(differing, true)}>{text.import.differTake}</button>
+              </div>
+            </div>
+          ) : null}
             <div className={styles.toolbar}>
-              <span>{(["new", "update", "remove", "duplicate", "cancelled", "problem"] as const).map((state) => [state, rows.filter((row) => row.state === state).length] as const).filter(([, count]) => count).map(([state, count]) => `${text.import.state[state]} ${formatNumber(count, locale)}`).join(" · ")}</span>
+              <span>{STATES.map((state) => [state, rows.filter((row) => row.state === state).length] as const).filter(([, count]) => count).map(([state, count]) => `${text.import.state[state]} ${formatNumber(count, locale)}`).join(" · ")}</span>
               {rows.some(needsLook) && rows.some((row) => !needsLook(row)) ? <button type="button" aria-pressed={only} onClick={() => setOnly(!only)}>{only ? text.import.showAll : text.import.attention(formatNumber(rows.filter(needsLook).length, locale))}</button> : null}
-              <button type="button" onClick={() => {
-                const all = chosen.length < rows.filter((row) => !isBlocked(row)).length;
-                setEdits((current) => Object.fromEntries(rows.map((row) => [row.key, { ...current[row.key], include: all, fields: current[row.key]?.fields ?? {} }])));
-              }}>{chosen.length < rows.filter((row) => !isBlocked(row)).length ? text.import.all : text.import.none}</button>
+              {wanted.length ? <button type="button" onClick={() => tick(wanted, !allWanted)}>{allWanted ? text.import.none : text.import.all}</button> : null}
             </div>
           <ol className={styles.rows}>
-            {(only ? rows.filter((row) => needsLook(row) || open === row.key) : rows).map((row) => (
+            {(only ? rows.filter((row) => needsLook(row) || open === row.key) : folded ? rows.filter((row) => !isLogged(row) || open === row.key) : rows).map((row) => (
               <Row
                 key={row.key}
                 row={row}
@@ -432,19 +522,25 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
                 open={open === row.key}
                 text={text}
                 locale={locale}
+                day={dayWritten(row)}
+                above={aboveOf(row)}
                 onToggle={(include) => setInclude(row.key, include)}
                 onOpen={() => setOpen(open === row.key ? null : row.key)}
                 onField={(field, value) => setField(row.key, field, value)}
                 onDone={() => finishEdit(row.key)}
                 onChoose={(fields) => choose(row.key, fields)}
+                onCompare={(same, include) => compare(row.key, same, include)}
                 onPreview={(on) => setPreview(on && !isBlocked(row) ? [asFlight(row)] : null)}
               />
             ))}
           </ol>
-          <div className={styles.bar}>
-            <button type="button" className={base.primary} onClick={save} disabled={!!busy || !chosen.length}>{busy === "save" ? text.import.saving : text.import.save(formatNumber(chosen.length, locale))}</button>
-            <button type="button" className={base.quiet} onClick={withdraw} disabled={!!busy}>{text.import.discard}</button>
-            {error ? <span className={base.error}>{errorText(text, error)}</span> : null}
+          {folded && !only ? <button type="button" className={styles.more} onClick={() => setUnfolded(true)}>{text.import.logged(formatNumber(logged, locale))}</button> : null}
+          <div className={styles.bar} data-dock>
+            {rows.every(isLogged) ? <button type="button" className={base.primary} onClick={withdraw} disabled={!!busy}>{text.import.enough}</button> : <>
+              <button type="button" className={base.primary} onClick={save} disabled={!!busy || !chosen.length}>{busy === "save" ? text.import.saving : text.import.save(formatNumber(chosen.length, locale))}</button>
+              <button type="button" className={base.quiet} onClick={withdraw} disabled={!!busy}>{text.import.discard}</button>
+            </>}
+            {error ? <span className={base.error} role="alert">{errorText(text, error)}</span> : null}
           </div>
           <Sources text={text} locale={locale} sources={draft.sources} id={draft.id} originals={draft.originals} />
           <Rest draft={draft} text={text} locale={locale} busy={!!busy} onAgain={again} />
@@ -457,6 +553,7 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
           <h1 className={base.title}>{draft.updated || draft.removed ? text.import.savedAll(formatNumber(draft.added, locale), formatNumber(draft.updated ?? 0, locale), formatNumber(draft.removed ?? 0, locale)) : text.import.saved(formatNumber(draft.added, locale))}</h1>
           {draft.added ? <Tally key={draft.id} flights={lit} text={text} locale={locale} onPlay={setPreview} /> : null}
           <p className={base.lead}>{trial ? text.trial.savedLead : text.import.savedLead}</p>
+          {draft.rest ? <p className={base.lead}>{text.import.rest(formatNumber(draft.rest.count, locale))} <button type="button" className={styles.again} onClick={() => follow(draft.rest!.id)}>{text.import.finishRest(formatNumber(draft.rest.count, locale))}</button></p> : null}
           {waiting ? (
             <div className={styles.start}>
               <Link href={waiting} className={base.primary}>{words.join.back(join!.name)}</Link>
@@ -466,17 +563,19 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
             <div className={styles.start}>
               <Link href="/signup" className={base.primary}>{text.trial.keep}</Link>
               <Link href="/" className={base.quiet}>{text.trial.view}</Link>
+              {flights.length ? <ShareCard request={EVERYTHING} label={text.import.shareCard} /> : null}
               <button type="button" className={base.quiet} onClick={reset}>{text.import.again}</button>
             </div>
           ) : (
             <div className={styles.start}>
               <Link href="/log" className={base.primary}>{text.import.view}</Link>
+              {flights.length ? <ShareCard request={EVERYTHING} label={text.import.shareCard} /> : null}
               {links.length ? null : <Link href="/with" className={base.quiet}>{words.index.menu}</Link>}
               <button type="button" className={base.quiet} onClick={reset}>{text.import.again}</button>
               <button type="button" className={base.quiet} onClick={withdraw} disabled={!!busy}>{text.import.undo}</button>
             </div>
           )}
-          {error ? <p className={base.error} style={{ marginTop: 12 }}>{errorText(text, error)}</p> : null}
+          {error ? <p className={base.error} role="alert" style={{ marginTop: 12 }}>{errorText(text, error)}</p> : null}
           {failedOf(draft).length ? <><Sources text={text} locale={locale} sources={draft.sources.filter((source) => source.error)} /><Rest draft={draft} text={text} locale={locale} busy={!!busy} onAgain={again} /></> : null}
         </div>
       ) : null}
@@ -484,6 +583,7 @@ export default function ImportView({ initialId, byHand = false, join = null, wai
   );
 }
 
+const EVERYTHING = { kind: "year", year: null } as const;
 const dayOf = (at: number, locale: Locale) => formatDate(new Date(at).toISOString().slice(0, 10), locale);
 // The files that went wrong and are still here to be read again.
 const failedOf = (draft: Draft) => draft.originals.filter(({ position }) => draft.sources[position]?.error);
@@ -506,6 +606,19 @@ function Keeping({ draft, text, onChanged }: { draft: Draft; text: AccountCopy; 
 
 // Nothing came of it. Says whose fault that is, and what happens next without
 // anyone having to upload the same files again.
+// Lines nobody could read as a flight, and those that went by train or by road.
+function LeftOut({ sources, text, locale }: { sources: SourceReport[]; text: AccountCopy; locale: Locale }) {
+  return (["lines", "ground"] as const).flatMap((kind) => sources.filter((source) => source[kind]?.length).map((source) => {
+    const lines = source[kind]!;
+    return (
+      <div key={`${source.name}:${kind}`} className={styles.ask}>
+        <p>{text.import[kind](lines.length, formatNumber(lines.length, locale))}</p>
+        <ul className={styles.lines}>{lines.slice(0, 20).map((line, index) => <li key={index}>{line}</li>)}{lines.length > 20 ? <li>+{formatNumber(lines.length - 20, locale)}</li> : null}</ul>
+      </div>
+    );
+  }));
+}
+
 function Trouble({ draft, text, locale, email, busy, error, onAgain, onUpload, onOther, onHand, onChanged }: {
   draft: Draft; text: AccountCopy; locale: Locale; email: string; busy: boolean; error: string | null;
   onAgain: () => void; onUpload: (() => void) | null; onOther: () => void; onHand: () => void; onChanged: (draft: Draft) => void;
@@ -517,8 +630,10 @@ function Trouble({ draft, text, locale, email, busy, error, onAgain, onUpload, o
   const words = text.import.trouble, kept = draft.originals.length > 0;
   const codes = [draft.error, ...draft.sources.map((source) => source.error)].filter((code): code is string => !!code);
   const quota = codes.includes("quota") || codes.includes("trial_quota"), ours = quota || codes.some((code) => OURS.has(code));
-  const lead = ours ? !kept ? words.gone : quota ? words.quotaLead(email) : words.oursLead(email) : words.nothingLead;
-  const canAsk = kept && !ours && !!email && !draft.asked;
+  // A list of train journeys was read well enough; there is nothing to photograph again.
+  const byGround = !codes.length && draft.sources.length > 0 && draft.sources.every((source) => source.ground?.length && !source.lines?.length);
+  const lead = ours ? !kept ? words.gone : quota ? words.quotaLead(email) : words.oursLead(email) : byGround ? words.groundLead : words.nothingLead;
+  const canAsk = kept && !ours && !byGround && !!email && !draft.asked;
   const ask = async () => {
     setState({ busy: true, error: null });
     const result = await call(`/api/imports/${draft.id}`, { body: { action: "ask", note } });
@@ -529,7 +644,7 @@ function Trouble({ draft, text, locale, email, busy, error, onAgain, onUpload, o
     <>
       <h1 className={base.title}>{quota ? words.quota : ours ? words.ours : words.nothing}</h1>
       <p className={base.lead}>{lead}{canAsk ? `${locale === "en" ? " " : ""}${words.askLead}` : ""}</p>
-      {draft.asked && email ? <p className={base.ok} style={{ marginTop: 12 }}>{text.import.asked(email)}</p> : null}
+      {draft.asked && email ? <p className={base.ok} role="status" style={{ marginTop: 12 }}>{text.import.asked(email)}</p> : null}
       {asking ? (
         <div className={styles.asking}>
           <textarea className={base.textarea} value={note} maxLength={600} onChange={(event) => setNote(event.target.value)} placeholder={text.import.askNote} aria-label={text.import.askNote} ref={noteBox} />
@@ -546,7 +661,8 @@ function Trouble({ draft, text, locale, email, busy, error, onAgain, onUpload, o
           <button type="button" className={base.quiet} onClick={onHand}>{text.flight.add}</button>
         </div>
       )}
-      {error || state.error ? <p className={base.error} style={{ marginTop: 14 }}>{errorText(text, error ?? state.error)}</p> : null}
+      {error || state.error ? <p className={base.error} role="alert" style={{ marginTop: 14 }}>{errorText(text, error ?? state.error)}</p> : null}
+      <LeftOut sources={draft.sources} text={text} locale={locale} />
       <Sources text={text} locale={locale} sources={draft.sources} id={draft.id} originals={draft.originals} />
       <Keeping draft={draft} text={text} onChanged={onChanged} />
     </>
@@ -616,12 +732,22 @@ function Tally({ flights, text, locale, onPlay }: { flights: Flight[]; text: Acc
   );
 }
 
-function Row({ row, edit, open, text, locale, onToggle, onOpen, onField, onDone, onChoose, onPreview }: {
-  row: DraftRow; edit: Edit | undefined; open: boolean; text: AccountCopy; locale: Locale;
-  onToggle: (include: boolean) => void; onOpen: () => void; onField: (field: keyof Fields, value: string) => void; onDone: () => void; onChoose: (fields: Partial<Fields>) => void; onPreview: (on: boolean) => void;
+// "补上 座位 12A · 机型 A350-900", or what the log says and what the file says.
+function changesText(changes: NonNullable<DraftRow["changes"]>, text: AccountCopy) {
+  const shown = (field: string, value: string) => field === "cabin" ? text.flight.cabins[value] ?? value : value;
+  const told = changes.filter((change) => change.from).map((change) => text.import.change(text.import.field[change.field], shown(change.field, change.from), shown(change.field, change.to)));
+  const added = changes.filter((change) => !change.from).map((change) => `${text.import.field[change.field]} ${shown(change.field, change.to)}`);
+  return [...told, ...(added.length ? [text.import.adds(added.join(" · "))] : [])].join(" · ");
+}
+
+function Row({ row, edit, open, day, above, text, locale, onToggle, onOpen, onField, onDone, onChoose, onCompare, onPreview }: {
+  row: DraftRow; edit: Edit | undefined; open: boolean; day: string; above: string; text: AccountCopy; locale: Locale;
+  onToggle: (include: boolean) => void; onOpen: () => void; onField: (field: keyof Fields, value: string) => void; onDone: () => void; onChoose: (fields: Partial<Fields>) => void; onCompare: (same: boolean, include: boolean) => void; onPreview: (on: boolean) => void;
 }) {
+  const editor = useRef<HTMLDivElement>(null);
+  useEscape(editor, open ? onOpen : null);
   const fields = valueOf(row, edit);
-  const blocked = isBlocked(row);
+  const blocked = isBlocked(row) || isLogged(row);
   const included = includedOf(row, edit);
   const known = (code: string, problem: string) => !row.problems.includes(problem as DraftRow["problems"][number]);
   const place = (code: string, problem: string) => known(code, problem)
@@ -630,59 +756,75 @@ function Row({ row, edit, open, text, locale, onToggle, onOpen, onField, onDone,
   const times = fields.depart || fields.arrive ? `${fields.depart || "--:--"}–${fields.arrive || "--:--"}${row.arrivalDayOffset > 0 ? `+${row.arrivalDayOffset}` : ""}` : "";
   const tags: { label: string; tone?: "warn" | "muted" }[] = [];
   if (row.twin) tags.push({ label: text.import.twin(row.twin) });
-  else if (row.state === "duplicate") tags.push({ label: row.likely ? text.import.likely : text.import.state.duplicate, tone: row.likely ? undefined : "muted" });
-  if (row.state === "cancelled") tags.push({ label: text.import.state.cancelled, tone: "muted" });
+  else if (row.state === "duplicate" && !row.near) tags.push({ label: row.likely ? text.import.likely : text.import.state.duplicate, tone: row.likely ? undefined : "muted" });
+  if (row.state === "cancelled") tags.push({ label: row.candidate.doubted === "perhaps" ? text.import.perhapsOff : text.import.state.cancelled, tone: "muted" });
   if (row.state === "update") tags.push({ label: text.import.state.update });
-  if (row.state === "remove") tags.push({ label: text.import.state.remove, tone: "warn" });
+  if (row.state === "remove") tags.push({ label: row.candidate.doubted ? text.import.offeredOff : text.import.state.remove, tone: "warn" });
   if (row.upcoming) tags.push({ label: text.import.upcoming });
   if (row.filled) tags.push({ label: row.filled === "old" ? text.import.filledOld : text.import.filled, tone: "warn" });
   // The routes or airports it could be, each one press away.
-  const asked: { label: string; answers: { key: string; label: string; fields: Partial<Fields>; chosen: boolean }[] }[] = [];
+  const asked: { label: string; answers: { key: string; label: string; fields?: Partial<Fields>; choose?: () => void; chosen: boolean }[] }[] = [];
+  const near = row.near, taken = !!row.candidate.same;
+  if (near && (row.state === "duplicate" || taken)) asked.push({ label: text.import.near([formatDate(near.date, locale), near.flight, `${cityOf(near.origin, locale)} → ${cityOf(near.destination, locale)}`].filter(Boolean).join(" ")), answers: [
+    { key: "log", label: text.import.nearKeep, choose: () => onCompare(false, false), chosen: !included },
+    { key: "file", label: text.import.nearTake, choose: () => onCompare(true, true), chosen: included && taken },
+    { key: "other", label: text.import.nearOther, choose: () => onCompare(false, true), chosen: included && !taken },
+  ] });
   if (row.choices && row.choices.length > 1) asked.push({ label: text.import.which, answers: row.choices.map((leg) => ({
     key: leg.origin + leg.destination, label: `${cityOf(leg.origin, locale)} ${leg.origin} → ${cityOf(leg.destination, locale)} ${leg.destination}`, fields: { origin: leg.origin, destination: leg.destination },
     chosen: leg.origin === fields.origin && leg.destination === fields.destination,
   })) });
   else for (const end of ["origin", "destination"] as const) if (row.among?.[end]?.length) asked.push({ label: text.import.among[end], answers: row.among[end].map((code) => ({ key: code, label: `${airportLabel(code, locale)} ${code}`, fields: { [end]: code }, chosen: fields[end] === code })) });
+  if (above) asked.push({ label: text.import.above, answers: [{ key: "above", label: formatDate(above, locale), fields: { date: above }, chosen: fields.date === above }] });
+  // What a question under the row already asks about is not said twice.
+  const problems = row.problems.filter((problem) => problem === "date" ? !yearless(row) && !(above && !fields.date) : problem === "origin" || problem === "destination" ? !row.among?.[problem]?.length && !(row.choices && row.choices.length > 1) : true);
+  const circular = !row.problems.length && metroOf(fields.origin) === metroOf(fields.destination);
+  if (circular) tags.push({ label: text.import.sameCity, tone: "warn" });
   // A question under the row already says what to look at.
-  if (!row.sure && !row.filled && !asked.length && !row.twin) tags.push({ label: text.import.unsure, tone: "warn" });
+  if (!row.sure && !circular && !yearless(row) && !row.filled && !asked.length && !row.twin) tags.push({ label: text.import.unsure, tone: "warn" });
   const cabin = fields.cabin ? text.flight.cabins[fields.cabin] : "";
   return (
-    <li className={styles.row} data-included={included || blocked || asked.length ? "true" : "false"} data-open={open ? "true" : undefined} onMouseEnter={() => onPreview(true)} onMouseLeave={() => onPreview(false)}>
+    <li className={styles.row} data-included={included || isBlocked(row) || asked.length ? "true" : "false"} data-open={open ? "true" : undefined} onMouseEnter={() => onPreview(true)} onMouseLeave={() => onPreview(false)}>
       <button type="button" role="checkbox" aria-checked={included} className={styles.check} disabled={blocked} onClick={() => onToggle(!included)} aria-label={`${fields.flight} ${fields.date}`} />
-      <div className={styles.main} onClick={onOpen} role="button" tabIndex={0} aria-expanded={open} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); } }}>
+      <div className={styles.main} onClick={onOpen} role="button" tabIndex={0} data-landing aria-expanded={open} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); } }}>
         <div className={styles.line}>
           <span className={styles.code}>{fields.flight || "—"}</span>
           <span className={styles.route}>{place(fields.origin, "origin")} → {place(fields.destination, "destination")}</span>
         </div>
         <div className={styles.meta}>
-          <span>{fields.date ? formatDate(fields.date, locale) : "—"}</span>
+          {fields.date || !row.candidate.yearless ? <span>{fields.date ? formatDate(fields.date, locale) : "—"}</span> : null}
           {times ? <span>{times}</span> : null}
           {fields.seat || cabin ? <span>{[cabin, fields.seat].filter(Boolean).join(" ")}</span> : null}
           {row.candidate.passenger ? <span>{text.import.passenger} {row.candidate.passenger}</span> : null}
           {tags.map((tag) => <span key={tag.label} className={styles.tag} data-tone={tag.tone}>{tag.label}</span>)}
         </div>
-        {row.state === "update" && row.changes?.length ? (
-          <p className={styles.changes}>{row.changes.map((change) => {
-            const shown = (value: string) => change.field === "cabin" ? text.flight.cabins[value] ?? value : value;
-            return text.import.change(text.import.field[change.field], shown(change.from), shown(change.to));
-          }).join(" · ")}</p>
-        ) : null}
-        {row.problems.length && !asked.length ? <p className={styles.problems}>{row.problems.map((problem) => text.import.problem[problem]).join("；")}</p> : null}
+        {row.changes?.length ? <p className={styles.changes}>{changesText(row.changes, text)}</p> : fields.note && !isLogged(row) ? <p className={styles.changes}>{fields.note}</p> : null}
+        {problems.length ? <p className={styles.problems}>{problems.map((problem) => problem === "date" && !fields.date ? text.import.noDate : text.import.problem[problem]).join(locale === "en" ? "; " : "；")}</p> : null}
       </div>
+      {row.candidate.yearless && !open ? (
+        <div className={styles.asked}>
+          <label className={styles.year}><span>{text.import.whichYear(formatDayRange(`2024-${day}`, `2024-${day}`, locale))}</span>
+            <select value={YEARS.find((year) => fields.date === `${year}-${day}`) ?? ""} onChange={(event) => { if (event.target.value) onChoose({ date: `${event.target.value}-${day}` }); }}>
+              <option value="">—</option>
+              {YEARS.map((year) => <option key={year} value={year}>{year}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : null}
       {asked.length && !open ? (
         <div className={styles.asked}>
           {asked.map((question) => (
             <div key={question.label} className={styles.ask} role="group" aria-label={question.label}>
               <p>{question.label}</p>
-              <div className={styles.answers}>{question.answers.map((answer) => <button key={answer.key} type="button" aria-pressed={answer.chosen} onClick={() => onChoose(answer.fields)}>{answer.label}</button>)}</div>
+              <div className={styles.answers}>{question.answers.map((answer) => <button key={answer.key} type="button" aria-pressed={answer.chosen} onClick={() => answer.choose ? answer.choose() : onChoose(answer.fields!)}>{answer.label}</button>)}</div>
             </div>
           ))}
         </div>
       ) : null}
       {open ? (
-        <div className={styles.editor}>
+        <div className={styles.editor} ref={editor} role="group" aria-label={text.flight.editTitle}>
           <label><span>{text.import.field.date}</span><input type="date" value={fields.date} onChange={(event) => onField("date", event.target.value)} aria-invalid={row.problems.includes("date") || undefined} /></label>
-          <label><span>{text.import.field.flight}</span><input data-code value={fields.flight} onChange={(event) => onField("flight", event.target.value)} maxLength={8} /></label>
+          <label><span>{text.import.field.flight}</span><input data-code value={fields.flight} onChange={(event) => onField("flight", event.target.value)} maxLength={20} /></label>
           <AirportInput label={text.import.field.origin} value={fields.origin} onChange={(value) => onField("origin", value)} invalid={row.problems.includes("origin")} locale={locale} />
           <AirportInput label={text.import.field.destination} value={fields.destination} onChange={(value) => onField("destination", value)} invalid={row.problems.includes("destination")} locale={locale} side="end" />
           <label><span>{text.import.field.depart}</span><input type="time" value={fields.depart} onChange={(event) => onField("depart", event.target.value)} /></label>
@@ -694,6 +836,7 @@ function Row({ row, edit, open, text, locale, onToggle, onOpen, onField, onDone,
               {Object.entries(text.flight.cabins).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
+          <label data-wide="true"><span>{text.import.field.note}</span><input value={fields.note ?? ""} onChange={(event) => onField("note", event.target.value)} maxLength={500} /></label>
           <div className={styles.editorActions}>
             <button type="button" className={base.primary} onClick={onDone}>{text.import.done}</button>
           </div>

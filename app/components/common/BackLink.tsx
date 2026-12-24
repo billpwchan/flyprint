@@ -6,7 +6,7 @@ import { ChevronLeft } from "lucide-react";
 import type { Flight, Link as Linked } from "../../lib/data";
 import { ui } from "../../lib/copy";
 import { carrierName, type Locale } from "../../lib/i18n";
-import { typesIn } from "../../lib/fleet";
+import { localModel, typesIn } from "../../lib/fleet";
 import { airportOfMetro, cityOf } from "../../lib/places";
 import { tripTitle } from "../../lib/titles";
 import { findTrip } from "../../lib/trips";
@@ -28,7 +28,7 @@ function labelFor(path: string, locale: Locale, flights: Flight[], links: Linked
   if (section === "trips") { if (!id) return within(text.nav.trips); const trip = findTrip(flights, id); return trip ? tripTitle(trip, locale) : text.meta.trip; }
   if (section === "with") { const link = links.find((entry) => entry.id === id); return link ? text.pair.title(link.name) : text.nav.trips; }
   if (section === "flights") return flights.find((flight) => flight.id === id)?.flight ?? text.meta.flight;
-  if (section === "fleet" && id) { const entry = typesIn(flights).find((type) => type.icao === id); return entry ? entry.type?.name ?? entry.model : id; }
+  if (section === "fleet" && id) { const entry = typesIn(flights).find((type) => type.icao === id); return entry ? entry.type?.name ?? localModel(entry.model, locale) : id; }
   if (section === "airlines" && id) return carrierName(id, locale);
   return text.nav.trips;
 }

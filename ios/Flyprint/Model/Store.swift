@@ -177,9 +177,19 @@ final class Store {
     (try? await api.airports(query)) ?? AirportAnswer(airports: [], resolved: nil)
   }
 
+  // Where a flight number goes on a day: this person's own flights under it first, then the timetable.
+  func routes(_ flight: String, on date: String) async -> RouteAnswer? { try? await api.routes(flight, on: date, token: session) }
+
   func deleteFlight(_ id: String) async throws {
     guard let session else { throw API.Failure.code("signed_out") }
     try await api.deleteFlight(token: session, id: id)
+    await refresh()
+  }
+
+  // Puts back what was just deleted; the server keeps it for a month.
+  func restoreFlight(_ id: String) async throws {
+    guard let session else { throw API.Failure.code("signed_out") }
+    try await api.restoreFlight(token: session, id: id)
     await refresh()
   }
 
@@ -221,8 +231,10 @@ final class Store {
     archive.flights.filter { !$0.hasLanded(at: now) }.sorted { ($0.departAt ?? 0) < ($1.departAt ?? 0) }
   }
 
+  // A trip over New Year is in both years. The server lists them newest first.
   func trips(in year: Int?) -> [Trip] {
-    trips.filter { year == nil || $0.year == year }.sorted { $0.start > $1.start }
+    guard let year else { return trips }
+    return trips.filter { $0.year <= year && (Int($0.end.prefix(4)) ?? $0.year) >= year }
   }
 
   func legs(of trip: Trip) -> [Flight] { trip.flightIds.compactMap { flightsByID[$0] } }
@@ -240,7 +252,7 @@ final class Store {
     let pair = Set([metroOf(flight.origin), metroOf(flight.destination)])
     return archive.flights.filter {
       $0.id != flight.id && $0.hasLanded(at: now) && Set([metroOf($0.origin), metroOf($0.destination)]) == pair
-        && ($0.date, $0.depart) < (flight.date, flight.depart)
+        && Flight.inOrder($0, flight)
     }.count
   }
 
@@ -248,7 +260,7 @@ final class Store {
   func isFirstVisit(_ flight: Flight) -> Bool {
     guard let iso = place(flight.destination)?.country else { return false }
     return !archive.flights.contains {
-      ($0.date, $0.depart) < (flight.date, flight.depart) && (place($0.destination)?.country == iso || place($0.origin)?.country == iso)
+      Flight.inOrder($0, flight) && (place($0.destination)?.country == iso || place($0.origin)?.country == iso)
     }
   }
 }
@@ -377,6 +389,21 @@ struct API: Sendable {
     return try JSONDecoder().decode(AirportAnswer.self, from: data)
   }
 
+  func routes(_ flight: String, on date: String, token: String?) async throws -> RouteAnswer {
+    var components = URLComponents(url: Self.origin.appending(path: "api/routes"), resolvingAgainstBaseURL: false)!
+    components.queryItems = [URLQueryItem(name: "flight", value: flight), URLQueryItem(name: "date", value: date)]
+    var request = URLRequest(url: components.url!)
+    request.setValue("ios", forHTTPHeaderField: "X-Flyprint-Client")
+    if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    let (data, _) = try await session.data(for: request)
+    return try JSONDecoder().decode(RouteAnswer.self, from: data)
+  }
+
+  func restoreFlight(token: String, id: String) async throws {
+    let (data, status) = try await request("api/flights/\(id)", method: "POST", token: token)
+    try check(data, status)
+  }
+
   func deleteFlight(token: String, id: String) async throws {
     let (data, status) = try await request("api/flights/\(id)", method: "DELETE", token: token)
     try check(data, status)
@@ -425,8 +452,9 @@ struct API: Sendable {
     return data
   }
 
-  func saveImport(token: String, id: String, edits: [[String: Any]]) async throws -> Data {
-    let (data, status) = try await request("api/imports/\(id)", method: "POST", body: ["action": "save", "edits": edits], token: token)
+  // check: measure the rows again with what the reader changed; save: write them.
+  func saveImport(token: String, id: String, edits: [[String: Any]], action: String = "save") async throws -> Data {
+    let (data, status) = try await request("api/imports/\(id)", method: "POST", body: ["action": action, "edits": edits], token: token)
     guard status == 200 else { throw failure(data) }
     return data
   }

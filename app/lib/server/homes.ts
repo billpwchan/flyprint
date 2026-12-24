@@ -1,6 +1,7 @@
 import type { Flight, StatedHome } from "../data";
-import { metroOf } from "../places";
-import { arrivalDay, dayOf, near } from "../residence";
+import { inOrder } from "../order";
+import { metroOf, near } from "../places";
+import { arrivalDay, dayOf } from "../residence";
 import { database, transaction } from "./db";
 import { airport } from "./gazetteer";
 import { isDay } from "./import/dates";
@@ -45,10 +46,11 @@ const SETTLED = 200;
 
 export function withHomes<T extends Flight>(flights: T[], stated: StatedHome[]): T[] {
   if (!stated.length) return flights;
+  const line = inOrder(flights);
   const moves = stated.map((home) => {
     if (!home.from) return { code: home.code, day: -Infinity };
     const asked = dayOf(home.from);
-    const here = flights.filter((flight) => arrivalDay(flight) <= asked).sort((a, b) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart)).at(-1);
+    const here = line.filter((flight) => arrivalDay(flight) <= asked).at(-1);
     if (here && near(here.destination, home.code)) {
       const settled = asked - arrivalDay(here) <= SETTLED && !near(here.origin, home.code);
       return { code: home.code, day: settled ? dayOf(here.date) : asked };

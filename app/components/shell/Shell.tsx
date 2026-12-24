@@ -19,6 +19,7 @@ import { call, reload, showing } from "../account/api";
 import { arrive, rememberScroll, scrollFor } from "./navigation";
 import { useBrowsedYear } from "./address";
 import { TRIAL_ENDS } from "../common/Lens";
+import { stepThrough, useFollowingFocus } from "./keyboard";
 import Palette from "./Palette";
 import { flightRestored, useRemoved } from "./removed";
 import styles from "./Shell.module.css";
@@ -31,9 +32,11 @@ const sections = [
   { href: "/places", key: "places", match: (path: string) => path.startsWith("/places") || path.startsWith("/fleet") || path.startsWith("/airlines") },
 ] as const;
 
-const PHONE = "(max-width: 760px)";
+const PHONE = "(max-width: 47.5em)";
 // Screens with forms open the phone sheet all the way.
 const FORMS = /^\/(login|signup|import|settings|join)(\/|$)/;
+// Pages about one thing, whose route is on the globe behind the sheet.
+const ONE = /^\/(trips|flights|places|airlines|fleet|with)\/[^/]+/;
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
@@ -62,6 +65,7 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
   const scrolled = useScrolled(scroller, pathname);
   useSearchKeys(setSearching);
   useArrival();
+  useFollowingFocus();
 
   // Choosing the section already on screen returns to its top, the way a tab
   // bar does, and drops a search the address still carries.
@@ -82,11 +86,13 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={styles.shell}>
+      <a href="#content" className={styles.skip} onClick={(event) => { event.preventDefault(); scroller.current?.focus(); }}>{text.skip}</a>
+      <p id="said" className="visually-hidden" role="status" />
       <div className={styles.stage}><MapStage /></div>
 
       <header className={styles.chrome}>
         <div className={styles.phoneOnly}>{brand}</div>
-        <div className={styles.tools}>
+        <div className={styles.tools} data-over-map="">
           <button type="button" className={styles.search} onClick={() => setSearching(true)} aria-label={text.search.open} aria-keyshortcuts="Meta+K">
             <Search aria-hidden="true" />
             <span>{text.search.open}</span>
@@ -122,13 +128,13 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
           </nav>}
         </div>
         <div className={styles.edge} data-shown={scrolled ? "true" : undefined} aria-hidden="true" />
-        <main ref={scroller} className={styles.scroller} data-scroll-root>
+        <main ref={scroller} id="content" tabIndex={-1} className={styles.scroller} data-scroll-root>
           <div ref={screen} key={pathname} className={styles.screen}>{children}</div>
         </main>
       </div>
 
       <Acting locale={locale} />
-      <Removed locale={locale} />
+      <Notices locale={locale} />
       {searching ? <Palette onClose={() => setSearching(false)} onGo={(href) => { setSearching(false); router.push(href); }} /> : null}
     </div>
   );
@@ -149,9 +155,40 @@ function Acting({ locale }: { locale: Locale }) {
 }
 
 // A flight just deleted, and the way to have it back.
-function Removed({ locale }: { locale: Locale }) {
+// Without a network a link would trade this page for the browser's own error
+// page, and what was on screen with it. The page stays, and says so.
+function useStaying() {
+  const [off, setOff] = useState(0);
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (navigator.onLine || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
+      if (!link || link.origin !== window.location.origin || link.target || link.hasAttribute("download") || link.getAttribute("href")?.startsWith("#")) return;
+      event.preventDefault();
+      setOff(Date.now());
+    };
+    // Pages also change by key, from the search and by the arrows.
+    const navigation = (window as { navigation?: EventTarget }).navigation;
+    const onNavigate = (event: Event) => {
+      const { destination, navigationType } = event as Event & { destination?: { sameDocument: boolean; url: string }; navigationType?: string };
+      if (navigator.onLine || !event.cancelable || !destination || destination.sameDocument || navigationType === "reload" || !destination.url.startsWith(`${window.location.origin}/`)) return;
+      event.preventDefault();
+      setOff(Date.now());
+    };
+    const onOnline = () => setOff(0);
+    document.addEventListener("click", onClick, true);
+    navigation?.addEventListener("navigate", onNavigate);
+    window.addEventListener("online", onOnline);
+    return () => { document.removeEventListener("click", onClick, true); navigation?.removeEventListener("navigate", onNavigate); window.removeEventListener("online", onOnline); };
+  }, []);
+  useEffect(() => { if (!off) return; const timer = setTimeout(() => setOff(0), 5000); return () => clearTimeout(timer); }, [off]);
+  return off;
+}
+
+function Notices({ locale }: { locale: Locale }) {
   const router = useRouter();
   const { notice } = useRemoved();
+  const off = useStaying();
   const [failed, setFailed] = useState<{ id: string; error: string } | null>(null);
   const text = accountUi[locale];
   const restore = async () => {
@@ -163,7 +200,7 @@ function Removed({ locale }: { locale: Locale }) {
   };
   return (
     <div className={styles.notice} role="status">
-      {notice ? (
+      {off ? <p key={off}>{publicUi[locale].lost.offline}</p> : notice ? (
         <p key={`${notice.id}${notice.back}`}>
           <span>{failed?.id === notice.id ? errorText(text, failed.error) : notice.back ? text.flight.putBackDone(notice.name) : text.flight.deleted(notice.name)}</span>
           {notice.back ? null : <button type="button" onClick={restore}>{text.flight.putBack}</button>}
@@ -250,12 +287,12 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
   return (
     <div ref={host} className={styles.account} data-signed={viewer ? "in" : "out"}>
       {viewer ? null : <Link href={`/login${here !== "/" ? `?next=${encodeURIComponent(here)}` : ""}`} className={styles.signIn}>{text.menu.signIn}</Link>}
-      <button type="button" className={styles.avatar} aria-haspopup="menu" aria-expanded={open} aria-label={viewer ? `${text.menu.account}: ${viewer.name}` : text.menu.account} onClick={() => setOpen(!open)}>
+      <button type="button" className={styles.avatar} aria-haspopup="menu" aria-expanded={open} aria-label={viewer ? `${text.menu.account}: ${viewer.name}` : text.menu.account} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); if (open) host.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus(); else event.currentTarget.click(); } }} onClick={(event) => { setOpen(!open); if (!open && event.detail === 0) window.setTimeout(() => host.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus()); }}>
         {initial ? <span>{initial}</span> : <UserRound aria-hidden="true" />}
-        {viewer?.invites || viewer?.draft ? <b className={styles.badge} aria-hidden="true" /> : null}
+        {viewer?.invites || viewer?.answered.length || viewer?.draft ? <b className={styles.badge} aria-hidden="true" /> : null}
       </button>
       {open ? (
-        <div className={styles.menu} role="menu" aria-label={text.menu.account}>
+        <div className={styles.menu} role="menu" tabIndex={-1} aria-label={text.menu.account} onKeyDown={(event) => stepThrough(event, "[role^=menuitem]")}>
           {trial !== null ? (
             <>
               <div className={styles.who}><strong>{text.trial.name}</strong><span>{text.trial.line(formatNumber(trial, locale))}</span></div>
@@ -272,7 +309,7 @@ function AccountMenu({ locale, onLocale }: { locale: Locale; onLocale: (locale: 
               {links.length ? null : <Link role="menuitem" href="/with">{pairUi[locale].index.menu}</Link>}
               {viewer.admin !== undefined ? <Link role="menuitem" href="/admin" className={styles.admin}>{text.menu.admin}{viewer.admin ? <small>{formatNumber(viewer.admin, locale)}</small> : null}</Link> : null}
               {viewer.invites ? <Link role="menuitem" href="/settings#links" className={styles.invites}>{text.menu.invites(formatNumber(viewer.invites, locale))}</Link> : null}
-              {viewer.draft ? <Link role="menuitem" href={`/import?id=${viewer.draft}`} className={styles.invites}>{text.menu.draft}</Link> : null}
+              {viewer.draft ? <Link role="menuitem" href={`/import?id=${viewer.draft.id}`} className={styles.invites}>{text.menu.draft}</Link> : null}
               <Link role="menuitem" href="/import">{text.menu.import}</Link>
               {viewer.acting ? null : <>
                 <Link role="menuitem" href="/settings#share">{publicUi[locale].share.entry}</Link>
@@ -514,8 +551,14 @@ function usePanel(pathname: string) {
     };
   }, [setInset]);
 
+  // A page to fill in takes the whole sheet; leaving it, the map shows again.
+  // So it does on opening a trip or a flight from a list read at full height.
+  const raised = useRef(false), before = useRef(pathname);
   useEffect(() => {
-    if (FORMS.test(pathname)) window.dispatchEvent(new CustomEvent("flyprint:sheet", { detail: 2 }));
+    const form = FORMS.test(pathname), opened = ONE.test(pathname) && !ONE.test(before.current);
+    if (form || ((raised.current || opened) && panel.current?.dataset.detent === "full")) window.dispatchEvent(new CustomEvent("flyprint:sheet", { detail: form ? 2 : 1 }));
+    raised.current = form;
+    before.current = pathname;
   }, [pathname]);
 
   return { panel, scroller, screen, grip };

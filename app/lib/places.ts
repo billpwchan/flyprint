@@ -1,7 +1,7 @@
 import type { Flight } from "./data";
 import { airportName, cityName, localeIndex, type Locale } from "./i18n";
 import { countryNamesOf, placeOf } from "./atlas";
-import type { LngLat } from "./geo";
+import { angularDistance, type LngLat } from "./geo";
 
 // Airports that share one metro area under IATA's metropolitan codes, so
 // "Shanghai" counts Pudong and Hongqiao together.
@@ -40,6 +40,17 @@ export const airportOfMetro = (metro: string) => metroHomes[metro] ?? metro;
 export const coordinatesOf = (code: string): LngLat => placeOf(code)?.coordinates ?? [0, 0];
 // The position when the code is known, so an unknown one is never "near" anything.
 export const positionOf = (code: string): LngLat | null => placeOf(code)?.coordinates ?? null;
+
+const EARTH_KM = 6371;
+// Two airports this close are one place to live: a train or a bridge apart.
+const NEAR_KM = 160;
+export function kmBetween(a: string, b: string) {
+  const from = positionOf(a), to = positionOf(b);
+  return from && to ? angularDistance(from, to) * EARTH_KM : Infinity;
+}
+// Same metro, or close enough to live in one and fly from the other.
+export const near = (a: string, b: string) => a === b || metroOf(a) === metroOf(b) || kmBetween(a, b) <= NEAR_KM;
+
 export const countryOf = (code: string) => placeOf(code)?.country ?? "";
 export const cityOf = (code: string, locale: Locale) => cityName(code, locale);
 export const countryName = (iso: string, locale: Locale) => countryNamesOf(iso)?.[localeIndex(locale)] ?? iso;

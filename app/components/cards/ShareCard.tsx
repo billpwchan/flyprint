@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, Share, X } from "lucide-react";
 import { ui } from "../../lib/copy";
+import { reopen, resumed } from "../../lib/fresh";
 import { useLocale } from "../LocaleProvider";
+import { keepInside } from "../shell/keyboard";
 import { useArchive, useShared } from "../ArchiveProvider";
 import type { CardRequest } from "./cards";
 import styles from "./ShareCard.module.css";
@@ -13,7 +15,7 @@ const subscribeNothing = () => () => {};
 const shareSheetAvailable = () => typeof navigator.canShare === "function" && window.matchMedia("(pointer: coarse)").matches;
 // Browsers inside chat and social apps neither download files nor share them;
 // there the picture is shown so it can be saved by pressing on it.
-const insideApp = () => /MicroMessenger|XiaoHongShu|xhsdiscover|Weibo|QQ\/|DingTalk|aweme|Lark/i.test(navigator.userAgent);
+const insideApp = () => /MicroMessenger|XiaoHongShu|xhsdiscover|Weibo|QQ\/|DingTalk|aweme|Lark|Zhihu|osee2unified/i.test(navigator.userAgent);
 // On a computer a picture usually goes into a chat by pasting, so it can be copied too.
 const clipboardTakesImages = () => typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function";
 const stillMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -51,11 +53,12 @@ const isItem = (value: Made | Film): value is Item => !!value && typeof value ==
 // full size, made on this device, with one button under it to share or save
 // it. The share sheet opens from that second press, so it always has the
 // gesture it needs even when making the picture took a while. Once the
-// picture has gone somewhere the preview closes. Someone else's public page
+// picture has been sent the preview closes; saved, it stays and says so. Someone else's public page
 // offers none: a visitor doesn't make posters of another person's travels.
+// label: words beside the icon, where the card is the thing to do next.
 // A year's card can also go as a short film of the card coming together,
 // where this browser can encode one; it is made only once asked for.
-export default function ShareCard({ request, quiet = false }: { request: CardRequest; quiet?: boolean }) {
+export default function ShareCard({ request, quiet = false, label: words }: { request: CardRequest; quiet?: boolean; label?: string }) {
   const { locale } = useLocale();
   const text = ui[locale].cards;
   const { flights, owner } = useArchive();
@@ -63,6 +66,7 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
   const [open, setOpen] = useState(false);
   const [made, setMade] = useState<Made>(null);
   const [copied, setCopied] = useState(false);
+  const [kept, setKept] = useState(false);
   const [filmable, setFilmable] = useState<boolean | null>(null);
   const [kind, setKind] = useState<"picture" | "video">("picture");
   const [filmWanted, setFilmWanted] = useState(false);
@@ -76,6 +80,7 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
   const trigger = useRef<HTMLButtonElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const key = request.kind === "year" ? `year-${request.year ?? "all"}` : request.kind === "trip" ? `trip-${request.trip.id}` : request.kind === "pair" ? `pair-${request.pair.id}` : `flight-${request.flight.id}`;
   const offerFilm = request.kind === "year" && encoding && filmable !== false && made !== "failed";
   const video = open && kind === "video" && offerFilm;
@@ -93,8 +98,8 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
         if (cancelled) return;
         url = URL.createObjectURL(blob);
         setMade({ url, file: new File([blob], `${cardName(request, locale)}.jpg`, { type: "image/jpeg" }) });
-      } catch {
-        if (!cancelled) setMade("failed");
+      } catch (error) {
+        if (!cancelled && !reopen(error, key)) setMade("failed");
       }
     })();
     return () => {
@@ -106,6 +111,9 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
     // The card is made once per opening, for what the page shows then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, key, locale]);
+
+  // Back from a reload the card itself asked for: open it again.
+  useEffect(() => { if (resumed(key)) trigger.current?.click(); }, [key]);
 
   useEffect(() => {
     if (!open || request.kind !== "year") return;
@@ -132,8 +140,8 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
         if (stop.signal.aborted) return;
         url = URL.createObjectURL(blob);
         setFilm({ url, file: new File([blob], `${cardName(request, locale)}.mp4`, { type: "video/mp4" }) });
-      } catch {
-        if (!stop.signal.aborted) setFilm("failed");
+      } catch (error) {
+        if (!stop.signal.aborted && !reopen(error, key)) setFilm("failed");
       }
     })();
     return () => {
@@ -146,7 +154,7 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); else keepInside(event, sheet.current); };
     window.addEventListener("keydown", onKey);
     // Focus leaves the page at once, so arrow keys can't turn the page behind while the card is made.
     closer.current?.focus();
@@ -171,7 +179,9 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
     link.href = current.url;
     link.download = current.file.name;
     link.click();
-    setOpen(false);
+    // A download says little or nothing for itself, so the button does.
+    setKept(true);
+    window.setTimeout(() => setKept(false), 2400);
   };
 
   const copy = async () => {
@@ -207,11 +217,11 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
   const label = video ? (canShare ? text.shareVideo : text.saveVideo) : (canShare ? text.share : text.save);
   return (
     <>
-      <button ref={trigger} type="button" className={`${styles.open} ${quiet ? styles.quiet : ""}`} onClick={begin} aria-label={title} title={title} aria-haspopup="dialog">
-        <Share aria-hidden="true" />
+      <button ref={trigger} type="button" className={`${styles.open} ${quiet ? styles.quiet : ""} ${words ? styles.worded : ""}`} onClick={begin} aria-label={words ? undefined : title} title={title} aria-haspopup="dialog">
+        <Share aria-hidden="true" />{words}
       </button>
       {open && createPortal(
-        <div className={styles.sheet} role="dialog" aria-modal="true" aria-label={title}>
+        <div ref={sheet} className={styles.sheet} role="dialog" aria-modal="true" aria-label={title}>
           <button type="button" className={styles.backdrop} onClick={() => setOpen(false)} aria-label={text.close} tabIndex={-1} />
           <div className={styles.frame} aria-busy={!ready}>
             {filming && isItem(film) ? (
@@ -220,7 +230,7 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
                 src={film.url}
                 // The picture is the film's first and last frame, so it stands in until the film plays.
                 poster={isItem(made) ? made.url : undefined}
-                aria-label={film.file.name}
+                aria-label={`${text.video}: ${film.file.name.replace(/\.\w+$/, "")}`}
                 muted
                 loop
                 playsInline
@@ -231,7 +241,7 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
               />
             ) : isItem(made) ? (
               // eslint-disable-next-line @next/next/no-img-element -- a picture made on this device
-              <img src={made.url} alt={made.file.name} className={filming ? styles.behind : undefined} />
+              <img src={made.url} alt={`${text.picture}: ${made.file.name.replace(/\.\w+$/, "")}`} className={filming ? styles.behind : undefined} />
             ) : (
               <p className={`${styles.state} ${made ? "" : styles.making}`} aria-hidden={making || undefined}>
                 {made === "failed" ? text.failed : making ? text.makingVideo(percent) : text.making}
@@ -255,8 +265,8 @@ export default function ShareCard({ request, quiet = false }: { request: CardReq
             ) : (
               <div className={styles.buttons}>
                 <button ref={action} type="button" className={styles.primary} onClick={send} disabled={!ready}>
-                  <Icon aria-hidden="true" />
-                  {label}
+                  {kept ? <Check aria-hidden="true" /> : <Icon aria-hidden="true" />}
+                  {kept ? text.kept : label}
                 </button>
                 {canCopy && !canShare && !video ? (
                   <button type="button" className={styles.secondary} onClick={copy} disabled={!isItem(made)}>

@@ -2,11 +2,17 @@ import type { Flight } from "./data";
 import { compareText } from "./data";
 import { aircraftType, type AircraftType, type Maker } from "./aircraft/catalog";
 import { localeIndex, type Locale } from "./i18n";
+import { oldestFirst } from "./order";
 import { metroOf } from "./places";
 
 const MAKERS: Record<Maker, [string, string, string]> = {
   airbus: ["空客", "空中巴士", "Airbus"],
   boeing: ["波音", "波音", "Boeing"],
+};
+// Makers whose aircraft are named but not drawn; the rest keep their own names in every language.
+const OTHERS: Record<string, [string, string, string]> = {
+  "Airbus": MAKERS.airbus, "Boeing": MAKERS.boeing,
+  "Embraer": ["巴航工业", "巴西航空", "Embraer"], "COMAC": ["商飞", "商飛", "COMAC"], "Bombardier": ["庞巴迪", "龐巴迪", "Bombardier"], "McDonnell Douglas": ["麦道", "麥道", "McDonnell Douglas"],
 };
 export const makerName = (maker: Maker, locale: Locale) => MAKERS[maker][localeIndex(locale)];
 
@@ -21,8 +27,6 @@ export type TypeEntry = {
   last: string;
 };
 
-const byDate = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart);
-
 export function typesIn(list: Flight[]): TypeEntry[] {
   const groups = new Map<string, Flight[]>();
   for (const flight of list) {
@@ -31,7 +35,7 @@ export function typesIn(list: Flight[]): TypeEntry[] {
     groups.set(icao, [...(groups.get(icao) ?? []), flight]);
   }
   return [...groups.entries()].map(([icao, flights]) => {
-    const sorted = flights.slice().sort(byDate);
+    const sorted = flights.slice().sort(oldestFirst);
     const names = new Map<string, number>();
     for (const flight of sorted) names.set(flight.aircraft!.model, (names.get(flight.aircraft!.model) ?? 0) + 1);
     const model = [...names.entries()].sort((a, b) => b[1] - a[1] || compareText(a[0], b[0]))[0][0];
@@ -41,7 +45,7 @@ export function typesIn(list: Flight[]): TypeEntry[] {
 
 // "空客 A330-300", or the records' own name for a type the catalogue lacks.
 export const typeName = (entry: { type: AircraftType | null; model: string }, locale: Locale) =>
-  entry.type ? `${makerName(entry.type.maker, locale)} ${entry.type.name}` : entry.model;
+  entry.type ? `${makerName(entry.type.maker, locale)} ${entry.type.name}` : localModel(entry.model, locale);
 
 export type CarrierEntry = { code: string; flights: Flight[]; first: string; last: string; km: number; minutes: number };
 
@@ -50,7 +54,7 @@ export function carriersIn(list: Flight[]): CarrierEntry[] {
   // A flight whose carrier could not be named has no airline to count.
   for (const flight of list) if (flight.airline) groups.set(flight.airline, [...(groups.get(flight.airline) ?? []), flight]);
   return [...groups.entries()].map(([code, flights]) => {
-    const sorted = flights.slice().sort(byDate);
+    const sorted = flights.slice().sort(oldestFirst);
     return {
       code,
       flights: sorted,
@@ -70,7 +74,7 @@ export function tailsIn(list: Flight[]) {
     if (registration) groups.set(registration, [...(groups.get(registration) ?? []), flight]);
   }
   return [...groups.entries()]
-    .map(([registration, flights]) => ({ registration, flights: flights.slice().sort(byDate) }))
+    .map(([registration, flights]) => ({ registration, flights: flights.slice().sort(oldestFirst) }))
     .sort((a, b) => b.flights.length - a.flights.length || b.flights.at(-1)!.date.localeCompare(a.flights.at(-1)!.date));
 }
 
@@ -88,7 +92,11 @@ export function routesIn(list: Flight[]) {
 }
 
 // "Airbus A330-300" from the records reads "空客 A330-300" in Chinese.
+export function modelParts(model: string, locale: Locale): { maker: string; name: string } {
+  const known = Object.keys(OTHERS).find((name) => model.toLowerCase().startsWith(`${name.toLowerCase()} `));
+  return known ? { maker: OTHERS[known][localeIndex(locale)], name: model.slice(known.length).trim() } : { maker: "", name: model };
+}
 export function localModel(model: string, locale: Locale) {
-  const maker = model.match(/^(Airbus|Boeing)\s+/i);
-  return maker ? `${makerName(maker[1].toLowerCase() as "airbus" | "boeing", locale)} ${model.slice(maker[0].length)}` : model;
+  const { maker, name } = modelParts(model, locale);
+  return maker ? `${maker} ${name}` : name;
 }

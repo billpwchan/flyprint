@@ -1,6 +1,6 @@
 import { compareText, type Flight, type StatedHome } from "./data";
-import { angularDistance } from "./geo";
-import { metroOf, positionOf } from "./places";
+import { inOrder } from "./order";
+import { countryOf, kmBetween, near } from "./places";
 
 // Where someone lives, read from where they spend their nights rather than
 // from which airports they pass through most.
@@ -14,16 +14,21 @@ import { metroOf, positionOf } from "./places";
 // the flight that made it.
 
 const DAY = 86_400_000;
-const EARTH_KM = 6371;
-// Two airports this close are one place to live: a train or a bridge apart.
-const NEAR_KM = 160;
 // The price of a move, in nights away from home. Staying somewhere becomes a
 // home only past about twice this many nights, five months or so: a summer
 // back with family stays a trip, half a year abroad does not.
 const MOVE_NIGHTS = 75;
 // A stretch between two far-apart airports longer than this says nothing
 // about where the nights were spent: a gap in the record, not a stay.
-const SILENT_NIGHTS = 120;
+export const SILENT_NIGHTS = 120;
+// Nor does one that long in a city with a train home: seven quiet months after
+// flying from Chongqing to Nanjing may have been spent in Chongqing. It counts
+// for no more than the price of one move, so living there takes other flights
+// that leave from it.
+const RAIL_KM = 2500;
+const LANDS: Record<string, string> = { HK: "CN", MO: "CN" };
+const landOf = (code: string) => { const country = countryOf(code); return LANDS[country] ?? country; };
+export const byLand = (a: string, b: string) => landOf(a) !== "" && landOf(a) === landOf(b) && kmBetween(a, b) <= RAIL_KM;
 // The first flight usually leaves from home, lived in for a while before the
 // record begins: worth most of a move, so a record that starts at home and
 // soon moves keeps that first home. The traveller is presumably still where
@@ -38,16 +43,8 @@ const AFTER_NIGHTS = 30;
 const HOME_NIGHTS = 30;
 
 export const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY;
+export const dayText = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
 export const arrivalDay = (flight: Flight) => dayOf(flight.date) + (flight.arrivalDayOffset ?? 0);
-export const byTime = (a: Flight, b: Flight) => a.date.localeCompare(b.date) || a.depart.localeCompare(b.depart) || a.id.localeCompare(b.id);
-
-export function kmBetween(a: string, b: string) {
-  const from = positionOf(a), to = positionOf(b);
-  return from && to ? angularDistance(from, to) * EARTH_KM : Infinity;
-}
-
-// Same metro, or close enough to live in one and fly from the other.
-export const near = (a: string, b: string) => a === b || metroOf(a) === metroOf(b) || kmBetween(a, b) <= NEAR_KM;
 
 // Nights between two flights: where they were spent (one place, two when the
 // next flight leaves from elsewhere, none when the record is silent).
@@ -70,7 +67,7 @@ const cache = new WeakMap<Flight[], Residence>();
 export function residenceOf(archive: Flight[]): Residence {
   const cached = cache.get(archive);
   if (cached) return cached;
-  const flights = [...archive].sort(byTime);
+  const flights = inOrder(archive);
   if (!flights.length) {
     const empty: Residence = { flights, before: [], after: [], homes: [] };
     cache.set(archive, empty);
@@ -105,7 +102,12 @@ export function residenceOf(archive: Flight[]): Residence {
   if (!candidates.length) candidates.push(flights[0].origin);
 
   // Cheapest sequence of homes: every night spent away costs one, every move costs MOVE_NIGHTS.
-  const away = (home: string, stretch: Stretch) => stretch.at.length ? stretch.nights * stretch.at.filter((code) => !near(code, home)).length / stretch.at.length : 0;
+  const away = (home: string, stretch: Stretch) => {
+    const elsewhere = stretch.at.filter((code) => !near(code, home));
+    if (!elsewhere.length) return 0;
+    const nights = stretch.nights > SILENT_NIGHTS && byLand(elsewhere[0], home) ? MOVE_NIGHTS : stretch.nights;
+    return nights * elsewhere.length / stretch.at.length;
+  };
   const size = candidates.length;
   let cost = candidates.map((home) => away(home, returns >= RETURNS ? { ...stretches[0], nights: RETURNED_NIGHTS } : stretches[0]));
   const from: number[][] = [];
