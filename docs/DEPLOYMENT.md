@@ -28,6 +28,7 @@ PORT=3000 HOST=127.0.0.1 node dist/standalone/server.js
 | `ANTHROPIC_API_KEY` | 读取截图、PDF 和陌生格式时调用 Claude。没有它时，Flighty 等导出、表格、登机牌和日历照常导入，图片和 PDF 会提示暂时无法识别 |
 | `ANTHROPIC_API_KEY_BACKUP` | 可选的备用密钥。第一把余额用完、到了用量上限或失效时，同一次请求立刻换这一把；十分钟后再回头试第一把，充值以后自动换回 |
 | `FLYPRINT_ORIGIN` | 站点的公开地址，例如 `https://flyprint.example.com`。公开主页、预览图、站点地图和邮件里的链接都用它；不设时取请求头里的 Host |
+| `FLYPRINT_FORMER_HOSTS` | 可选，换过域名时用。以前的主机名，逗号分隔，仍指向同一个应用。打开那里的网页会跳到 `FLYPRINT_ORIGIN` 的同一页，登录、试用和语言一起带过去；`/api/*` 照常回答 |
 | `FLYPRINT_ADMIN` | 可选。能打开后台 `/admin` 的账户，写它的邮箱或账户编号（`u_…`）。不设就没有后台，见[后台](#后台) |
 | `FLYPRINT_CONTACT` | 隐私政策与使用条款末尾给出的联系邮箱；不设时不显示 |
 | `RESEND_API_KEY`、`MAIL_FROM` | 两个都设置（并设置了 `FLYPRINT_ORIGIN`）时开放“忘记密码”，通过 Resend 发信；`MAIL_FROM` 形如 `Flyprint <no-reply@example.com>`，域名需在 Resend 验证 |

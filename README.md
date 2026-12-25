@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/MapLibre_GL-6-8bc9df?style=flat-square&amp;labelColor=151c25" alt="MapLibre GL 6" />
     <img src="https://img.shields.io/badge/UI-English_简体中文_繁體中文-e8edf2?style=flat-square&amp;labelColor=151c25" alt="English, Simplified and Traditional Chinese" />
   </p>
-  <p><a href="https://flyprint.billpwchan.art/import?ref=gh-readme"><strong>Try it with your flights</strong></a> · <a href="https://flyprint.billpwchan.art/?ref=gh-readme">Live demo</a> · <a href="#self-host">Self-host</a> · <a href="#what-it-reads">What it reads</a> · <a href="README.zh-CN.md">简体中文</a></p>
+  <p><a href="https://flyprint.org/import?ref=gh-readme"><strong>Try it with your flights</strong></a> · <a href="https://flyprint.org/?ref=gh-readme">Live demo</a> · <a href="#self-host">Self-host</a> · <a href="#what-it-reads">What it reads</a> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
 ![Flyprint in English: the photographed Earth with Europe and Africa in daylight and the routes crossing Asia at night among the city lights; the side panel lists the sample traveller's trips by year, each with a satellite picture](docs/assets/overview-en.webp)
@@ -20,7 +20,7 @@
 
 Flighty is about your next flight. Airline apps know only the flights they sold you. Flyprint keeps all of them. Drop in boarding passes, e-tickets, booking emails, screenshots from any travel app, or an export from Flighty, Flightradar24 or OpenFlights. Every flight you have taken lands on one globe that stays on screen while you explore: by year, by trip, by city, by aircraft.
 
-You can [try it on your own flights](https://flyprint.billpwchan.art/import?ref=gh-readme) without an account. Your map is drawn from the first upload; sign up to keep it, or it is deleted after 7 days.
+You can [try it on your own flights](https://flyprint.org/import?ref=gh-readme) without an account. Your map is drawn from the first upload; sign up to keep it, or it is deleted after 7 days.
 
 <p align="center"><img src="docs/assets/year-film-en.webp" width="360" alt="The year film: the sample traveller's 2023 flights cross the night globe one by one in the order they were flown, the counts climb, and it ends on the year card" /></p>
 <p align="center"><sub>Your year as a 14-second film, made in your browser and saved as an MP4. This is Lin's 2023 from the live demo.</sub></p>

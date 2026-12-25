@@ -11,7 +11,7 @@
     <a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/data-synthetic_demo-b8acf0?style=flat-square&amp;labelColor=151c25" alt="仓库附带合成演示数据" /></a>
     <img src="https://img.shields.io/badge/界面-简体中文_繁體中文_English-e8edf2?style=flat-square&amp;labelColor=151c25" alt="支持简体中文、繁体中文与英语" />
   </p>
-  <p><a href="https://flyprint.billpwchan.art/import?ref=gh-readme-zh"><strong>不注册，直接试</strong></a> · <a href="https://flyprint.billpwchan.art/?ref=gh-readme-zh">在线演示</a> · <a href="#preview">界面预览</a> · <a href="#self-host">自托管</a> · <a href="#quick-start">快速启动</a> · <a href="#engineering">技术亮点</a> · <a href="docs/README.md">完整文档</a> · <a href="CONTRIBUTING.md">参与贡献</a> · <a href="README.md">English</a></p>
+  <p><a href="https://flyprint.org/import?ref=gh-readme-zh"><strong>不注册，直接试</strong></a> · <a href="https://flyprint.org/?ref=gh-readme-zh">在线演示</a> · <a href="#preview">界面预览</a> · <a href="#self-host">自托管</a> · <a href="#quick-start">快速启动</a> · <a href="#engineering">技术亮点</a> · <a href="docs/README.md">完整文档</a> · <a href="CONTRIBUTING.md">参与贡献</a> · <a href="README.md">English</a></p>
 </div>
 
 ---
@@ -20,7 +20,7 @@
 
 地球铺满屏幕，一直在场：选一年、点开一次行程、搜一班航班，它都跟着转到你正在看的地方，航线从起点一段段画向终点。航段被自动串成一次次行程，以最远的过夜城市命名；每一年可以存成一张卡片，或者一段 14 秒的视频；任何一次航班、一座城市都有自己的页面。它适合喜欢记录旅行的人，也适合研究地理可视化和 React 交互的开发者。
 
-不用注册就能[用自己的航班试一试](https://flyprint.billpwchan.art/import?ref=gh-readme-zh)：第一次上传后地图就画好了，想留下再注册，否则 7 天后删除。
+不用注册就能[用自己的航班试一试](https://flyprint.org/import?ref=gh-readme-zh)：第一次上传后地图就画好了，想留下再注册，否则 7 天后删除。
 
 <p align="center"><img src="docs/assets/year-film-zh.webp" width="360" alt="年度视频：示例旅客 2023 年的航班按坐的先后一班班飞过夜里的地球，数字跟着往上走，最后停在年度卡上" /></p>
 <p align="center"><sub>一年的航班做成 14 秒的视频，在浏览器里生成，存成 MP4。图里是在线演示中示例旅客 Lin 的 2023 年。</sub></p>
