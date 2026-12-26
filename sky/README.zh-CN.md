@@ -1,0 +1,35 @@
+# 每一天的天空
+
+[English](README.md)
+
+2023 年 2 月 17 日以来的任何一天，天上飞过哪些客机：每一班几点离地、几点着地，是哪架飞机，走的哪条路。范围是全世界，只要 [adsb.lol](https://adsb.lol) 的志愿者听得到。每天早上添上前一天。
+
+![一天里全世界的航班](../docs/assets/sky-day.webp)
+
+## 查一班
+
+有 Python 3.9 以上就行。
+
+```bash
+git clone --depth 1 https://github.com/billpwchan/flyprint && cd flyprint/sky
+
+python3 find.py LH454 2026-12-24                       # 查一班；日期按起飞机场当地算
+python3 find.py LH454 2026-12-24 --path lh454.geojson  # 顺便存下航迹；也可以存成 .kml 或 .csv
+python3 find.py FRA-SFO 2026-12-24                     # 两座机场之间当天的每一班
+```
+
+GeoJSON 拖进 [geojson.io](https://geojson.io) 就能看，KML 用 Google Earth 打开。按航班号查不到，就按航线查：很多欧洲航司飞的时候用字母呼号，BA117 在天上可能叫 `SHT4K`。
+
+中国内地的接收机很少，内地的航班大多查不到，或者只有一头。
+
+## 它怎么做到的
+
+adsb.lol 公开接收机听到的每一架飞机，一天一到四个 GB。[`day.py`](day.py) 把一天通读一遍，只留一份约 2 MB 的目录：
+
+```
+https://github.com/billpwchan/flyprint/releases/download/sky/2026/2026-12-24.sky
+```
+
+目录写着每座机场当天起降了哪些航班、几点，以及每架飞机那天的记录在档案的哪个位置。所以任何一班的航迹，只要按位置取几 KB，不必下载一整天。
+
+文件格式、误差和许可见[英文说明](README.md#how-it-works)。用到这些数据时，请写明来自 adsb.lol（ODbL 1.0）。

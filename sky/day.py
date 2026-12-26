@@ -7,7 +7,7 @@ gigabytes; it is read as it comes down and never kept. What stays is one row a
 flight: callsign, registration, type, and at each end the airport and the
 minute, where a receiver was near enough to hear it.
 
-    python3 -I sky/day.py 2026-12-24 [folder]
+    python3 day.py 2026-12-24 [folder]
 
 Two things come of it, in [folder]. `sky/2026/2026-12-24.sky` is the day's table
 of contents: every flight in the world that was heard, by airport, and where in
@@ -49,7 +49,9 @@ PAUSE = 1  # seconds before the first new try, doubled each time
 
 def load_airports():
     """The airports airlines fly to, with how high they lie in feet, in one-degree boxes."""
-    for code, (lng, lat, feet) in json.load(open(os.path.join(HERE, "airports.json"))).items():
+    with open(os.path.join(HERE, "airports.json"), encoding="utf8") as places:
+        table = json.load(places)
+    for code, (lng, lat, feet, *_) in table.items():
         AIRPORTS[code] = (lng, lat, float(feet))
         GRID.setdefault((math.floor(lat), math.floor(lng)), []).append(code)
 
