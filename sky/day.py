@@ -202,22 +202,35 @@ def assets_of(url):
     raise SystemExit(f"{url}: {said}")
 
 
-def parts_of(day):
-    """Where the day lies: the fuller of the two copies they keep."""
-    dotted, best = day.replace("-", "."), None
+def copies_of(day):
+    """Every copy of the day there is, the fullest first: they keep two, and one
+    release may hold a day twice, whole and in pieces, from two tries. A copy
+    whose pieces are not of one try breaks off at the seam; then the next will do."""
+    dotted, copies = day.replace("-", "."), []
     # Its own year first: whoever asks for many days is counted by the question.
     for year in (day[:4], str(int(day[:4]) + 1), str(int(day[:4]) - 1)):
         # The first weeks were called a test, and some had more than one try.
         for copy in ("prod", "staging") if day > "2023-04-01" else ("prod", "staging", "test"):
             for turn in ("-0", "-0tmp") if day > "2023-04-01" else ("-0", "-1", "-2"):
                 url = f"https://api.github.com/repos/adsblol/globe_history_{year}/releases/tags/v{dotted}-planes-readsb-{copy}{turn}"
-                assets = assets_of(url)
-                size = sum(item["size"] for item in assets)
-                if size and (not best or size > best[0] * 1.02):
-                    best = (size, sorted((item["browser_download_url"], item["size"]) for item in assets if ".tar" in item["name"]))
-        if best:
+                copies += tries_in(assets_of(url))
+        if copies:
             break
-    return best
+    ordered = []
+    while copies:
+        best = copies[0]
+        for other in copies[1:]:
+            if other[0] > best[0] * 1.02:
+                best = other
+        copies.remove(best)
+        ordered.append(best)
+    return ordered
+
+
+def tries_in(assets):
+    laid = sorted((item["browser_download_url"], item["size"]) for item in assets if ".tar" in item["name"] and item["size"])
+    whole, pieces = [part for part in laid if part[0].endswith(".tar")], [part for part in laid if not part[0].endswith(".tar")]
+    return [(sum(size for _, size in parts), parts) for parts in (whole, pieces) if parts]
 
 
 COLUMNS = "hex, tail, type, call, origin, off, out_, origin_sure, destination, on_, in_, destination_sure, first, first_lat, first_lng, first_alt, last, last_lat, last_lng, last_alt, place, size"
@@ -296,7 +309,7 @@ def write_sky(folder, day, parts, rows):
             blocks.setdefault(origin or destination, []).append([call, hexed, tail, kind, origin, since(off), destination, since(on), row[-2], row[-1]])
     head, body, at = {}, [], 0
     for code in sorted(blocks):
-        block = gzip.compress(json.dumps(sorted(blocks[code], key=lambda row: row[0]), separators=(",", ":")).encode(), 9, mtime=0)
+        block = gzip.compress(json.dumps(sorted(blocks[code], key=lambda row: (row[0], row[8])), separators=(",", ":")).encode(), 9, mtime=0)
         head[code] = [at, len(block)]
         body.append(block)
         at += len(block)
@@ -309,6 +322,22 @@ def write_sky(folder, day, parts, rows):
     return os.path.getsize(path)
 
 
+def read_copy(parts):
+    """How many aircraft are in it, every flight they made, and whether it goes on to its end."""
+    aircraft, rows, unread = 0, [], False
+    workers = int(os.environ.get("HEARD_WORKERS", "8"))
+    with multiprocessing.get_context("fork").Pool(workers) as pool, tarfile.open(fileobj=io.BufferedReader(Laid(parts), 1 << 20), mode="r|", bufsize=1 << 20) as archive:
+        room = threading.BoundedSemaphore(workers * 64)
+        for found_here in pool.imap_unordered(flights_in, blobs(archive, room), chunksize=8):
+            room.release()
+            aircraft += 1
+            rows.extend(found_here)
+        # An archive that makes no sense half way looks to tarfile like one that ends there.
+        while more := archive.fileobj.read(1 << 20):
+            unread = unread or bool(more.strip(b"\0"))
+    return aircraft, rows, not unread and aircraft >= FEWEST
+
+
 def main():
     day = sys.argv[1]
     folder = sys.argv[2] if len(sys.argv) > 2 else STORE
@@ -318,26 +347,19 @@ def main():
     if db.execute("SELECT 1 FROM days WHERE day = ?", (day,)).fetchone() and os.path.exists(os.path.join(folder, "sky", day[:4], f"{day}.sky")):
         print(f"{day} is here already")
         return
-    found = parts_of(day)
-    if not found:
+    copies = copies_of(day)
+    if not copies:
         print(f"{day}: not in the archive, or not yet")
         raise SystemExit(3)
-    size, urls = found
-    began = time.time()
-    aircraft, rows, unread = 0, [], False
-    workers = int(os.environ.get("HEARD_WORKERS", "8"))
-    with multiprocessing.get_context("fork").Pool(workers) as pool, tarfile.open(fileobj=io.BufferedReader(Laid(urls), 1 << 20), mode="r|", bufsize=1 << 20) as archive:
-        room = threading.BoundedSemaphore(workers * 64)
-        for found_here in pool.imap_unordered(flights_in, blobs(archive, room), chunksize=8):
-            room.release()
-            aircraft += 1
-            rows.extend(found_here)
-        # An archive that makes no sense half way looks to tarfile like one that ends there.
-        while more := archive.fileobj.read(1 << 20):
-            unread = unread or bool(more.strip(b"\0"))
-    if unread or aircraft < FEWEST:
-        raise SystemExit(f"{day}: cut short after {aircraft} aircraft")
-    kept = write_sky(os.path.join(folder, "sky", day[:4]), day, urls, rows)
+    for size, parts in copies:
+        began = time.time()
+        aircraft, rows, whole = read_copy(parts)
+        if whole:
+            break
+        print(f"{day}: {parts[0][0].rsplit('/', 1)[1]} is cut short after {aircraft} aircraft", flush=True)
+    else:
+        raise SystemExit(f"{day}: no copy of it is whole")
+    kept = write_sky(os.path.join(folder, "sky", day[:4]), day, parts, rows)
     with db:
         db.execute("DELETE FROM heard WHERE day = ?", (day,))
         db.executemany(f"INSERT INTO heard (day, {COLUMNS}) VALUES ({', '.join('?' * (len(COLUMNS.split(',')) + 1))})", [(day, *row) for row in rows])
