@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       # GitHub counts a repository's questions by the hour, and gives an account twenty jobs at a time.
-      max-parallel: 8
+      max-parallel: 5
       matrix:
         day: ${{ fromJSON(needs.missing.outputs.days) }}
     steps:
