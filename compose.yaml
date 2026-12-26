@@ -1,4 +1,4 @@
-# Flyprint on your own machine:
+# Flyprint 1.5.1, the open version, on your own machine:
 #   docker compose up -d
 # then open http://localhost:3000 and create the first account.
 #
@@ -19,7 +19,8 @@ services:
       FLYPRINT_DATA_DIR: /data
       # The address people use to reach it, for public pages and link previews:
       # FLYPRINT_ORIGIN: https://flights.example.com
-      # The account that may open /admin (its email). See docs/DEPLOYMENT.md.
+      # The account that may open /admin (its email). See
+      # https://github.com/billpwchan/flyprint/blob/v1.5.1/docs/DEPLOYMENT.md
       # FLYPRINT_ADMIN: you@example.com
     env_file:
       - path: .env

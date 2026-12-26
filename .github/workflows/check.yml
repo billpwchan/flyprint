@@ -1,0 +1,43 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -I sky/test.py
+      - name: Links between the pages
+        run: |
+          python3 -I - <<'EOF'
+          import os, re, subprocess, sys
+          def anchors(text):
+              return {re.sub(r"[^\w\- ]", "", re.sub(r"[`*]", "", line.lstrip("# "))).strip().lower().replace(" ", "-") for line in text.splitlines() if line.startswith("#")}
+          pages = subprocess.check_output(["git", "ls-files", "*.md"], text=True).split()
+          broken = []
+          for page in pages:
+              text = open(page, encoding="utf8").read()
+              for link in re.findall(r'\]\(([^)\s]+)\)|(?:href|src)="([^"]+)"', text):
+                  link = link[0] or link[1]
+                  if re.match(r"https?:|mailto:", link):
+                      continue
+                  path, _, anchor = link.partition("#")
+                  target = os.path.normpath(os.path.join(os.path.dirname(page), path)) if path else page
+                  if not os.path.exists(target) or anchor and target.endswith(".md") and anchor not in anchors(open(target, encoding="utf8").read()):
+                      broken.append(f"{page}: {link}")
+          sys.exit("\n".join(broken) or 0)
+          EOF

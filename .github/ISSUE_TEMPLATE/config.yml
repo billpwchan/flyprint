@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: About your own flights or account / 和你自己的航班、账户有关
+    url: https://flyprint.org/settings
+    about: Send it from Settings on the site, or to hello@flyprint.org, so that it stays private. 请从网站的设置里写反馈，或发到 hello@flyprint.org，不会公开。

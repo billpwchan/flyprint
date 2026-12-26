@@ -1,0 +1,16 @@
+name: Something is wrong / 哪里不对
+description: On flyprint.org or in the sky data. 网站或航班数据里的问题。
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what did you see? / 你做了什么，看到了什么？
+      description: Please leave out names, booking references and your own trips; an invented flight will do. 请不要写姓名、订座号和自己的真实行程，换一班编的就行。
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Page, device and browser / 哪一页，什么设备和浏览器
+      placeholder: flyprint.org/flights, iPhone 16, Safari

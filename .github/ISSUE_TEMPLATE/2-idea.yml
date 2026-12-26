@@ -1,0 +1,10 @@
+name: An idea / 想法
+description: What you wish Flyprint did. 希望航迹能做到的事。
+labels: [enhancement]
+body:
+  - type: textarea
+    id: when
+    attributes:
+      label: When did you miss it, and what would have helped? / 什么时候想要它，它该怎么帮到你？
+    validations:
+      required: true
