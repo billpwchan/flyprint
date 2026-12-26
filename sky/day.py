@@ -20,6 +20,8 @@ whoever reads them puts them together. Nothing here is about a passenger.
 """
 import datetime
 import gzip
+import http.client
+import io
 import json
 import math
 import multiprocessing
@@ -27,7 +29,6 @@ import os
 import re
 import sqlite3
 import struct
-import subprocess
 import sys
 import tarfile
 import threading
@@ -42,6 +43,8 @@ AIRLINE = re.compile(r"^[A-Z]{3}\d[A-Z0-9]{0,4}$")
 
 # ---------------------------------------------------------------- airports
 AIRPORTS, GRID = {}, {}
+FEWEST = 5000  # aircraft: no day has fewer
+PAUSE = 1  # seconds before the first new try, doubled each time
 
 
 def load_airports():
@@ -230,11 +233,46 @@ def open_store(path):
     return db
 
 
+class Laid(io.RawIOBase):
+    """The parts laid end to end, taken up again at the same byte where a connection broke off or fell silent."""
+
+    def __init__(self, parts):
+        self.parts, self.at, self.answer, self.failed = list(parts), 0, None, 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, into):
+        while self.parts:
+            url, size = self.parts[0]
+            if self.at == size:
+                self.parts, self.at, self.answer = self.parts[1:], 0, None
+                continue
+            said = "broken off"
+            try:
+                if self.answer is None:
+                    self.answer = urllib.request.urlopen(urllib.request.Request(url, headers={"range": f"bytes={self.at}-"}), timeout=60)
+                    if self.at and self.answer.status != 206:
+                        raise OSError("cannot be taken up in the middle")
+                got = self.answer.readinto(memoryview(into)[:size - self.at])
+                if got:
+                    self.at, self.failed = self.at + got, 0
+                    return got
+            except (OSError, http.client.HTTPException) as error:
+                said = error
+            self.answer, self.failed = None, self.failed + 1
+            if self.failed > 6:
+                raise OSError(f"{url} at {self.at}: {said}")
+            time.sleep(PAUSE * 2 ** self.failed)
+        return 0
+
+
 def blobs(archive, room):
     # No more in hand than the workers can keep up with: a day does not fit in memory.
     for member in archive:
         if member.isfile() and "/trace_full_" in member.name:
-            room.acquire()
+            if not room.acquire(timeout=600):
+                raise OSError("nobody is taking them any more")
             yield archive.extractfile(member).read(), member.offset_data, member.size
 
 
@@ -284,16 +322,18 @@ def main():
         raise SystemExit(3)
     size, urls = found
     began = time.time()
-    curl = subprocess.Popen(["curl", "-sfL", "--retry", "3", *(url for url, _ in urls)], stdout=subprocess.PIPE)
-    aircraft, rows = 0, []
+    aircraft, rows, unread = 0, [], False
     workers = int(os.environ.get("HEARD_WORKERS", "8"))
-    with multiprocessing.get_context("fork").Pool(workers) as pool, tarfile.open(fileobj=curl.stdout, mode="r|", bufsize=1 << 20) as archive:
+    with multiprocessing.get_context("fork").Pool(workers) as pool, tarfile.open(fileobj=io.BufferedReader(Laid(urls), 1 << 20), mode="r|", bufsize=1 << 20) as archive:
         room = threading.BoundedSemaphore(workers * 64)
         for found_here in pool.imap_unordered(flights_in, blobs(archive, room), chunksize=8):
             room.release()
             aircraft += 1
             rows.extend(found_here)
-    if curl.wait() != 0 or aircraft < 5000:
+        # An archive that makes no sense half way looks to tarfile like one that ends there.
+        while more := archive.fileobj.read(1 << 20):
+            unread = unread or bool(more.strip(b"\0"))
+    if unread or aircraft < FEWEST:
         raise SystemExit(f"{day}: cut short after {aircraft} aircraft")
     kept = write_sky(os.path.join(folder, "sky", day[:4]), day, urls, rows)
     with db:
