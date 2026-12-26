@@ -1,21 +1,22 @@
 <div align="center">
+  <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>Flyprint</h1>
   <p><strong>Every flight leaves a print.</strong><br />The ones you have flown, kept. The next one, watched for you.</p>
   <p><a href="https://flyprint.org/?ref=gh-readme"><strong>Open flyprint.org</strong></a> · <a href="#look-up-any-flight-yourself">Open flight data</a> · <a href="HOW.md">How it works</a> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
-<p align="center"><a href="https://flyprint.org/?ref=gh-readme"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/overview-en.webp" /><img src="docs/assets/hero-en.webp" width="960" alt="The front page of flyprint.org: a flight from Amsterdam to Cape Town over a sunlit Africa, then an aircraft over the Urals at night on its way to Shanghai, then nine years of flights drawn on one globe" /></picture></a></p>
+<p align="center"><a href="https://flyprint.org/?ref=gh-readme"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/overview-en.webp" /><img src="docs/assets/hero-en.webp" width="960" alt="The front page of flyprint.org: dusk falls on a photographed globe and ten years of flights draw themselves over the city lights, 203 of them. Hong Kong is typed and every way out of it lights up; Tokyo, and one line is left; 4 December 2019, and the sun and the clouds of that day come out over it" /></picture></a></p>
 
-Give it a flight number and the day you flew, or two cities. The globe turns to that day. Keep adding, or drop in everything at once: screenshots, e-tickets, a spreadsheet, an export from Flighty, Flightradar24 or OpenFlights. You can start [without an account](https://flyprint.org/import?ref=gh-readme).
+Give it two cities or a flight number, then the day you flew. The globe goes there, and turns to that day. Keep adding, or drop in everything at once: screenshots, e-tickets, a spreadsheet, an export from Flighty, Flightradar24 or OpenFlights. You can start [without an account](https://flyprint.org/import?ref=gh-readme).
+
+<p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=en&amp;fly=1&amp;ref=gh-readme"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-en.webp" /><img src="docs/assets/refly-en.webp" width="960" alt="A flight flown again: Amsterdam to Cape Town on 4 December 2025, up through the cloud over Geneva, across the Sahara in the afternoon, and into the sunset seen from the right-hand window" /></picture></a></p>
+<p align="center"><sub>Fly it again: the way it really went, over the ground, the clouds and the sun of that day. <a href="https://flyprint.org/flights/DEMO-265?hl=en&amp;fly=1&amp;ref=gh-readme">Try this one</a>.</sub></p>
 
 <p align="center"><img src="docs/assets/places-en.webp" width="960" alt="The Stats page: 203 flights and 417,521 km beside a night globe, the ground lit in a band under every route, and a list of cities with the nights spent in each" /></p>
-<p align="center"><sub>Nine years at once: the cities, the nights in each, and every strip of the Earth that has passed under the wing.</sub></p>
+<p align="center"><sub>All of them at once: the cities, the nights in each, and every strip of the Earth that has passed under the wing.</sub></p>
 
-<p align="center"><img src="docs/assets/two-en.webp" width="960" alt="Two travellers on one globe: 56 flights together, and before them the days both were in Beijing and in Bali without flying together" /></p>
-<p align="center"><sub>Two people on one globe: where they crossed before their first flight together, and every one since.</sub></p>
-
-<p align="center"><img src="docs/assets/year-film-en.webp" width="360" alt="A year of flights crossing the night globe one after another while the counts climb" /></p>
-<p align="center"><sub>A year in fourteen seconds, made in your browser and yours to send.</sub></p>
+<p align="center"><img src="docs/assets/year-film-en.webp" width="248" alt="A year of flights crossing the night globe one after another while the counts climb" />&nbsp;&nbsp;<img src="docs/assets/card-flight-en.webp" width="248" alt="The picture of one flight: Amsterdam to Cape Town over a sunlit Africa" />&nbsp;&nbsp;<img src="docs/assets/card-two-en.webp" width="248" alt="The picture of two travellers: 56 flights together" /></p>
+<p align="center"><sub>To send to somebody: a year in fourteen seconds, one flight, or everything you two have flown together. Made in your browser.</sub></p>
 
 ## Look up any flight yourself
 

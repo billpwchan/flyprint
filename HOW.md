@@ -85,7 +85,7 @@ It is under everything, so it has to look like a photograph at every distance. N
 
 One gesture runs through the whole product: coming down.
 
-1. **From space,** the Earth is at dusk and only your routes are lit. One route is one beam, brighter the more often you flew it.
+1. **From space,** it is night: the lights of the cities, and over them only your routes. One route is one beam, brighter the more often you flew it.
 2. **Closer,** the beam opens into out and back, then into single flights.
 3. **Over a city,** the arcs give way to the approaches and departures you really flew, and the runways you used, with how often.
 4. **Down with one flight,** you follow close behind the aircraft, over that day's clouds.

@@ -1,21 +1,22 @@
 <div align="center">
+  <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>航迹</h1>
   <p><strong>飞过，就有航迹。</strong><br />飞过的每一班，替你留着。下一班，替你盯着。</p>
   <p><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><strong>打开 flyprint.org</strong></a> · <a href="#自己查任何一班飞机">公开的航班数据</a> · <a href="HOW.zh-CN.md">怎么做的</a> · <a href="README.md">English</a></p>
 </div>
 
-<p align="center"><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/overview.webp" /><img src="docs/assets/hero-zh.webp" width="960" alt="flyprint.org 的首页：一班从阿姆斯特丹飞过白天的非洲到开普敦，一架正在夜里飞越乌拉尔山去上海的飞机，然后是画在同一个地球上的九年航班" /></picture></a></p>
+<p align="center"><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/overview.webp" /><img src="docs/assets/hero-zh.webp" width="960" alt="flyprint.org 的首页：地球入夜，城市亮起，十年的 203 班航班一条条画出来。写下「香港」，从香港飞出去的航线全亮；再写「东京」，只剩那一条；选了 2019 年 12 月 4 日，那天的太阳和云铺开" /></picture></a></p>
 
-写一个航班号和飞的那天，或者写两座城市，地球就转到那一天。可以一班一班添，也可以把手上的东西一次全丢进去：航旅纵横的截图、行程单、表格，或者从飞常准、Flighty、Flightradar24 导出的记录。[不注册也能开始](https://flyprint.org/import?hl=zh-Hans&ref=gh-readme-zh)。
+写两座城市，或者一个航班号，再选飞的那天：地球飞到那里，也回到那一天。可以一班一班添，也可以把手上的东西一次全丢进去：航旅纵横的截图、行程单、表格，或者从飞常准、Flighty、Flightradar24 导出的记录。[不注册也能开始](https://flyprint.org/import?hl=zh-Hans&ref=gh-readme-zh)。
+
+<p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="960" alt="把一班重新飞一遍：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云，下午越过撒哈拉，日落在右侧窗外" /></picture></a></p>
+<p align="center"><sub>重飞：沿着真正飞过的路，地面、云和太阳都是那一天的。<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh">飞一次这一班</a>。</sub></p>
 
 <p align="center"><img src="docs/assets/places.webp" width="960" alt="足迹页：夜里的地球旁边写着 203 班、417,521 公里，每条航线下面的地面被照亮一道，左边列着每座城市和住过的夜晚" /></p>
-<p align="center"><sub>九年放在一起看：去过哪些城市，各住了几晚，机翼下经过了哪些地面。</sub></p>
+<p align="center"><sub>全部放在一起看：去过哪些城市，各住了几晚，机翼下经过了哪些地面。</sub></p>
 
-<p align="center"><img src="docs/assets/two.webp" width="960" alt="两位旅客在同一个地球上：一起飞了 56 次，在那之前还同一天到过北京机场、同时在巴厘岛" /></p>
-<p align="center"><sub>两个人，一个地球：第一次一起飞之前在哪里擦肩而过，后来又一起飞过哪些。</sub></p>
-
-<p align="center"><img src="docs/assets/year-film-zh.webp" width="360" alt="一年的航班一条接一条划过夜里的地球，数字跟着往上走" /></p>
-<p align="center"><sub>一年飞过的，十四秒放完。在你自己的浏览器里生成，可以发给别人。</sub></p>
+<p align="center"><img src="docs/assets/year-film-zh.webp" width="248" alt="一年的航班一条接一条划过夜里的地球，数字跟着往上走" />&nbsp;&nbsp;<img src="docs/assets/card-flight-zh.webp" width="248" alt="一班航班的图：阿姆斯特丹到开普敦，飞过白天的非洲" />&nbsp;&nbsp;<img src="docs/assets/card-two-zh.webp" width="248" alt="两位旅客的图：一起飞了 56 次" /></p>
+<p align="center"><sub>可以发给别人的：十四秒放完一年，某一班，或者两个人一起飞过的全部。都在你自己的浏览器里生成。</sub></p>
 
 ## 自己查任何一班飞机
 
