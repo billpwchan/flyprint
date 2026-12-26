@@ -62,3 +62,4 @@ public/basemap/
 
 # The iOS globe photographs, built by scripts/build-ios-earth.sh.
 /ios/Flyprint/Resources/earth-*.ktx
+/heard/

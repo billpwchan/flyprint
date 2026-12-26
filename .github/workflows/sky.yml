@@ -1,0 +1,87 @@
+name: Sky
+
+# A table of contents of adsb.lol's open archive, a file of some two megabytes a day, in the release of its year:
+#   https://github.com/billpwchan/flyprint/releases/download/sky/2026/2026-12-24.sky
+# What is in one, and what it cannot tell, is in sky/README.md. By itself it makes what is missing of the
+# last two weeks, so a day that came late is caught up with; by hand any span, 250 days a run at most.
+on:
+  schedule:
+    - cron: "40 5 * * *"
+  workflow_dispatch:
+    inputs:
+      from: { description: "First day, such as 2023-02-17", required: true }
+      to: { description: "Last day", required: true }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  awake:
+    # A public repository's schedules stop after 60 days without activity.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/sky.yml/enable"
+  missing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      days: ${{ steps.list.outputs.days }}
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          from=$(date -ud "${FROM:-14 days ago}" +%F); to=$(date -ud "${TO:-yesterday}" +%F)
+          for year in $(seq "${from%%-*}" "${to%%-*}"); do
+            gh release view "sky/$year" >/dev/null 2>&1 || gh release create "sky/$year" --latest=false --title "The sky in $year" --notes "Data, not a version of the app: which airline flights were heard on each day of $year, a small file a day, made from [adsb.lol's open archive](https://github.com/adsblol). [What is in a file](https://github.com/$GH_REPO/blob/main/sky/README.md). Licence: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)."
+            gh release view "sky/$year" --json assets --jq '.assets[].name' >> have
+          done
+          day=$from
+          while [[ ! "$day" > "$to" ]]; do grep -qx "$day.sky" have || echo "$day"; day=$(date -ud "$day + 1 day" +%F); done | head -250 | jq -Rnc '[inputs]' | sed 's/^/days=/' | tee -a "$GITHUB_OUTPUT"
+  day:
+    name: ${{ matrix.day }}
+    needs: missing
+    if: needs.missing.outputs.days != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # GitHub counts a repository's questions by the hour, and gives an account twenty jobs at a time.
+      max-parallel: 8
+      matrix:
+        day: ${{ fromJSON(needs.missing.outputs.days) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DAY: ${{ matrix.day }}
+          HEARD_WORKERS: "4"
+        run: |
+          python3 -I sky/day.py "$DAY" heard && made=0 || made=$?
+          if [ "$made" = 3 ]; then echo "::notice::$DAY is not in the archive, or not yet"; exit 0; fi
+          [ "$made" = 0 ] || exit "$made"
+          for wait in 20 120 600 0; do
+            gh release upload "sky/${DAY%%-*}" "heard/sky/${DAY%%-*}/$DAY.sky" --clobber && exit 0
+            sleep "$wait"
+          done
+          exit 1
