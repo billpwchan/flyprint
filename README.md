@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>Flyprint</h1>
-  <p><strong>Every flight you’ve taken.</strong><br />On your globe, to fly again any time. And your next one, watched for gate changes and delays.</p>
+  <p><strong>Every flight you’ve taken, on one globe.</strong><br />Replay any of them. Gate changes and delays for the next one show up as they happen.</p>
   <p><a href="https://flyprint.org/?ref=gh-readme"><strong>Open flyprint.org</strong></a> · <a href="#look-up-any-flight-yourself">Open flight data</a> · <a href="HOW.md">How it works</a> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
@@ -12,11 +12,11 @@ Give it two cities or a flight number, then the day you flew. The globe goes the
 <p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=en&amp;fly=1&amp;ref=gh-readme"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-en.webp" /><img src="docs/assets/refly-en.webp" width="960" alt="A flight flown again: Amsterdam to Cape Town on 4 December 2025, up through the cloud over Geneva, across the Sahara in the afternoon, and into the sunset seen from the right-hand window" /></picture></a></p>
 <p align="center"><sub>Fly it again: the way it really went, over the ground, the clouds and the sun of that day. <a href="https://flyprint.org/flights/DEMO-265?hl=en&amp;fly=1&amp;ref=gh-readme">Try this one</a>.</sub></p>
 
-<p align="center"><img src="docs/assets/places-en.webp" width="960" alt="The Stats page: 203 flights and 417,521 km beside a night globe, the ground lit in a band under every route, and a list of cities with the nights spent in each" /></p>
-<p align="center"><sub>All of them at once: the cities, the nights in each, and every strip of the Earth that has passed under the wing.</sub></p>
+<p align="center"><img src="docs/assets/places-en.webp" width="960" alt="The Places page: on a globe at night the countries and provinces this traveller has been to lie in daylight. Beside it are all 24 countries and regions, each cut out of the satellite picture, with the year of the first visit" /></p>
+<p align="center"><sub>Where you have been lies in daylight. The rest of the world is still dark.</sub></p>
 
-<p align="center"><img src="docs/assets/year-film-en.webp" width="248" alt="A year of flights crossing the night globe one after another while the counts climb" />&nbsp;&nbsp;<img src="docs/assets/card-flight-en.webp" width="248" alt="The picture of one flight: Amsterdam to Cape Town over a sunlit Africa" />&nbsp;&nbsp;<img src="docs/assets/card-two-en.webp" width="248" alt="The picture of two travellers: 56 flights together" /></p>
-<p align="center"><sub>To send to somebody: a year in fourteen seconds, one flight, or everything you two have flown together. Made in your browser.</sub></p>
+<p align="center"><img src="docs/assets/year-film-en.webp" width="188" alt="A year of flights crossing the night globe one after another while the counts climb" />&nbsp;&nbsp;<img src="docs/assets/card-places-en.webp" width="188" alt="The picture of the places somebody has been to: 24 countries and regions under a globe where they are lit" />&nbsp;&nbsp;<img src="docs/assets/card-flight-en.webp" width="188" alt="The picture of one flight: Amsterdam to Cape Town over a sunlit Africa" />&nbsp;&nbsp;<img src="docs/assets/card-two-en.webp" width="188" alt="The picture of two travellers: 56 flights together" /></p>
+<p align="center"><sub>To send to somebody: a year in fourteen seconds, the places you have been, one flight, or everything you two have flown together. Made in your browser.</sub></p>
 
 ## Look up any flight yourself
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>航迹</h1>
-  <p><strong>飞过，就有航迹。</strong><br />每一班都留在地球上，随时再飞一遍。下一班的登机口和晚点，也替你盯着。</p>
+  <p><strong>把飞过的每一班，画在地球上。</strong><br />哪一班都能重飞一遍。下一班的登机口和晚点，实时更新。</p>
   <p><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><strong>打开 flyprint.org</strong></a> · <a href="#自己查任何一班飞机">公开的航班数据</a> · <a href="HOW.zh-CN.md">怎么做的</a> · <a href="README.md">English</a></p>
 </div>
 
@@ -12,11 +12,11 @@
 <p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="960" alt="把一班重新飞一遍：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云，下午越过撒哈拉，日落在右侧窗外" /></picture></a></p>
 <p align="center"><sub>重飞：沿着真正飞过的路，地面、云和太阳都是那一天的。<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh">飞一次这一班</a>。</sub></p>
 
-<p align="center"><img src="docs/assets/places.webp" width="960" alt="足迹页：夜里的地球旁边写着 203 次飞行、417,521 公里，每条航线下面的地面被照亮一道，左边列着每座城市和住过的夜晚" /></p>
-<p align="center"><sub>全部放在一起看：去过哪些城市，各住了几晚，机翼下经过了哪些地面。</sub></p>
+<p align="center"><img src="docs/assets/places.webp" width="960" alt="足迹页：夜里的地球上，这位旅客去过的国家和省份亮成白天；旁边是去过的 24 个国家和地区，每一个都从卫星影像上剪下来，写着哪一年第一次到" /></p>
+<p align="center"><sub>去过的地方是白天，没去过的还在夜里。</sub></p>
 
-<p align="center"><img src="docs/assets/year-film-zh.webp" width="248" alt="一年的航班一条接一条划过夜里的地球，数字跟着往上走" />&nbsp;&nbsp;<img src="docs/assets/card-flight-zh.webp" width="248" alt="一班航班的图：阿姆斯特丹到开普敦，飞过白天的非洲" />&nbsp;&nbsp;<img src="docs/assets/card-two-zh.webp" width="248" alt="两位旅客的图：一起飞了 56 次" /></p>
-<p align="center"><sub>可以发给别人的：十四秒放完一年，某一班，或者两个人一起飞过的全部。都在你自己的浏览器里生成。</sub></p>
+<p align="center"><img src="docs/assets/year-film-zh.webp" width="188" alt="一年的航班一条接一条划过夜里的地球，数字跟着往上走" />&nbsp;&nbsp;<img src="docs/assets/card-places-zh.webp" width="188" alt="足迹的图：24 个国家和地区，上面是把它们点亮的地球" />&nbsp;&nbsp;<img src="docs/assets/card-flight-zh.webp" width="188" alt="一班航班的图：阿姆斯特丹到开普敦，飞过白天的非洲" />&nbsp;&nbsp;<img src="docs/assets/card-two-zh.webp" width="188" alt="两位旅客的图：一起飞了 56 次" /></p>
+<p align="center"><sub>可以发给别人的：十四秒放完一年，去过的所有地方，某一班，或者两个人一起飞过的全部。都在你自己的浏览器里生成。</sub></p>
 
 ## 自己查任何一班飞机
 
