@@ -193,6 +193,22 @@ class Usual(unittest.TestCase):
         table = self.times["table_of"](days, {("CX657", "HKG", "SIN"): legs["CX657", "HKG", "SIN"]}, {("CX657", "HKG", "SIN"): {day: ("dep", 540) for day in days}}, 20, 8)
         self.assertEqual(table, {"CX": "657 HKGSIN 0900 1310+0 A333 1234567 p"})
 
+    def test_newcomers(self):
+        days = [f"2026-12-{day:02}" for day in range(7, 17)]
+        flight = lambda call, kind="A320": {"call": call, "type": kind, "from": "ICN", "to": "NRT"}
+        # Three a day to a timetable, under free characters, under taken ones and under none; one that flies whoever
+        # hires it; one the list has; one in small aircraft; one nobody can name.
+        rows = lambda n: [flight(f"{who}{100 + leg}") for who in ("NEW", "OLD", "BAR", "CPA", "WHO") for leg in range(3)] + [flight(f"JET{n * 10 + leg}") for leg in range(3)] + [flight(f"FLY{leg}", "C172") for leg in range(3)]
+        self.times["newcomers"].__globals__["contents"] = lambda day: ([], rows(int(day[-2:])))
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, "airlines", "schema-01"))
+            with open(os.path.join(folder, "airlines", "schema-01", "airlines.csv"), "w") as file:
+                file.write("Code,Name,ICAO,IATA\nNEW,New Air,NEW,1!\nOLD,Old Letters,OLD,CX\nBAR,Bare,BAR,\nJET,Jets,JET,\nFLY,Flying Club,FLY,\nCPA,Cathay Pacific,CPA,CX\n".replace("1!", "0X"))
+            before = {"SEA": ["", "Seen Before", "2026-11-01"], "CPA": ["CX", "Listed Since", "2026-11-01"]}
+            found = self.times["newcomers"](days, folder, before)
+        self.assertEqual(found, {"SEA": ["", "Seen Before", "2026-11-01"], "BAR": ["", "Bare", "2026-12-07"], "NEW": ["0X", "New Air", "2026-12-07"], "OLD": ["", "Old Letters", "2026-12-07"]})
+        self.assertEqual([self.times["parted"](name) for name in ("CX714", "3U8", "NEW101")], [("CX", "714"), ("3U", "8"), ("NEW", "101")])
+
     def test_kept_back(self):
         table = lambda count, minute="00", day="2026-12-25": {"asOf": day, "times": {"CX": ";".join(f"{one} HKGSIN 09{minute} 1310+0 A333 1 h" for one in range(1, count + 1))}}
         worse, before = self.times["worse"], table(100)

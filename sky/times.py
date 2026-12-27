@@ -11,11 +11,15 @@ its printed times, and those are taken as they stand. Where only one end of a
 flight was heard, the other is the one its number is known to fly to
 (vradarserver/standing-data, --routes).
 
-Writes gzipped JSON, { asOf, from, times: { CX: "714 SINHKG 0125 0520+0 A333 1234567 p;…" } }:
+Writes gzipped JSON, { asOf, from, airlines, times: { CX: "714 SINHKG 0125 0520+0 A333 1234567 p;…" } }:
 number, the two airports, leaves, lands and how many days later, type, days of
 the week it was seen on (1 is Monday), and p where the times are printed ones,
 h where both ends were heard, d or a where only the departure or the arrival
 was. The busiest leg of a number comes first.
+
+An airline that has begun since sky/airlines.json was made gives itself away by flying. With `airlines` they come
+along: { XUM: ["XU", "SUM Air", "2026-12-06"] }, the two characters it sells under or "", its name and the first day it
+was seen. Its times are under those two, or under its three letters.
 
 With --before, the last one published, nothing is written that has lost much of
 what that one knew, or says something else for most of it: it exits 4 instead.
@@ -73,6 +77,48 @@ def numbers_of():
 
 
 CARRIERS = numbers_of()
+
+
+# What airlines fly people in, and freight: not the small ones with a designator of their own.
+AIRLINER = re.compile(r"A19N|A[23]\d|AJ27|AT[47]|B[37]|BCS|C919|CRJ|DH8|E1[3479]|E45|E75|E[23]9|F70|F100|MD|SF34|SU95")
+OFTEN, MANY = 7, 20
+
+
+def newcomers(days, folder, before):
+    """Airlines the list has not got, out of who flies: on many days, in airliners, to a timetable, and by a name
+    standing-data knows. One that flies whoever hires it has no number that comes again."""
+    seen, taken = collections.defaultdict(lambda: collections.defaultdict(set)), set(CARRIERS.values())
+    for day in days:
+        for row in contents(day)[1]:
+            found = re.match(r"^([A-Z]{3})\d{1,4}[A-Z]{0,2}$", row["call"] or "")
+            if found and found[1] not in CARRIERS and AIRLINER.match(row["type"] or ""):
+                seen[found[1]][row["call"], row["from"], row["to"]].add(day)
+    told = {}
+    with open(os.path.join(folder, "airlines", "schema-01", "airlines.csv"), encoding="utf-8-sig", newline="") as file:
+        for row in csv.DictReader(file):
+            if re.fullmatch("[A-Z]{3}", row["ICAO"] or "") and row["Name"]:
+                told.setdefault(row["ICAO"], (row["IATA"] or "", row["Name"].strip()[:60]))
+    # Whoever was found before stays, until the list has it.
+    out = {letters: one for letters, one in before.items() if letters not in CARRIERS}
+    taken.update(one[0] for one in out.values())
+    for letters, ways in sorted(seen.items()):
+        flights, again = sum(map(len, ways.values())), sum(len(on) for on in ways.values() if len(on) >= 3)
+        on = set().union(*ways.values())
+        if letters in out or letters not in told or len(on) < OFTEN or flights < MANY or again * 2 < flights:
+            continue
+        code, name = told[letters]
+        # The table's two characters are often those of an airline that is gone, or of one that is not: only what
+        # nobody had is taken at its word. The others go by their three letters until somebody has looked.
+        if not re.fullmatch("[A-Z0-9]{2}", code) or code in taken:
+            code = ""
+        taken.add(code)
+        out[letters] = [code, name, min(on)]
+    return out
+
+
+def parted(name):
+    """CX714 → CX, 714; XUM101 → XUM, 101"""
+    return re.fullmatch(r"([A-Z]{3}|[A-Z0-9]{2})(\d+)", name).groups()
 
 
 def number(call):
@@ -272,7 +318,8 @@ def table_of(days, legs, boards, out, into):
         kind = leg["type"].most_common(1)[0][0] if leg and leg["type"] else "-"
         last = max([leg["last"]] if leg else [""], default="") if not told else max([leg["last"] if leg else "", *told])
         busy = len(leg["off"]) + len(leg["on"]) if leg else 0
-        entries[name[:2]].append((int(name[2:]), -busy, last, f"{name[2:]} {origin}{destination} {clock(leaves)} {clock(lands)}{later:+d} {kind} {''.join(map(str, week))} {how}"))
+        code, digits = parted(name)
+        entries[code].append((int(digits), -busy, last, f"{digits} {origin}{destination} {clock(leaves)} {clock(lands)}{later:+d} {kind} {''.join(map(str, week))} {how}"))
     return {code: ";".join(entry[3] for entry in sorted(entries[code])) for code in sorted(entries)}
 
 
@@ -313,6 +360,13 @@ def main():
     days = [day for day in wanted if contents(day)]
     if len(days) < min(FEWEST_DAYS, len(wanted)):
         raise SystemExit(f"only {len(days)} days of {len(wanted)} are there")
+    before = {}
+    if said.before:
+        with gzip.open(said.before) as file:
+            before = json.load(file)
+    fresh = newcomers(days, said.routes, before.get("airlines", {}))
+    CARRIERS.update({letters: code or letters for letters, (code, _, _) in fresh.items()})
+    print(f"{len(fresh)} airlines the list has not got: " + ", ".join(f"{letters} {name}" for letters, (_, name, _) in list(fresh.items())[:40]))
     legs, boards = learn(days, listed(said.routes)), printed(days)
     late, early = measured(legs, boards)
     if min(len(late), len(early)) < 40:
@@ -324,11 +378,10 @@ def main():
         print(f"  {what}: half within {off[len(off) // 2]:.0f} min, nine in ten within {off[len(off) * 9 // 10]:.0f} ({len(off)} flights)")
         if off[len(off) // 2] > 15:
             raise SystemExit("so far apart they say nothing")
-    now = {"asOf": days[-1], "from": days[0], "times": table_of(days, legs, boards, out, into)}
+    now = {"asOf": days[-1], "from": days[0], "airlines": fresh, "times": table_of(days, legs, boards, out, into)}
     print(f"{sum(line.count(';') + 1 for line in now['times'].values())} legs of {len(now['times'])} airlines")
-    if said.before:
-        with gzip.open(said.before) as file:
-            wrong = worse(json.load(file), now)
+    if before:
+        wrong = worse(before, now)
         if wrong:
             print(f"kept back: {wrong}")
             raise SystemExit(4)

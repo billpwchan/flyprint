@@ -48,7 +48,9 @@ When each flight number leaves and lands these weeks, worked out anew every morn
 https://github.com/billpwchan/flyprint/releases/download/sky/times/times.json.gz
 ```
 
-Gzipped JSON: `{ asOf, from, times: { "CX": "657 HKGSIN 0900 1310+0 A333 1234567 p;…" } }`. An entry is a number, the two airports, when it leaves and lands on their own clocks, how many days later, the aircraft, the days of the week it was seen on (1 is Monday), and how it is known: `p` printed by the airport, `h` heard at both ends, `d` or `a` heard only as it left or landed. The busiest leg of a number comes first.
+Gzipped JSON: `{ asOf, from, airlines, times: { "CX": "657 HKGSIN 0900 1310+0 A333 1234567 p;…" } }`. An entry is a number, the two airports, when it leaves and lands on their own clocks, how many days later, the aircraft, the days of the week it was seen on (1 is Monday), and how it is known: `p` printed by the airport, `h` heard at both ends, `d` or `a` heard only as it left or landed. The busiest leg of a number comes first.
+
+`airlines` are those that fly to a timetable and are not in [`airlines.json`](airlines.json) yet: `{ "BOX": ["3S", "Aerologic", "2026-12-06"] }`, the two characters it sells under or nothing, its name, and the first day it was seen.
 
 It is what a number does these weeks, not a promise for a day. The minute on a ticket is worked out from the wheels: beside the times Hong Kong's airport prints, half of the departures are within 5 minutes and nine in ten within 15, half of the landings within 9 and nine in ten within 24.
 
