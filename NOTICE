@@ -8,6 +8,12 @@ Open Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/).
 Anyone may use and share them, saying that they come from adsb.lol, and sharing
 databases made from them in the same way.
 
+The usual times (release sky/times) are made from those files, from the routes of
+vradarserver/standing-data (CC0) and from the flight information of Hong Kong
+International Airport on DATA.GOV.HK (https://data.gov.hk/en-data/dataset/aahk-team1-flight-info),
+whose intellectual property belongs to the Airport Authority Hong Kong and is
+used under the terms of DATA.GOV.HK. ODbL 1.0 as well.
+
 sky/airports.json. Positions, cities and time zones from mwgg/Airports
 (https://github.com/mwgg/Airports, MIT, Copyright (c) mwgg) and OurAirports,
 heights from OurAirports (https://ourairports.com/data/, public domain).

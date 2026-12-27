@@ -40,6 +40,18 @@ A block is a list of flights: `[callsign, hex, registration, type, from, off, to
 
 To make a day yourself: `python3 day.py 2026-12-24 heard` writes `heard/sky/2026/2026-12-24.sky`.
 
+## The usual times
+
+When each flight number leaves and lands these weeks, worked out anew every morning by [`times.py`](times.py) from the last three weeks:
+
+```
+https://github.com/billpwchan/flyprint/releases/download/sky/times/times.json.gz
+```
+
+Gzipped JSON: `{ asOf, from, times: { "CX": "657 HKGSIN 0900 1310+0 A333 1234567 p;…" } }`. An entry is a number, the two airports, when it leaves and lands on their own clocks, how many days later, the aircraft, the days of the week it was seen on (1 is Monday), and how it is known: `p` printed by the airport, `h` heard at both ends, `d` or `a` heard only as it left or landed. The busiest leg of a number comes first.
+
+It is what a number does these weeks, not a promise for a day. The minute on a ticket is worked out from the wheels: beside the times Hong Kong's airport prints, half of the departures are within 5 minutes and nine in ten within 15, half of the landings within 9 and nine in ten within 24.
+
 ## How far to trust it
 
 Beside a commercial source, half of the times agree within 0.4 minutes, nine in ten within one, and the aircraft was the same every time (17 flights of 17).
@@ -50,4 +62,4 @@ Beside a commercial source, half of the times agree within 0.4 minutes, nine in 
 
 ## Licence
 
-The files are a derivative database of adsb.lol's archive, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) like it. If you use them, say that they come from adsb.lol. The code is MIT. Where the airports and airlines come from is in [NOTICE](../NOTICE).
+The files are a derivative database of adsb.lol's archive, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) like it. If you use them, say that they come from adsb.lol. The usual times also hold the times printed by Hong Kong International Airport, from [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info). The code is MIT. Where the airports and airlines come from is in [NOTICE](../NOTICE).

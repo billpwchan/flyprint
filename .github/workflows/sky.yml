@@ -4,6 +4,8 @@ name: Sky
 #   https://github.com/billpwchan/flyprint/releases/download/sky/2026/2026-12-24.sky
 # What is in one, and what it cannot tell, is in sky/README.md. By itself it makes what is missing of the
 # last two weeks, so a day that came late is caught up with; by hand any span, 250 days a run at most.
+# After the days, the usual times of every flight number are worked out anew from the last three weeks (sky/times.py):
+#   https://github.com/billpwchan/flyprint/releases/download/sky/times/times.json.gz
 on:
   schedule:
     - cron: "40 5 * * *"
@@ -11,6 +13,7 @@ on:
     inputs:
       from: { description: "First day, such as 2023-02-17", required: true }
       to: { description: "Last day", required: true }
+      anew: { description: "Take the new usual times however far they are from the last ones", type: boolean, default: false }
 
 permissions:
   contents: read
@@ -82,6 +85,36 @@ jobs:
           [ "$made" = 0 ] || exit "$made"
           for wait in 20 120 600 0; do
             gh release upload "sky/${DAY%%-*}" "heard/sky/${DAY%%-*}/$DAY.sky" --clobber && exit 0
+            sleep "$wait"
+          done
+          exit 1
+  usual:
+    needs: [missing, day]
+    # Also where nothing was missing, or one day could not be made.
+    if: ${{ !cancelled() && needs.missing.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ANEW: ${{ inputs.anew }}
+        run: |
+          git clone -q --depth 1 https://github.com/vradarserver/standing-data routes
+          gh release view sky/times >/dev/null 2>&1 || gh release create sky/times --latest=false --title "The usual times" --notes "Data, not a version of the app: when each flight number leaves and lands these weeks, worked out every morning from [the sky, by day](https://github.com/$GH_REPO/blob/main/sky/README.md) and Hong Kong airport's published times. [What is in it](https://github.com/$GH_REPO/blob/main/sky/README.md#the-usual-times). Licence: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)."
+          mkdir before; last=()
+          if [ "$ANEW" != true ] && [ "$(gh release view sky/times --json assets --jq 'any(.assets[]; .name == "times.json.gz")')" = true ]; then
+            gh release download sky/times --pattern times.json.gz --dir before
+            last=(--before before/times.json.gz)
+          fi
+          python3 -I sky/times.py times.json.gz --routes routes "${last[@]}"
+          for wait in 20 120 0; do
+            gh release upload sky/times times.json.gz --clobber && exit 0
             sleep "$wait"
           done
           exit 1

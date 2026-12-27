@@ -1,5 +1,6 @@
 """python3 sky/test.py: made-up aircraft, nothing fetched from anywhere but this machine."""
 import contextlib
+import datetime
 import http.server
 import importlib.util
 import io
@@ -156,6 +157,49 @@ class Find(unittest.TestCase):
 
     def test_nobody_heard(self):
         self.assertEqual(self.ends("LH455"), [])
+
+
+class Usual(unittest.TestCase):
+    """times.py, over made-up days and a made-up board."""
+
+    def setUp(self):
+        self.times = runpy.run_path(os.path.join(HERE, "times.py"))
+
+    def test_timetables(self):
+        season, window, day = self.times["season"], self.times["window"], datetime.date.fromisoformat
+        self.assertEqual([str(season(day(one))) for one in ("2026-03-28", "2026-03-29", "2026-10-24", "2026-10-25", "2027-01-05")], ["2025-10-26", "2026-03-29", "2026-03-29", "2026-10-25", "2026-10-25"])
+        # Three weeks; the old timetable still while the new one is a few days old, then the new one alone.
+        self.assertEqual([(window(day(one))[0], len(window(day(one)))) for one in ("2026-12-25", "2026-10-28", "2026-10-31", "2026-11-20")], [("2026-12-05", 21), ("2026-10-08", 21), ("2026-10-25", 7), ("2026-10-31", 21)])
+
+    def test_whose_number(self):
+        carriers = self.times["CARRIERS"]
+        # Cathay's own; one that flies for British Airways alone; one that flies for several, and keeps its own.
+        self.assertEqual([carriers["CPA"], carriers["CFE"], carriers["SKW"]], ["CX", "BA", "OO"])
+
+    def test_learned(self):
+        days = [f"2026-12-{day:02}" for day in range(7, 14)]
+        row = lambda call, day, off, on, origin="HKG", to="SIN", hexed="aaa": {"call": call, "hex": hexed, "tail": "", "type": "A333", "from": origin, "to": to, "off": at(day, off) if off else None, "on": at(day, on) if on else None, "at": []}
+        at = lambda day, clock: int(datetime.datetime.fromisoformat(f"{day}T{clock}:00+00:00").timestamp())
+        rows = {day: [row("CPA657", day, "01:20", "05:00"), row("CPA735", day, None, "10:00", None, "SIN", "bbb"), row("CPA735", day, "23:50", None, "HKG", None, "ccc")] for day in days}
+        # The other half of the one that flew over midnight; and one that came down elsewhere, once.
+        for day, after in zip(days, days[1:]):
+            rows[after].append(row("CPA735", after, None, "03:30", None, "SIN", "ccc"))
+        rows[days[2]].append(row("CPA657", days[2], "01:20", "04:00", "HKG", "KUL", "ddd"))
+        self.times["learn"].__globals__["contents"] = lambda day: ([], rows[day])
+        legs = self.times["learn"](days, {"CX735": [("HKG", "SIN")]})
+        self.assertEqual(sorted(legs), [("CX657", "HKG", "SIN"), ("CX735", "HKG", "SIN")])
+        self.assertEqual([len(legs["CX735", "HKG", "SIN"][what]) for what in ("off", "on", "long")], [7, 13, 6])
+        # Printed at Hong Kong as 09:00; the wheels leave twenty minutes later, and Singapore is worked out from them.
+        table = self.times["table_of"](days, {("CX657", "HKG", "SIN"): legs["CX657", "HKG", "SIN"]}, {("CX657", "HKG", "SIN"): {day: ("dep", 540) for day in days}}, 20, 8)
+        self.assertEqual(table, {"CX": "657 HKGSIN 0900 1310+0 A333 1234567 p"})
+
+    def test_kept_back(self):
+        table = lambda count, minute="00", day="2026-12-25": {"asOf": day, "times": {"CX": ";".join(f"{one} HKGSIN 09{minute} 1310+0 A333 1 h" for one in range(1, count + 1))}}
+        worse, before = self.times["worse"], table(100)
+        self.assertEqual([worse(before, table(90)), worse(before, table(100, "25"))], ["", ""])
+        self.assertIn("80 legs", worse(before, table(80)))
+        self.assertIn("same time", worse(before, table(100, "45")))
+        self.assertIn("older", worse(before, table(100, day="2026-12-24")))
 
 
 if __name__ == "__main__":
