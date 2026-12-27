@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>Flyprint</h1>
-  <p><strong>Every flight leaves a print.</strong><br />The ones you have flown, kept. The next one, watched for you.</p>
+  <p><strong>Every flight you’ve taken.</strong><br />On your globe, to fly again any time. And your next one, watched for gate changes and delays.</p>
   <p><a href="https://flyprint.org/?ref=gh-readme"><strong>Open flyprint.org</strong></a> · <a href="#look-up-any-flight-yourself">Open flight data</a> · <a href="HOW.md">How it works</a> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
