@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>航迹</h1>
-  <p><strong>把飞过的每一班，画在地球上。</strong><br />哪一班都能重飞一遍。下一班的登机口和晚点，实时更新。</p>
+  <p><strong>把飞过的每一班，画在地球上。</strong><br />哪一班都能再飞一遍，还能存成视频。下一班的登机口和晚点，实时更新。</p>
   <p><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><strong>打开 flyprint.org</strong></a> · <a href="#自己查任何一班飞机">公开的航班数据</a> · <a href="HOW.zh-CN.md">怎么做的</a> · <a href="README.md">English</a></p>
 </div>
 
@@ -9,8 +9,8 @@
 
 写两座城市，或者一个航班号，再选飞的那天：地球飞到那里，也回到那一天。可以一班一班添，也可以把手上的东西一次全丢进去：航旅纵横的截图、行程单、表格，或者从飞常准、Flighty、Flightradar24 导出的记录。[不注册也能开始](https://flyprint.org/import?hl=zh-Hans&ref=gh-readme-zh)。
 
-<p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="960" alt="把一班重新飞一遍：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云，下午越过撒哈拉，日落在右侧窗外" /></picture></a></p>
-<p align="center"><sub>重飞：沿着真正飞过的路，地面、云和太阳都是那一天的。<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh">飞一次这一班</a>。</sub></p>
+<p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="72%" alt="再飞一遍：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云，下午越过撒哈拉，日落在右侧窗外" /></picture></a>&nbsp;<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/card-flight-zh.webp" /><img src="docs/assets/film-zh.webp" width="25.3%" alt="同一班存成的竖版视频：从阿姆斯特丹起飞，越过撒哈拉，18:23 日落，夜里到开普敦，最后收在一张写着航线和时刻的卡片上" /></picture></a></p>
+<p align="center"><sub>再飞一遍：沿着真正飞过的路，地面、云和太阳都是那一天的。右边是同一班存成的视频，22 秒，在手机上就能做。<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh">飞一次这一班</a>。</sub></p>
 
 <p align="center"><img src="docs/assets/places.webp" width="960" alt="足迹页：夜里的地球上，这位旅客去过的国家和省份亮成白天；旁边是去过的 24 个国家和地区，每一个都从卫星影像上剪下来，写着哪一年第一次到" /></p>
 <p align="center"><sub>去过的地方是白天，没去过的还在夜里。</sub></p>
