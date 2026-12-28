@@ -1,26 +1,26 @@
 <div align="center">
   <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>航迹</h1>
-  <p><strong>把飞过的每一班，画在地球上。</strong><br />哪一班都能再飞一遍，还能存成视频。下一班的登机口和晚点，实时更新。</p>
-  <p><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><strong>打开 flyprint.org</strong></a> · <a href="#自己查任何一班飞机">公开的航班数据</a> · <a href="HOW.zh-CN.md">怎么做的</a> · <a href="README.md">English</a></p>
+  <p><strong>把每一次飞行画在地球上</strong><br />沿当天的航路回放飞行，保存为视频，并关注下个航班的登机口和延误。</p>
+  <p><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><strong>打开 flyprint.org</strong></a> · <a href="#公开的航班数据">公开的航班数据</a> · <a href="HOW.zh-CN.md">工作原理</a> · <a href="README.md">English</a></p>
 </div>
 
-<p align="center"><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/overview.webp" /><img src="docs/assets/hero-zh.webp" width="960" alt="flyprint.org 的首页：地球入夜，城市亮起，十年的 203 班航班一条条画出来。写下「香港」，从香港飞出去的航线全亮；再写「东京」，只剩那一条；选了 2019 年 12 月 4 日，那天的太阳和云铺开" /></picture></a></p>
+<p align="center"><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/overview.webp" /><img src="docs/assets/hero-zh.webp" width="960" alt="flyprint.org 首页：夜间的地球上，城市灯光亮起，十年间的 203 次飞行依次画出。输入“香港”，显示从香港出发的所有航线；再输入“东京”，只保留这一条；选择 2019 年 12 月 4 日后，地球显示当天的日照和云图" /></picture></a></p>
 
-写两座城市，或者一个航班号，再选飞的那天：地球飞到那里，也回到那一天。可以一班一班添，也可以把手上的东西一次全丢进去：航旅纵横的截图、行程单、表格，或者从飞常准、Flighty、Flightradar24 导出的记录。[不注册也能开始](https://flyprint.org/import?hl=zh-Hans&ref=gh-readme-zh)。
+输入航班号，或者出发和到达城市，再选择日期，就可以添加一个航班。过去的航班可以一次导入：航旅纵横的截图、电子行程单、表格，以及从飞常准、Flighty 和 Flightradar24 导出的文件。[无需注册即可开始](https://flyprint.org/import?hl=zh-Hans&ref=gh-readme-zh)。
 
-<p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="72%" alt="再飞一遍：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云，下午越过撒哈拉，日落在右侧窗外" /></picture></a>&nbsp;<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/card-flight-zh.webp" /><img src="docs/assets/film-zh.webp" width="25.3%" alt="同一班存成的竖版视频：从阿姆斯特丹起飞，越过撒哈拉，18:23 日落，夜里到开普敦，最后收在一张写着航线和时刻的卡片上" /></picture></a></p>
-<p align="center"><sub>再飞一遍：沿着真正飞过的路，地面、云和太阳都是那一天的。右边是同一班存成的视频，22 秒，在手机上就能做。<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh">飞一次这一班</a>。</sub></p>
+<p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="72%" alt="回放飞行：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云层，下午飞越撒哈拉，日落出现在右侧窗外" /></picture></a>&nbsp;<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/card-flight-zh.webp" /><img src="docs/assets/film-zh.webp" width="25.3%" alt="同一次飞行保存的竖屏视频：从阿姆斯特丹起飞，飞越撒哈拉，18:23 日落，夜间到达开普敦，最后显示航线和起降时间" /></picture></a></p>
+<p align="center"><sub>回放飞行：沿实际飞行轨迹，显示当天的云图和日照。右侧是同一次飞行保存的视频，时长 22 秒，可以在手机上生成。<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh">回放这次飞行</a></sub></p>
 
-<p align="center"><img src="docs/assets/places.webp" width="960" alt="足迹页：夜里的地球上，这位旅客去过的国家和省份亮成白天；旁边是去过的 24 个国家和地区，每一个都从卫星影像上剪下来，写着哪一年第一次到" /></p>
-<p align="center"><sub>去过的地方是白天，没去过的还在夜里。</sub></p>
+<p align="center"><img src="docs/assets/places.webp" width="960" alt="足迹页：夜间的地球上，这位旅客去过的国家和省份显示为白天；旁边列出去过的 24 个国家和地区，每个都配有卫星影像和首次到访的年份" /></p>
+<p align="center"><sub>去过的国家和地区显示为白天，其他地方保持夜景。</sub></p>
 
-<p align="center"><img src="docs/assets/year-film-zh.webp" width="188" alt="一年的航班一条接一条划过夜里的地球，数字跟着往上走" />&nbsp;&nbsp;<img src="docs/assets/card-places-zh.webp" width="188" alt="足迹的图：24 个国家和地区，上面是把它们点亮的地球" />&nbsp;&nbsp;<img src="docs/assets/card-flight-zh.webp" width="188" alt="一班航班的图：阿姆斯特丹到开普敦，飞过白天的非洲" />&nbsp;&nbsp;<img src="docs/assets/card-two-zh.webp" width="188" alt="两位旅客的图：一起飞了 56 次" /></p>
-<p align="center"><sub>可以发给别人的：十四秒放完一年，去过的所有地方，某一班，或者两个人一起飞过的全部。都在你自己的浏览器里生成。</sub></p>
+<p align="center"><img src="docs/assets/year-film-zh.webp" width="188" alt="一年的飞行依次划过夜间的地球，次数随之增加" />&nbsp;&nbsp;<img src="docs/assets/card-places-zh.webp" width="188" alt="足迹分享图：24 个国家和地区，上方是点亮这些地方的地球" />&nbsp;&nbsp;<img src="docs/assets/card-flight-zh.webp" width="188" alt="单次飞行分享图：阿姆斯特丹到开普敦，飞越白天的非洲" />&nbsp;&nbsp;<img src="docs/assets/card-two-zh.webp" width="188" alt="两位旅客的分享图：一起飞行 56 次" /></p>
+<p align="center"><sub>可以分享 14 秒的年度回顾、足迹、任意一次飞行，以及两个人一起飞过的航班。图片和视频都在你的浏览器中生成。</sub></p>
 
-## 自己查任何一班飞机
+## 公开的航班数据
 
-那天到底几点起飞，是哪架飞机，走的哪条路？[`sky/`](sky/README.zh-CN.md) 能回答 2023 年 2 月 17 日以来、世界各地被听到的航班。不要 key，不用注册，也不用装东西。
+[`sky/`](sky/README.zh-CN.md) 收录 2023 年 2 月 17 日以来全球接收站记录到的航班，可以查询一个航班的实际起降时间、执飞飞机和飞行轨迹。无需 API key，无需注册或安装。
 
 ```console
 $ python3 sky/find.py LH454 2026-12-24 --path lh454.geojson
@@ -31,23 +31,23 @@ DLH454 FRA-SFO   D-AIXE   A359
   way    1,726 points in lh454.geojson
 ```
 
-![黑底上一天里全世界的航班，细线在北美和欧洲最密，夜里飞的是蓝色，极夜边缘是金色](docs/assets/sky-day.webp)
+![一天内的全球航班，以细线画在黑色背景上：北美和欧洲最密集，夜间飞行为蓝色，极夜边缘为金色](docs/assets/sky-day.webp)
 
-<sub>2026 年 12 月 23 日两端都听到的 55,158 班，颜色是飞行途中的天色。数据来自 [adsb.lol](https://adsb.lol) 和它的志愿者，ODbL 许可。中国内地的接收机很少，图上几乎是空的。</sub>
+<sub>2026 年 12 月 23 日起飞和降落均有记录的 55,158 个航班，颜色表示飞行途中的天色。数据来自 [adsb.lol](https://adsb.lol) 及其志愿者，采用 ODbL 许可。中国内地的接收站很少，因此图中几乎没有航线。</sub>
 
-## 怎么做的
+## 工作原理
 
-[HOW.zh-CN.md](HOW.zh-CN.md) 从高处讲整套设计：怎么不花钱在全世界的航班里找出一班，怎么让两颗卫星拍的地面像同一张照片，怎么只凭航班算出一个人的家在哪里。
+[HOW.zh-CN.md](HOW.zh-CN.md) 介绍整体设计：怎样在全球航班中免费查到一个航班，怎样把两颗卫星的影像调成统一的地面，以及怎样仅凭航班推算居住地。
 
-## 哪些是开放的
+## 开放内容
 
-- **航班目录**和生成、查询它的工具，就在这里，每天早上更新。
-- **航迹 1.5.1**，最后一个开源的版本：[源码](https://github.com/billpwchan/flyprint/tree/v1.5.1)是 MIT 许可，也有 Docker 镜像可以[自己部署](https://github.com/billpwchan/flyprint/blob/v1.5.1/README.zh-CN.md)。
+- **航班数据**，以及生成和查询数据的工具：在本仓库中，每天早上更新。
+- **航迹 1.5.1**，最后一个开源版本：[源码](https://github.com/billpwchan/flyprint/tree/v1.5.1)采用 MIT 许可，并提供 Docker 镜像，可以[自行部署](https://github.com/billpwchan/flyprint/blob/v1.5.1/README.zh-CN.md)。
 
-之后的版本在 [flyprint.org](https://flyprint.org/?hl=zh-Hans&ref=gh-readme-zh) 上用。iPhone App 在做。
+更新的版本请访问 [flyprint.org](https://flyprint.org/?hl=zh-Hans&ref=gh-readme-zh)。iPhone App 正在开发。
 
-## 告诉我
+## 反馈
 
-哪里不对，缺了什么，哪一班显示得奇怪：[开一个 issue](https://github.com/billpwchan/flyprint/issues/new/choose)，或者写信到 [hello@flyprint.org](mailto:hello@flyprint.org)。公开的 issue 里请不要放自己的订单和行程。
+如果发现错误、缺少的功能或显示异常的航班，请[提交 issue](https://github.com/billpwchan/flyprint/issues/new/choose)，或发送邮件至 [hello@flyprint.org](mailto:hello@flyprint.org)。issue 是公开的，请不要附上自己的订单或行程。
 
-<sub>[Bill Chan](https://billpwchan.art/?ref=gh-flyprint) 用 Claude Code 做的。图里的旅客是虚构的。来源和许可见 [NOTICE](NOTICE)。</sub>
+<sub>[Bill Chan](https://billpwchan.art/?ref=gh-flyprint) 使用 Claude Code 开发。图中的旅客均为虚构。来源和许可见 [NOTICE](NOTICE)。</sub>
