@@ -9,13 +9,13 @@
 
 输入航班号，或者出发和到达城市，再选择日期，就可以添加一个航班。过去的航班可以一次导入：航旅纵横的截图、电子行程单、表格，以及从飞常准、Flighty 和 Flightradar24 导出的文件。[无需注册即可开始](https://flyprint.org/import?hl=zh-Hans&ref=gh-readme-zh)。
 
-<p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="72%" alt="回放飞行：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云层，下午飞越撒哈拉，日落出现在右侧窗外" /></picture></a>&nbsp;<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/card-flight-zh.webp" /><img src="docs/assets/film-zh.webp" width="25.3%" alt="同一次飞行保存的竖屏视频：从阿姆斯特丹起飞，飞越撒哈拉，18:23 日落，夜间到达开普敦，最后显示航线和起降时间" /></picture></a></p>
+<p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="72%" alt="回放飞行：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云层，下午飞越撒哈拉，日落出现在右侧窗外，夜间降落开普敦" /></picture></a>&nbsp;<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/card-flight-zh.webp" /><img src="docs/assets/film-zh.webp" width="25.3%" alt="同一次飞行保存的竖屏视频：从阿姆斯特丹起飞，飞越撒哈拉，18:23 日落，夜间到达开普敦，最后显示航线和起降时间" /></picture></a></p>
 <p align="center"><sub>回放飞行：沿实际飞行轨迹，显示当天的云图和日照。右侧是同一次飞行保存的视频，时长 22 秒，可以在手机上生成。<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh">回放这次飞行</a></sub></p>
 
 <p align="center"><img src="docs/assets/places.webp" width="960" alt="足迹页：夜间的地球上，这位旅客去过的国家和省份显示为白天；旁边列出去过的 24 个国家和地区，每个都配有卫星影像和首次到访的年份" /></p>
 <p align="center"><sub>去过的国家和地区显示为白天，其他地方保持夜景。</sub></p>
 
-<p align="center"><img src="docs/assets/year-film-zh.webp" width="188" alt="一年的飞行依次划过夜间的地球，次数随之增加" />&nbsp;&nbsp;<img src="docs/assets/card-places-zh.webp" width="188" alt="足迹分享图：24 个国家和地区，上方是点亮这些地方的地球" />&nbsp;&nbsp;<img src="docs/assets/card-flight-zh.webp" width="188" alt="单次飞行分享图：阿姆斯特丹到开普敦，飞越白天的非洲" />&nbsp;&nbsp;<img src="docs/assets/card-two-zh.webp" width="188" alt="两位旅客的分享图：一起飞行 56 次" /></p>
+<p align="center"><img src="docs/assets/year-film-zh.webp" width="188" alt="一年的飞行依次划过夜间的地球，次数随之增加" />&nbsp;&nbsp;<img src="docs/assets/card-places-zh.webp" width="188" alt="足迹分享图：24 个国家和地区，上方是点亮这些地方的地球" />&nbsp;&nbsp;<img src="docs/assets/card-flight-zh.webp" width="188" alt="单次飞行分享图：阿姆斯特丹到开普敦，从白天飞进黑夜" />&nbsp;&nbsp;<img src="docs/assets/card-two-zh.webp" width="188" alt="两位旅客的分享图：一起飞行 56 次" /></p>
 <p align="center"><sub>可以分享 14 秒的年度回顾、足迹、任意一次飞行，以及两个人一起飞过的航班。图片和视频都在你的浏览器中生成。</sub></p>
 
 ## 公开的航班数据
