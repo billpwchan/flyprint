@@ -12,6 +12,9 @@
 <p align="center"><a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/refly-still-zh.webp" /><img src="docs/assets/refly-zh.webp" width="72%" alt="回放飞行：2025 年 12 月 4 日，阿姆斯特丹到开普敦，穿过日内瓦上空的云层，下午飞越撒哈拉，日落出现在右侧窗外，夜间降落开普敦" /></picture></a>&nbsp;<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/card-flight-zh.webp" /><img src="docs/assets/film-zh.webp" width="25.3%" alt="同一次飞行保存的竖屏视频：从阿姆斯特丹起飞，飞越撒哈拉，18:23 日落，夜间到达开普敦，最后显示航线和起降时间" /></picture></a></p>
 <p align="center"><sub>回放飞行：沿实际飞行轨迹，显示当天的云图和日照。右侧是同一次飞行保存的视频，时长 22 秒，可以在手机上生成。<a href="https://flyprint.org/flights/DEMO-265?hl=zh-Hans&amp;fly=1&amp;ref=gh-readme-zh">回放这次飞行</a></sub></p>
 
+<p align="center"><a href="https://flyprint.org/?year=2025&amp;hl=zh-Hans&amp;ref=gh-readme-zh"><img src="docs/assets/trips.webp" width="860" alt="三个手机画面：2025 年的旅程，每一段都配有目的地的照片，有巴塞罗那、开普敦、马拉喀什、哥本哈根、尼斯和伦敦；开普敦旅程的页面，上方是日落时的桌山；这位旅客飞到过的所有城市，排成一面照片墙" /></a></p>
+<p align="center"><sub>航班自动归成一段段旅程，配上当地的照片，再去一次就换一张。照片来自 Wikimedia Commons，<a href="https://flyprint.org/sources/photographs?hl=zh-Hans">作者和许可在这里</a>。</sub></p>
+
 <p align="center"><img src="docs/assets/places.webp" width="960" alt="足迹页：夜间的地球上，这位旅客去过的国家和省份显示为白天；旁边列出去过的 24 个国家和地区，每个都配有卫星影像和首次到访的年份" /></p>
 <p align="center"><sub>去过的国家和地区显示为白天，其他地方保持夜景。</sub></p>
 

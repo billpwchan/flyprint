@@ -31,6 +31,10 @@ Earth in them is made from:
 - NASA Blue Marble, Black Marble and GIBS, public domain.
 - Terrain Tiles on AWS (https://registry.opendata.aws/terrain-tiles/), whose page
   names the source of each country's heights.
+docs/assets/trips.webp and trips-en.webp also show photographs of cities from
+Wikimedia Commons, cropped and adjusted in tone; their authors and licences are
+listed at https://flyprint.org/sources/photographs. Each photograph
+in them stays under its own licence.
 docs/assets/sky-day.webp is drawn from the sky data and is under the ODbL.
 
 Names and marks of airlines belong to them. Flyprint is not connected with any
