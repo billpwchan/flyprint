@@ -44,6 +44,23 @@ To make a day yourself: `python3 day.py 2026-12-24 heard` writes `heard/sky/2026
 
 adsb.lol's archive begins in February 2023. The days of 2019, 2020 and 2021 are made by [`month.py`](month.py) from the [flight list of the OpenSky Network](https://doi.org/10.5281/zenodo.5815448). The files look the same, with three differences: there are no paths (`parts` is empty and `size` is 0), no registrations, and `hex` is a made-up name for the aircraft, the same all through the list. A flight in the air at midnight is whole under the day it left, so `on` may be more than 86,400. Of 2022 nothing open is known, and 31 May 2021 is thin: the list stops a day early.
 
+## Flights on record
+
+Some countries publish every flight their airlines flew, with what it was planned to do. [`records.py`](records.py) turns them into a small file a month:
+
+```
+https://github.com/billpwchan/flyprint/releases/download/sky/records/us-2016-07.sky
+```
+
+| | since | which flights | what is told |
+|---|---|---|---|
+| `us` | October 1987 | domestic, of the larger airlines; since 2018 under the number on the ticket too | plan, gates, called off, diverted and to where; wheels and registration since 1995 |
+| `br` | January 2000 | within, to and from Brazil | plan, gates, called off; until 2009 and in 2016 and 2017 most are without when they really went |
+
+An airport's flights of one day are one piece of the file, so looking one up costs two small reads. What a row holds stands at the top of the script. New months come every Wednesday, as they are published: six to eight weeks after the month is over.
+
+Beside what the receivers heard on 14 October 2026: of 19,713 American flights flown, 18,743 were heard leaving that airport within the hour with the same registration; nine in ten take-offs agree within 0.7 minutes and nine in ten landings within 1.0.
+
 ## The usual times
 
 When each flight number leaves and lands these weeks, worked out anew every morning by [`times.py`](times.py) from the last three weeks:
@@ -85,4 +102,4 @@ Beside a commercial source, half of the times agree within 0.4 minutes, nine in 
 
 ## Licence
 
-The files are a derivative database of adsb.lol's archive, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) like it. If you use them, say that they come from adsb.lol. Those of 2019 to 2021 are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) like the list they are made from: Xavier Olive, Martin Strohmeier and Jannis Lübbe, *Crowdsourced air traffic data from The OpenSky Network 2020*, v21.12. The usual times also hold the times printed by Hong Kong International Airport, from [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info). The code is MIT. Where the airports and airlines come from is in [NOTICE](../NOTICE).
+The files are a derivative database of adsb.lol's archive, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) like it. If you use them, say that they come from adsb.lol. Those of 2019 to 2021 are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) like the list they are made from: Xavier Olive, Martin Strohmeier and Jannis Lübbe, *Crowdsourced air traffic data from The OpenSky Network 2020*, v21.12. The usual times also hold the times printed by Hong Kong International Airport, from [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info). The flights on record are not under the ODbL: those of the United States are a work of its government, from the [Bureau of Transportation Statistics](https://www.transtats.bts.gov/), and in the public domain; those of Brazil are open data of [ANAC](https://www.gov.br/anac/pt-br/acesso-a-informacao/dados-abertos), free for everyone to use under [Decree 8.777/2016](https://www2.camara.leg.br/legin/fed/decret/2016/decreto-8777-11-maio-2016-783082-normaatualizada-pe.html), article 4. Say that they come from them. The code is MIT. Where the airports and airlines come from is in [NOTICE](../NOTICE).

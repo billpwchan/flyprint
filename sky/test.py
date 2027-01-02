@@ -1,6 +1,7 @@
 """python3 sky/test.py: made-up aircraft, nothing fetched from anywhere but this machine."""
 import contextlib
 import datetime
+import gzip
 import http.server
 import importlib.util
 import io
@@ -26,6 +27,9 @@ DAY["load_airports"]()
 spec = importlib.util.spec_from_file_location("month", os.path.join(HERE, "month.py"))
 month_py = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(month_py)
+spec = importlib.util.spec_from_file_location("records", os.path.join(HERE, "records.py"))
+records_py = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(records_py)
 spec = importlib.util.spec_from_file_location("ways", os.path.join(HERE, "ways.py"))
 ways_py = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ways_py)
@@ -301,6 +305,73 @@ class Ways(unittest.TestCase):
         self.assertEqual((sorted(told), told["BA"]), (["", "BA", "LH"], None))
         self.assertEqual([(told[name]["days"], told[name]["same"]) for name in ("", "LH")], [(5, 5), (3, 3)])
         self.assertGreater(max(lat for _, lat, _ in told["LH"]["way"]), 65)
+
+
+class Records(unittest.TestCase):
+    """What governments publish of each flight."""
+    SAID = {"FlightDate": "2016-07-03", "Origin": "PBI", "Dest": "DEN", "Tail_Number": "N-76515", "CRSDepTime": "2350", "CRSElapsedTime": "250.00", "DepTime": "0010", "DepDelay": "20.00", "TaxiOut": "12.00", "AirTime": "222.00", "TaxiIn": "6.00", "ActualElapsedTime": "240.00", "Cancelled": "0.00", "Diverted": "0.00"}
+
+    def told(self, sold=False, **other):
+        who = {"IATA_Code_Marketing_Airline": "UA", "Flight_Number_Marketing_Airline": "4011", "IATA_Code_Operating_Airline": "OO", "Flight_Number_Operating_Airline": "4011"} if sold else {"IATA_CODE_Reporting_Airline": "UA", "Flight_Number_Reporting_Airline": "1741"}
+        return list(records_py.state({**self.SAID, **who, **other}, sold))
+
+    def test_american(self):
+        (day, origin, row), = self.told()
+        # Ten to midnight in Florida is ten to four in the morning, UTC; the airport is under the code it has now.
+        self.assertEqual((day, origin), (datetime.date(2016, 7, 3), "DJT"))
+        self.assertEqual(row, ["UA1741", "DEN", 1670, 1920, 1690, 1702, 1924, 1930, "N76515", "", "", ""])
+        self.assertEqual(self.told(sold=True)[0][2][9], "OO4011")
+
+    def test_american_otherwise(self):
+        self.assertEqual(self.told(Cancelled="1.00", DepTime="", DepDelay="")[0][2][4:11], [None, None, None, None, "N76515", "", "C"])
+        away = self.told(Diverted="1.00", AirTime="", TaxiIn="", ActualElapsedTime="", DivReachedDest="0.00", Div1Airport="OKC", Div2Airport="PBI")[0][2]
+        self.assertEqual((away[6], away[7], away[10], away[11]), (None, None, "D", "DJT"))
+        there = self.told(Diverted="1.00", AirTime="", DivReachedDest="1.00", DivActualElapsedTime="500.00")[0][2]
+        self.assertEqual((there[6], there[7], there[10], there[11]), (None, 2190, "D", ""))
+        self.assertEqual(self.told(Origin="UCA"), [(None, "UCA", None)])
+        # Before 1995 nobody told of the wheels.
+        self.assertEqual(self.told(Tail_Number="", TaxiOut="", TaxiIn="", AirTime="")[0][2][4:9], [1690, None, None, 1930, ""])
+
+    def brazilian(self, **other):
+        names = {"who": "ICAO Empresa Aérea", "number": "Número Voo", "origin": "ICAO Aeródromo Origem", "to": "ICAO Aeródromo Destino", "plan": "Partida Prevista", "out": "Partida Real", "due": "Chegada Prevista", "home": "Chegada Real", "fate": "Situação Voo"}
+        said = {"who": "TAM", "number": "08085", "origin": "LPPT", "to": "SBGR", "plan": "2026-09-30 21:30:00", "out": "2026-09-30 21:42:00", "due": "2026-10-01 07:30:00", "home": "2026-10-01 07:25:00", "fate": "REALIZADO", **other}
+        return list(records_py.brazilian({names[key]: value for key, value in said.items()}))
+
+    def test_brazilian(self):
+        (day, origin, row), = self.brazilian()
+        # Brasília's clocks: half past nine there is half past one the next day in Lisbon, half past midnight UTC.
+        self.assertEqual((day, origin), (datetime.date(2026, 10, 1), "LIS"))
+        self.assertEqual(row, ["LA8085", "GRU", 30, 630, 42, None, None, 625, "", "", "", ""])
+        self.assertEqual(self.brazilian(who="VRG", plan="01/07/2016 22:39", due="", out="", home="")[0][2][:5], ["RG8085", "GRU", 99, None, None])
+        self.assertEqual(self.brazilian(who="TTL")[0][2][0], "TTL8085")
+        self.assertEqual(self.brazilian(fate="CANCELADO")[0][2][4:11], [None, None, None, None, "", "", "C"])
+        # A year written wrong is no flight of a year.
+        self.assertEqual(self.brazilian(home="2027-10-01 07:25:00")[0][2][4:8], [None, None, None, None])
+        self.assertEqual(self.brazilian(origin="SBUY"), [(None, "SBUY", None)])
+
+    def test_file(self):
+        flights = {"ATL": {1: [["DL2", "JFK", 700, 820, 701, 712, 801, 809, "N1", "", "", ""], ["DL1", "JFK", None, None, 90, None, None, 200, "", "", "", ""]], 31: [["DL2", "JFK", 700, 820, None, None, None, None, "", "", "C", ""]]}, "JFK": {1: [["DL2", "BOS", 900, 960, 900, 910, 950, 955, "N1", "", "", ""]]}}
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "us-2016-07.sky")
+            self.assertEqual(records_py.write(path, "us", "2016-07", flights), os.path.getsize(path))
+            with open(path, "rb") as file:
+                whole = file.read()
+        long = int.from_bytes(whole[:4], "big")
+        head, rest = json.loads(gzip.decompress(whole[4:4 + long])), whole[4 + long:]
+        def block(place, day):
+            at = place[0] + sum(place[1][:day - 1])
+            return json.loads(gzip.decompress(rest[at:at + place[1][day - 1]]))
+        self.assertEqual([row[0] for row in block(head["airports"]["ATL"], 1)], ["DL1", "DL2"])
+        self.assertEqual(block(head["airports"]["ATL"], 31), flights["ATL"][31])
+        self.assertEqual(block(head["numbers"], 1), {"DL1": "ATLJFK", "DL2": "ATLJFK JFKBOS"})
+        self.assertEqual((len(head["airports"]["JFK"][1]), sum(head["airports"]["JFK"][1][1:])), (31, 0))
+
+    def test_due(self):
+        today, every = datetime.date(2027, 1, 2), records_py.due(10_000, set(), datetime.date(2027, 1, 2))
+        months = " ".join(every).split()
+        self.assertEqual((months[0][3:], len(months), {month[:2] for month in months}), ("2026-11", 470 + 323, {"us", "br"}))
+        # All there: the last two of each are made again.
+        self.assertEqual(sorted(" ".join(records_py.due(10_000, {month + ".sky" for month in months}, today)).split()), ["br-2026-10", "br-2026-11", "us-2026-10", "us-2026-11"])
 
 
 class Usual(unittest.TestCase):

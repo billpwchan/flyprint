@@ -1,0 +1,72 @@
+name: Official records
+
+# Every flight the United States and Brazil publish, a file a month (sky/records.py):
+#   https://github.com/billpwchan/flyprint/releases/download/sky/records/us-2016-07.sky
+# What is not there yet is made, and the last two months again, for they are still being put right.
+on:
+  schedule:
+    - cron: "20 9 * * 3"
+  workflow_dispatch:
+    inputs:
+      most:
+        description: How many months at most, the latest first
+        default: "1000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      parts: ${{ steps.due.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MOST: ${{ inputs.most || '1000' }}
+        run: |
+          gh release view sky/records >/dev/null 2>&1 || gh release create sky/records --latest=false --title "Flights on record" --notes "Data, not a version of the app: every flight that the United States (since 1987) and Brazil (since 2000) publish, a file a month. [What is in it, and from whom](https://github.com/$GH_REPO/blob/main/sky/README.md#flights-on-record)."
+          gh release view sky/records --json assets --jq '.assets[].name' | python3 sky/records.py due "$MOST" >> "$GITHUB_OUTPUT"
+
+  months:
+    needs: due
+    if: needs.due.outputs.parts != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        months: ${{ fromJSON(needs.due.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MONTHS: ${{ matrix.months }}
+        run: |
+          failed=0; export RECORDS="$RUNNER_TEMP/fetched"; mkdir -p "$RECORDS"
+          for one in $MONTHS; do
+            code=0; python3 sky/records.py "${one%%-*}" "${one#*-}" out || code=$?
+            # 3: not published yet.
+            [ "$code" = 3 ] && continue
+            [ "$code" = 0 ] || { failed=1; continue; }
+            gh release upload sky/records "out/$one.sky" --clobber || { sleep 30; gh release upload sky/records "out/$one.sky" --clobber || failed=1; }
+            rm -f "out/$one.sky" "$RECORDS"/us-*
+          done
+          exit "$failed"

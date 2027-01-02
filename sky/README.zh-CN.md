@@ -36,4 +36,6 @@ https://github.com/billpwchan/flyprint/releases/download/sky/2026/2026-12-24.sky
 
 2019 到 2021 年的由 [`month.py`](month.py) 从 [OpenSky Network 的航班清单](https://doi.org/10.5281/zenodo.5815448)整理而成（CC BY 4.0），只有时刻和机型，没有航迹和注册号。2022 年没有公开的来源。
 
+美国（1987 年 10 月起的国内航班）和巴西（2000 年起）把每一班的计划时刻、离开和到达登机门的时刻、取消和备降都公开出来，美国 1995 年起还有轮子时刻和注册号。[`records.py`](records.py) 把它们按月整理成小文件：`https://github.com/billpwchan/flyprint/releases/download/sky/records/us-2016-07.sky`。来源是[美国运输统计局](https://www.transtats.bts.gov/)（公有领域）和[巴西民航局 ANAC](https://www.gov.br/anac/pt-br/acesso-a-informacao/dados-abertos)（开放数据，注明来源即可使用）。
+
 文件格式、误差和许可见[英文说明](README.md#how-it-works)。用到这些数据时，请写明来自 adsb.lol（ODbL 1.0）；通常的时刻里还有香港国际机场公布的航班时刻（[DATA.GOV.HK](https://data.gov.hk/tc-data/dataset/aahk-team1-flight-info)）。

@@ -19,6 +19,12 @@ International Airport on DATA.GOV.HK (https://data.gov.hk/en-data/dataset/aahk-t
 whose intellectual property belongs to the Airport Authority Hong Kong and is
 used under the terms of DATA.GOV.HK. ODbL 1.0 as well.
 
+The flights on record (release sky/records) are made by sky/records.py. us-*: Airline On-Time
+Performance, Bureau of Transportation Statistics, US Department of Transportation, in the
+public domain. br-*: Voo Regular Ativo (VRA), Agencia Nacional de Aviacao Civil (ANAC),
+Brazil, open data, free for everyone to use under Decree 8.777/2016, article 4, naming the
+source. sky/codes.json is made from the same tables as sky/airports.json.
+
 sky/fuji/side.json is measured on the tracks of adsb.lol's archive. ODbL 1.0 as well.
 
 sky/airports.json and sky/icao.json. Positions, cities and time zones from mwgg/Airports
