@@ -1,0 +1,2160 @@
+{
+ "source": "adsb.lol globe history, ODbL 1.0",
+ "mountain": [
+  35.3606,
+  138.7274
+ ],
+ "days": "every tenth day from 2026-01-03 to 2026-12-29; up to two flights a day of each route, drawn at random",
+ "flights_measured": 5673,
+ "left_out": {
+  "hole": 86,
+  "not heard at the near end": 45,
+  "cut by midnight": 49
+ },
+ "fuji_side": "which cabin window has the mountain: the side on which it stood longer, 30 to 150 degrees off the nose, within 150 km, above 3000 ft",
+ "at_the_nearest": "the single moment it was nearest, in the air; Haneda itself is 98 km from it, so on flights that never come nearer this is the runway; for which seat to take use fuji_side",
+ "answer": "the side that had it on 90 flights of 100 or more; 'mostly' from 70; 'either' below that",
+ "not_said": "whether it could be seen: clouds, haze and night are not in it",
+ "routes": [
+  {
+   "from": "BKK",
+   "to": "HND",
+   "heard": 245,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 95,
+    "median": 96,
+    "p75": 98
+   },
+   "fuji_side": {
+    "left_pct": 99,
+    "right_pct": 1,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 19,
+     "median": 22,
+     "p75": 25
+    },
+    "also_on_the_other_side_pct": 14
+   },
+   "at_the_nearest": {
+    "left_pct": 82,
+    "right_pct": 18,
+    "km": 96,
+    "minutes_before_landing": 5,
+    "altitude_m": 1173
+   },
+   "answer": "left"
+  },
+  {
+   "from": "BKK",
+   "to": "NRT",
+   "heard": 268,
+   "measured": 71,
+   "passes_within_150km_pct": 10,
+   "nearest_km": {
+    "p25": 154,
+    "median": 154,
+    "p75": 156
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "CTS",
+   "to": "HND",
+   "heard": 1769,
+   "measured": 73,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 100,
+    "median": 100,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 8,
+    "right_pct": 92,
+    "flights": 73,
+    "minutes_in_view": {
+     "p25": 7,
+     "median": 9,
+     "p75": 10
+    },
+    "also_on_the_other_side_pct": 62
+   },
+   "at_the_nearest": {
+    "left_pct": 64,
+    "right_pct": 36,
+    "km": 100,
+    "minutes_before_landing": 1,
+    "altitude_m": 145
+   },
+   "answer": "right"
+  },
+  {
+   "from": "CTS",
+   "to": "NRT",
+   "heard": 608,
+   "measured": 70,
+   "passes_within_150km_pct": 0,
+   "nearest_km": {
+    "p25": 155,
+    "median": 159,
+    "p75": 159
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "FUK",
+   "to": "HND",
+   "heard": 1841,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 73,
+    "median": 74,
+    "p75": 75
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 23,
+     "median": 26,
+     "p75": 28
+    },
+    "also_on_the_other_side_pct": 8
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 74,
+    "minutes_before_landing": 23,
+    "altitude_m": 6645
+   },
+   "answer": "left"
+  },
+  {
+   "from": "FUK",
+   "to": "NRT",
+   "heard": 401,
+   "measured": 72,
+   "passes_within_150km_pct": 81,
+   "nearest_km": {
+    "p25": 132,
+    "median": 137,
+    "p75": 147
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 58,
+    "minutes_in_view": {
+     "p25": 7,
+     "median": 9,
+     "p75": 10
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 136,
+    "minutes_before_landing": 26,
+    "altitude_m": 10527
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HIJ",
+   "to": "HND",
+   "heard": 377,
+   "measured": 64,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 71,
+    "median": 72,
+    "p75": 76
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 64,
+    "minutes_in_view": {
+     "p25": 25,
+     "median": 27,
+     "p75": 30
+    },
+    "also_on_the_other_side_pct": 9
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 72,
+    "minutes_before_landing": 24,
+    "altitude_m": 7022
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HKG",
+   "to": "HND",
+   "heard": 288,
+   "measured": 73,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 94,
+    "median": 96,
+    "p75": 99
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 73,
+    "minutes_in_view": {
+     "p25": 20,
+     "median": 22,
+     "p75": 24
+    },
+    "also_on_the_other_side_pct": 4
+   },
+   "at_the_nearest": {
+    "left_pct": 98,
+    "right_pct": 2,
+    "km": 96,
+    "minutes_before_landing": 6,
+    "altitude_m": 1273
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HKG",
+   "to": "KIX",
+   "heard": 632,
+   "measured": 70,
+   "passes_within_150km_pct": 0,
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "HKG",
+   "to": "NRT",
+   "heard": 796,
+   "measured": 72,
+   "passes_within_150km_pct": 51,
+   "nearest_km": {
+    "p25": 140,
+    "median": 148,
+    "p75": 156
+   },
+   "fuji_side": {
+    "left_pct": 97,
+    "right_pct": 3,
+    "flights": 37,
+    "minutes_in_view": {
+     "p25": 5,
+     "median": 7,
+     "p75": 9
+    },
+    "also_on_the_other_side_pct": 3
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 140,
+    "minutes_before_landing": 26,
+    "altitude_m": 10058
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HNL",
+   "to": "HND",
+   "heard": 192,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 98,
+    "median": 98,
+    "p75": 99
+   },
+   "fuji_side": {
+    "left_pct": 75,
+    "right_pct": 25,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 8,
+     "median": 10,
+     "p75": 12
+    },
+    "also_on_the_other_side_pct": 30
+   },
+   "at_the_nearest": {
+    "left_pct": 58,
+    "right_pct": 42,
+    "km": 98,
+    "minutes_before_landing": 1,
+    "altitude_m": 145
+   },
+   "answer": "mostly left"
+  },
+  {
+   "from": "HNL",
+   "to": "NRT",
+   "heard": 113,
+   "measured": 68,
+   "passes_within_150km_pct": 0,
+   "nearest_km": {
+    "p25": 154,
+    "median": 157,
+    "p75": 158
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "ICN",
+   "to": "HND",
+   "heard": 112,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 68,
+    "median": 71,
+    "p75": 72
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 22,
+     "median": 24,
+     "p75": 27
+    },
+    "also_on_the_other_side_pct": 6
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 71,
+    "minutes_before_landing": 21,
+    "altitude_m": 6942
+   },
+   "answer": "left"
+  },
+  {
+   "from": "ICN",
+   "to": "KIX",
+   "heard": 1351,
+   "measured": 68,
+   "passes_within_150km_pct": 0,
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "ICN",
+   "to": "NRT",
+   "heard": 1183,
+   "measured": 72,
+   "passes_within_150km_pct": 1,
+   "nearest_km": {
+    "p25": 155,
+    "median": 157,
+    "p75": 159
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "ITM",
+   "to": "HND",
+   "heard": 1008,
+   "measured": 69,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 70,
+    "median": 72,
+    "p75": 76
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 69,
+    "minutes_in_view": {
+     "p25": 26,
+     "median": 28,
+     "p75": 31
+    },
+    "also_on_the_other_side_pct": 16
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 72,
+    "minutes_before_landing": 23,
+    "altitude_m": 6820
+   },
+   "answer": "left"
+  },
+  {
+   "from": "ITM",
+   "to": "NRT",
+   "heard": 65,
+   "measured": 59,
+   "passes_within_150km_pct": 97,
+   "nearest_km": {
+    "p25": 100,
+    "median": 120,
+    "p75": 132
+   },
+   "fuji_side": {
+    "left_pct": 98,
+    "right_pct": 2,
+    "flights": 57,
+    "minutes_in_view": {
+     "p25": 11,
+     "median": 14,
+     "p75": 16
+    },
+    "also_on_the_other_side_pct": 2
+   },
+   "at_the_nearest": {
+    "left_pct": 96,
+    "right_pct": 4,
+    "km": 119,
+    "minutes_before_landing": 38,
+    "altitude_m": 8839
+   },
+   "answer": "left"
+  },
+  {
+   "from": "JFK",
+   "to": "HND",
+   "heard": 166,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 96,
+    "median": 96,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 41,
+    "right_pct": 59,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 8,
+     "p75": 10
+    },
+    "also_on_the_other_side_pct": 85
+   },
+   "at_the_nearest": {
+    "left_pct": 83,
+    "right_pct": 17,
+    "km": 96,
+    "minutes_before_landing": 5,
+    "altitude_m": 1234
+   },
+   "answer": "either"
+  },
+  {
+   "from": "JFK",
+   "to": "NRT",
+   "heard": 6,
+   "measured": 6,
+   "answer": null,
+   "why_no_side": "fewer than 20 flights measured"
+  },
+  {
+   "from": "KIX",
+   "to": "HKG",
+   "heard": 586,
+   "measured": 67,
+   "passes_within_150km_pct": 0,
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "KIX",
+   "to": "HND",
+   "heard": 417,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 71,
+    "median": 72,
+    "p75": 74
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 24,
+     "median": 26,
+     "p75": 30
+    },
+    "also_on_the_other_side_pct": 10
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 72,
+    "minutes_before_landing": 23,
+    "altitude_m": 6881
+   },
+   "answer": "left"
+  },
+  {
+   "from": "KIX",
+   "to": "ICN",
+   "heard": 1339,
+   "measured": 72,
+   "passes_within_150km_pct": 0,
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "KIX",
+   "to": "NRT",
+   "heard": 218,
+   "measured": 68,
+   "passes_within_150km_pct": 88,
+   "nearest_km": {
+    "p25": 117,
+    "median": 132,
+    "p75": 141
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 60,
+    "minutes_in_view": {
+     "p25": 8,
+     "median": 10,
+     "p75": 14
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 98,
+    "right_pct": 2,
+    "km": 130,
+    "minutes_before_landing": 26,
+    "altitude_m": 9456
+   },
+   "answer": "left"
+  },
+  {
+   "from": "KIX",
+   "to": "SIN",
+   "heard": 137,
+   "measured": 65,
+   "passes_within_150km_pct": 0,
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "KIX",
+   "to": "TPE",
+   "heard": 693,
+   "measured": 72,
+   "passes_within_150km_pct": 0,
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "KMJ",
+   "to": "HND",
+   "heard": 561,
+   "measured": 63,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 73,
+    "median": 74,
+    "p75": 75
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 63,
+    "minutes_in_view": {
+     "p25": 24,
+     "median": 26,
+     "p75": 28
+    },
+    "also_on_the_other_side_pct": 13
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 74,
+    "minutes_before_landing": 23,
+    "altitude_m": 6767
+   },
+   "answer": "left"
+  },
+  {
+   "from": "KOJ",
+   "to": "HND",
+   "heard": 386,
+   "measured": 45,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 98,
+    "median": 99,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 45,
+    "minutes_in_view": {
+     "p25": 22,
+     "median": 24,
+     "p75": 26
+    },
+    "also_on_the_other_side_pct": 9
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 99,
+    "minutes_before_landing": 1,
+    "altitude_m": 145
+   },
+   "answer": "left"
+  },
+  {
+   "from": "KUL",
+   "to": "HND",
+   "heard": 64,
+   "measured": 63,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 96,
+    "median": 98,
+    "p75": 99
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 63,
+    "minutes_in_view": {
+     "p25": 22,
+     "median": 24,
+     "p75": 26
+    },
+    "also_on_the_other_side_pct": 11
+   },
+   "at_the_nearest": {
+    "left_pct": 91,
+    "right_pct": 9,
+    "km": 98,
+    "minutes_before_landing": 1,
+    "altitude_m": 190
+   },
+   "answer": "left"
+  },
+  {
+   "from": "KUL",
+   "to": "NRT",
+   "heard": 159,
+   "measured": 70,
+   "passes_within_150km_pct": 16,
+   "nearest_km": {
+    "p25": 154,
+    "median": 155,
+    "p75": 156
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "LAX",
+   "to": "HND",
+   "heard": 228,
+   "measured": 70,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 96,
+    "median": 99,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 29,
+    "right_pct": 71,
+    "flights": 70,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 9,
+     "p75": 10
+    },
+    "also_on_the_other_side_pct": 71
+   },
+   "at_the_nearest": {
+    "left_pct": 89,
+    "right_pct": 11,
+    "km": 99,
+    "minutes_before_landing": 1,
+    "altitude_m": 168
+   },
+   "answer": "mostly right"
+  },
+  {
+   "from": "LAX",
+   "to": "NRT",
+   "heard": 235,
+   "measured": 69,
+   "passes_within_150km_pct": 0,
+   "nearest_km": {
+    "p25": 154,
+    "median": 157,
+    "p75": 158
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "LHR",
+   "to": "HND",
+   "heard": 158,
+   "measured": 66,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 70,
+    "median": 72,
+    "p75": 72
+   },
+   "fuji_side": {
+    "left_pct": 98,
+    "right_pct": 2,
+    "flights": 66,
+    "minutes_in_view": {
+     "p25": 23,
+     "median": 25,
+     "p75": 28
+    },
+    "also_on_the_other_side_pct": 14
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 72,
+    "minutes_before_landing": 21,
+    "altitude_m": 6938
+   },
+   "answer": "left"
+  },
+  {
+   "from": "LHR",
+   "to": "NRT",
+   "heard": 1,
+   "measured": 1,
+   "answer": null,
+   "why_no_side": "fewer than 20 flights measured"
+  },
+  {
+   "from": "MNL",
+   "to": "HND",
+   "heard": 135,
+   "measured": 69,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 95,
+    "median": 96,
+    "p75": 98
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 69,
+    "minutes_in_view": {
+     "p25": 19,
+     "median": 22,
+     "p75": 24
+    },
+    "also_on_the_other_side_pct": 3
+   },
+   "at_the_nearest": {
+    "left_pct": 98,
+    "right_pct": 2,
+    "km": 96,
+    "minutes_before_landing": 6,
+    "altitude_m": 1204
+   },
+   "answer": "left"
+  },
+  {
+   "from": "MNL",
+   "to": "NRT",
+   "heard": 238,
+   "measured": 68,
+   "passes_within_150km_pct": 16,
+   "nearest_km": {
+    "p25": 154,
+    "median": 155,
+    "p75": 158
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "NGS",
+   "to": "HND",
+   "heard": 373,
+   "measured": 57,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 73,
+    "median": 75,
+    "p75": 76
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 57,
+    "minutes_in_view": {
+     "p25": 23,
+     "median": 26,
+     "p75": 28
+    },
+    "also_on_the_other_side_pct": 9
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 75,
+    "minutes_before_landing": 23,
+    "altitude_m": 6850
+   },
+   "answer": "left"
+  },
+  {
+   "from": "OKA",
+   "to": "HND",
+   "heard": 1145,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 96,
+    "median": 98,
+    "p75": 99
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 21,
+     "median": 22,
+     "p75": 25
+    },
+    "also_on_the_other_side_pct": 10
+   },
+   "at_the_nearest": {
+    "left_pct": 89,
+    "right_pct": 11,
+    "km": 98,
+    "minutes_before_landing": 1,
+    "altitude_m": 274
+   },
+   "answer": "left"
+  },
+  {
+   "from": "OKA",
+   "to": "NRT",
+   "heard": 252,
+   "measured": 73,
+   "passes_within_150km_pct": 21,
+   "nearest_km": {
+    "p25": 152,
+    "median": 154,
+    "p75": 155
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "PEK",
+   "to": "HND",
+   "heard": 99,
+   "measured": 44,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 72,
+    "median": 72,
+    "p75": 75
+   },
+   "fuji_side": {
+    "left_pct": 98,
+    "right_pct": 2,
+    "flights": 44,
+    "minutes_in_view": {
+     "p25": 24,
+     "median": 27,
+     "p75": 30
+    },
+    "also_on_the_other_side_pct": 9
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 72,
+    "minutes_before_landing": 25,
+    "altitude_m": 6767
+   },
+   "answer": "left"
+  },
+  {
+   "from": "PEK",
+   "to": "NRT",
+   "heard": 17,
+   "measured": 15,
+   "answer": null,
+   "why_no_side": "fewer than 20 flights measured"
+  },
+  {
+   "from": "SFO",
+   "to": "HND",
+   "heard": 93,
+   "measured": 70,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 96,
+    "median": 98,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 36,
+    "right_pct": 64,
+    "flights": 70,
+    "minutes_in_view": {
+     "p25": 7,
+     "median": 9,
+     "p75": 10
+    },
+    "also_on_the_other_side_pct": 66
+   },
+   "at_the_nearest": {
+    "left_pct": 88,
+    "right_pct": 12,
+    "km": 98,
+    "minutes_before_landing": 1,
+    "altitude_m": 206
+   },
+   "answer": "either"
+  },
+  {
+   "from": "SFO",
+   "to": "NRT",
+   "heard": 135,
+   "measured": 71,
+   "passes_within_150km_pct": 1,
+   "nearest_km": {
+    "p25": 154,
+    "median": 157,
+    "p75": 158
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "SIN",
+   "to": "HND",
+   "heard": 204,
+   "measured": 69,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 95,
+    "median": 96,
+    "p75": 98
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 69,
+    "minutes_in_view": {
+     "p25": 18,
+     "median": 21,
+     "p75": 23
+    },
+    "also_on_the_other_side_pct": 4
+   },
+   "at_the_nearest": {
+    "left_pct": 98,
+    "right_pct": 2,
+    "km": 96,
+    "minutes_before_landing": 6,
+    "altitude_m": 1288
+   },
+   "answer": "left"
+  },
+  {
+   "from": "SIN",
+   "to": "KIX",
+   "heard": 137,
+   "measured": 56,
+   "passes_within_150km_pct": 0,
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "SIN",
+   "to": "NRT",
+   "heard": 171,
+   "measured": 72,
+   "passes_within_150km_pct": 14,
+   "nearest_km": {
+    "p25": 152,
+    "median": 154,
+    "p75": 156
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "SYD",
+   "to": "HND",
+   "heard": 170,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 96,
+    "median": 96,
+    "p75": 98
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 10,
+     "median": 11,
+     "p75": 12
+    },
+    "also_on_the_other_side_pct": 10
+   },
+   "at_the_nearest": {
+    "left_pct": 95,
+    "right_pct": 5,
+    "km": 96,
+    "minutes_before_landing": 6,
+    "altitude_m": 1158
+   },
+   "answer": "left"
+  },
+  {
+   "from": "TPE",
+   "to": "HND",
+   "heard": 70,
+   "measured": 66,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 90,
+    "median": 93,
+    "p75": 95
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 66,
+    "minutes_in_view": {
+     "p25": 18,
+     "median": 19,
+     "p75": 21
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 93,
+    "minutes_before_landing": 11,
+    "altitude_m": 2537
+   },
+   "answer": "left"
+  },
+  {
+   "from": "TPE",
+   "to": "KIX",
+   "heard": 678,
+   "measured": 72,
+   "passes_within_150km_pct": 0,
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "TPE",
+   "to": "NRT",
+   "heard": 781,
+   "measured": 73,
+   "passes_within_150km_pct": 44,
+   "nearest_km": {
+    "p25": 142,
+    "median": 151,
+    "p75": 154
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 31,
+    "minutes_in_view": {
+     "p25": 4,
+     "median": 7,
+     "p75": 8
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 141,
+    "minutes_before_landing": 28,
+    "altitude_m": 9959
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HND",
+   "to": "BKK",
+   "heard": 249,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 43,
+    "median": 43,
+    "p75": 49
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 16,
+     "median": 17,
+     "p75": 18
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 43,
+    "minutes_after_takeoff": 14,
+    "altitude_m": 8348
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "CTS",
+   "heard": 1781,
+   "measured": 70,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 98,
+    "median": 99,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 70,
+    "minutes_in_view": {
+     "p25": 7,
+     "median": 7,
+     "p75": 8
+    },
+    "also_on_the_other_side_pct": 1
+   },
+   "at_the_nearest": {
+    "left_pct": 69,
+    "right_pct": 31,
+    "km": 99,
+    "minutes_after_takeoff": 1,
+    "altitude_m": 484
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HND",
+   "to": "FUK",
+   "heard": 1794,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 20,
+    "median": 28,
+    "p75": 32
+   },
+   "fuji_side": {
+    "left_pct": 99,
+    "right_pct": 1,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 8,
+     "median": 11,
+     "p75": 13
+    },
+    "also_on_the_other_side_pct": 4
+   },
+   "at_the_nearest": {
+    "left_pct": 99,
+    "right_pct": 1,
+    "km": 28,
+    "minutes_after_takeoff": 13,
+    "altitude_m": 8668
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HND",
+   "to": "HIJ",
+   "heard": 477,
+   "measured": 65,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 27,
+    "median": 30,
+    "p75": 32
+   },
+   "fuji_side": {
+    "left_pct": 97,
+    "right_pct": 3,
+    "flights": 65,
+    "minutes_in_view": {
+     "p25": 10,
+     "median": 11,
+     "p75": 12
+    },
+    "also_on_the_other_side_pct": 2
+   },
+   "at_the_nearest": {
+    "left_pct": 98,
+    "right_pct": 2,
+    "km": 30,
+    "minutes_after_takeoff": 14,
+    "altitude_m": 8618
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HND",
+   "to": "HKG",
+   "heard": 222,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 32,
+    "median": 42,
+    "p75": 43
+   },
+   "fuji_side": {
+    "left_pct": 4,
+    "right_pct": 96,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 15,
+     "median": 16,
+     "p75": 18
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 4,
+    "right_pct": 96,
+    "km": 42,
+    "minutes_after_takeoff": 14,
+    "altitude_m": 8546
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "HNL",
+   "heard": 204,
+   "measured": 70,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 98,
+    "median": 98,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 96,
+    "right_pct": 4,
+    "flights": 70,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 6,
+     "p75": 6
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 60,
+    "right_pct": 40,
+    "km": 98,
+    "minutes_after_takeoff": 1,
+    "altitude_m": 381
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HND",
+   "to": "ICN",
+   "heard": 110,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 7,
+    "median": 16,
+    "p75": 34
+   },
+   "fuji_side": {
+    "left_pct": 7,
+    "right_pct": 93,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 11,
+     "p75": 17
+    },
+    "also_on_the_other_side_pct": 7
+   },
+   "at_the_nearest": {
+    "left_pct": 22,
+    "right_pct": 78,
+    "km": 16,
+    "minutes_after_takeoff": 15,
+    "altitude_m": 9152
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "ITM",
+   "heard": 996,
+   "measured": 73,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 27,
+    "median": 31,
+    "p75": 39
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 73,
+    "minutes_in_view": {
+     "p25": 13,
+     "median": 14,
+     "p75": 17
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 31,
+    "minutes_after_takeoff": 13,
+    "altitude_m": 7917
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "JFK",
+   "heard": 160,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 98,
+    "median": 98,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 86,
+    "right_pct": 14,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 6,
+     "p75": 7
+    },
+    "also_on_the_other_side_pct": 7
+   },
+   "at_the_nearest": {
+    "left_pct": 56,
+    "right_pct": 44,
+    "km": 98,
+    "minutes_after_takeoff": 1,
+    "altitude_m": 419
+   },
+   "answer": "mostly left"
+  },
+  {
+   "from": "HND",
+   "to": "KIX",
+   "heard": 416,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 26,
+    "median": 30,
+    "p75": 38
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 12,
+     "median": 14,
+     "p75": 16
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 30,
+    "minutes_after_takeoff": 13,
+    "altitude_m": 7925
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "KMJ",
+   "heard": 615,
+   "measured": 62,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 4,
+    "median": 12,
+    "p75": 13
+   },
+   "fuji_side": {
+    "left_pct": 74,
+    "right_pct": 26,
+    "flights": 62,
+    "minutes_in_view": {
+     "p25": 2,
+     "median": 3,
+     "p75": 4
+    },
+    "also_on_the_other_side_pct": 8
+   },
+   "at_the_nearest": {
+    "left_pct": 90,
+    "right_pct": 10,
+    "km": 12,
+    "minutes_after_takeoff": 13,
+    "altitude_m": 8424
+   },
+   "answer": "mostly left"
+  },
+  {
+   "from": "HND",
+   "to": "KOJ",
+   "heard": 423,
+   "measured": 52,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 31,
+    "median": 43,
+    "p75": 43
+   },
+   "fuji_side": {
+    "left_pct": 2,
+    "right_pct": 98,
+    "flights": 52,
+    "minutes_in_view": {
+     "p25": 15,
+     "median": 17,
+     "p75": 18
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 4,
+    "right_pct": 96,
+    "km": 43,
+    "minutes_after_takeoff": 13,
+    "altitude_m": 8553
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "KUL",
+   "heard": 69,
+   "measured": 69,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 39,
+    "median": 43,
+    "p75": 50
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 69,
+    "minutes_in_view": {
+     "p25": 14,
+     "median": 16,
+     "p75": 18
+    },
+    "also_on_the_other_side_pct": 1
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 43,
+    "minutes_after_takeoff": 14,
+    "altitude_m": 7628
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "LAX",
+   "heard": 240,
+   "measured": 69,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 98,
+    "median": 98,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 81,
+    "right_pct": 19,
+    "flights": 69,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 6,
+     "p75": 7
+    },
+    "also_on_the_other_side_pct": 4
+   },
+   "at_the_nearest": {
+    "left_pct": 48,
+    "right_pct": 52,
+    "km": 98,
+    "minutes_after_takeoff": 1,
+    "altitude_m": 419
+   },
+   "answer": "mostly left"
+  },
+  {
+   "from": "HND",
+   "to": "LHR",
+   "heard": 159,
+   "measured": 70,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 98,
+    "median": 98,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 81,
+    "right_pct": 19,
+    "flights": 70,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 6,
+     "p75": 7
+    },
+    "also_on_the_other_side_pct": 13
+   },
+   "at_the_nearest": {
+    "left_pct": 53,
+    "right_pct": 47,
+    "km": 98,
+    "minutes_after_takeoff": 1,
+    "altitude_m": 419
+   },
+   "answer": "mostly left"
+  },
+  {
+   "from": "HND",
+   "to": "MNL",
+   "heard": 133,
+   "measured": 71,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 35,
+    "median": 43,
+    "p75": 47
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 71,
+    "minutes_in_view": {
+     "p25": 15,
+     "median": 17,
+     "p75": 18
+    },
+    "also_on_the_other_side_pct": 3
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 43,
+    "minutes_after_takeoff": 14,
+    "altitude_m": 7917
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "NGS",
+   "heard": 328,
+   "measured": 61,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 29,
+    "median": 31,
+    "p75": 32
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 61,
+    "minutes_in_view": {
+     "p25": 10,
+     "median": 12,
+     "p75": 13
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 31,
+    "minutes_after_takeoff": 14,
+    "altitude_m": 9144
+   },
+   "answer": "left"
+  },
+  {
+   "from": "HND",
+   "to": "OKA",
+   "heard": 886,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 30,
+    "median": 39,
+    "p75": 43
+   },
+   "fuji_side": {
+    "left_pct": 1,
+    "right_pct": 99,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 16,
+     "median": 17,
+     "p75": 19
+    },
+    "also_on_the_other_side_pct": 1
+   },
+   "at_the_nearest": {
+    "left_pct": 1,
+    "right_pct": 99,
+    "km": 39,
+    "minutes_after_takeoff": 13,
+    "altitude_m": 8580
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "SFO",
+   "heard": 101,
+   "measured": 68,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 92,
+    "median": 98,
+    "p75": 100
+   },
+   "fuji_side": {
+    "left_pct": 65,
+    "right_pct": 35,
+    "flights": 68,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 6,
+     "p75": 7
+    },
+    "also_on_the_other_side_pct": 15
+   },
+   "at_the_nearest": {
+    "left_pct": 38,
+    "right_pct": 62,
+    "km": 98,
+    "minutes_after_takeoff": 1,
+    "altitude_m": 461
+   },
+   "answer": "either"
+  },
+  {
+   "from": "HND",
+   "to": "SIN",
+   "heard": 197,
+   "measured": 66,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 43,
+    "median": 43,
+    "p75": 48
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 66,
+    "minutes_in_view": {
+     "p25": 16,
+     "median": 17,
+     "p75": 19
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 43,
+    "minutes_after_takeoff": 14,
+    "altitude_m": 8203
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "SYD",
+   "heard": 171,
+   "measured": 66,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 90,
+    "median": 92,
+    "p75": 98
+   },
+   "fuji_side": {
+    "left_pct": 3,
+    "right_pct": 97,
+    "flights": 66,
+    "minutes_in_view": {
+     "p25": 10,
+     "median": 11,
+     "p75": 12
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 29,
+    "right_pct": 71,
+    "km": 92,
+    "minutes_after_takeoff": 7,
+    "altitude_m": 3292
+   },
+   "answer": "right"
+  },
+  {
+   "from": "HND",
+   "to": "TPE",
+   "heard": 33,
+   "measured": 33,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 33,
+    "median": 43,
+    "p75": 43
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 33,
+    "minutes_in_view": {
+     "p25": 14,
+     "median": 17,
+     "p75": 18
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 43,
+    "minutes_after_takeoff": 14,
+    "altitude_m": 8085
+   },
+   "answer": "right"
+  },
+  {
+   "from": "NRT",
+   "to": "BKK",
+   "heard": 291,
+   "measured": 71,
+   "passes_within_150km_pct": 38,
+   "nearest_km": {
+    "p25": 24,
+    "median": 153,
+    "p75": 153
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 27,
+    "minutes_in_view": {
+     "p25": 6,
+     "median": 8,
+     "p75": 10
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 24,
+    "minutes_after_takeoff": 20,
+    "altitude_m": 10363
+   },
+   "answer": "right"
+  },
+  {
+   "from": "NRT",
+   "to": "CTS",
+   "heard": 556,
+   "measured": 73,
+   "passes_within_150km_pct": 68,
+   "nearest_km": {
+    "p25": 146,
+    "median": 147,
+    "p75": 151
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 42,
+    "minutes_in_view": {
+     "p25": 2,
+     "median": 3,
+     "p75": 4
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 147,
+    "minutes_after_takeoff": 9,
+    "altitude_m": 5810
+   },
+   "answer": "left"
+  },
+  {
+   "from": "NRT",
+   "to": "FUK",
+   "heard": 324,
+   "measured": 73,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 36,
+    "median": 40,
+    "p75": 48
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 73,
+    "minutes_in_view": {
+     "p25": 13,
+     "median": 16,
+     "p75": 17
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 99,
+    "right_pct": 1,
+    "km": 40,
+    "minutes_after_takeoff": 20,
+    "altitude_m": 10356
+   },
+   "answer": "left"
+  },
+  {
+   "from": "NRT",
+   "to": "HKG",
+   "heard": 763,
+   "measured": 68,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 16,
+    "median": 20,
+    "p75": 24
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 68,
+    "minutes_in_view": {
+     "p25": 5,
+     "median": 8,
+     "p75": 12
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 20,
+    "minutes_after_takeoff": 21,
+    "altitude_m": 9929
+   },
+   "answer": "right"
+  },
+  {
+   "from": "NRT",
+   "to": "HNL",
+   "heard": 112,
+   "measured": 70,
+   "passes_within_150km_pct": 0,
+   "nearest_km": {
+    "p25": 153,
+    "median": 153,
+    "p75": 157
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "NRT",
+   "to": "ICN",
+   "heard": 1532,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 60,
+    "median": 69,
+    "p75": 72
+   },
+   "fuji_side": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 19,
+     "median": 22,
+     "p75": 24
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 100,
+    "right_pct": 0,
+    "km": 69,
+    "minutes_after_takeoff": 20,
+    "altitude_m": 10085
+   },
+   "answer": "left"
+  },
+  {
+   "from": "NRT",
+   "to": "ITM",
+   "heard": 66,
+   "measured": 65,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 20,
+    "median": 24,
+    "p75": 28
+   },
+   "fuji_side": {
+    "left_pct": 3,
+    "right_pct": 97,
+    "flights": 65,
+    "minutes_in_view": {
+     "p25": 7,
+     "median": 8,
+     "p75": 12
+    },
+    "also_on_the_other_side_pct": 2
+   },
+   "at_the_nearest": {
+    "left_pct": 5,
+    "right_pct": 95,
+    "km": 24,
+    "minutes_after_takeoff": 21,
+    "altitude_m": 7925
+   },
+   "answer": "right"
+  },
+  {
+   "from": "NRT",
+   "to": "KIX",
+   "heard": 228,
+   "measured": 72,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 21,
+    "median": 24,
+    "p75": 28
+   },
+   "fuji_side": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "flights": 72,
+    "minutes_in_view": {
+     "p25": 7,
+     "median": 9,
+     "p75": 12
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 0,
+    "right_pct": 100,
+    "km": 24,
+    "minutes_after_takeoff": 20,
+    "altitude_m": 8542
+   },
+   "answer": "right"
+  },
+  {
+   "from": "NRT",
+   "to": "KUL",
+   "heard": 166,
+   "measured": 72,
+   "passes_within_150km_pct": 14,
+   "nearest_km": {
+    "p25": 153,
+    "median": 153,
+    "p75": 157
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "NRT",
+   "to": "LAX",
+   "heard": 238,
+   "measured": 70,
+   "passes_within_150km_pct": 1,
+   "nearest_km": {
+    "p25": 152,
+    "median": 153,
+    "p75": 157
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "NRT",
+   "to": "MNL",
+   "heard": 238,
+   "measured": 71,
+   "passes_within_150km_pct": 3,
+   "nearest_km": {
+    "p25": 153,
+    "median": 153,
+    "p75": 157
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "NRT",
+   "to": "OKA",
+   "heard": 186,
+   "measured": 72,
+   "passes_within_150km_pct": 7,
+   "nearest_km": {
+    "p25": 153,
+    "median": 153,
+    "p75": 157
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "NRT",
+   "to": "SFO",
+   "heard": 137,
+   "measured": 70,
+   "passes_within_150km_pct": 1,
+   "nearest_km": {
+    "p25": 153,
+    "median": 153,
+    "p75": 157
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "NRT",
+   "to": "SIN",
+   "heard": 199,
+   "measured": 69,
+   "passes_within_150km_pct": 7,
+   "nearest_km": {
+    "p25": 152,
+    "median": 153,
+    "p75": 157
+   },
+   "answer": null,
+   "why_no_side": "fewer than 20 of the measured flights had it in view within 150 km"
+  },
+  {
+   "from": "NRT",
+   "to": "SYD",
+   "heard": 2,
+   "measured": 2,
+   "answer": null,
+   "why_no_side": "fewer than 20 flights measured"
+  },
+  {
+   "from": "NRT",
+   "to": "TPE",
+   "heard": 912,
+   "measured": 73,
+   "passes_within_150km_pct": 100,
+   "nearest_km": {
+    "p25": 18,
+    "median": 24,
+    "p75": 24
+   },
+   "fuji_side": {
+    "left_pct": 1,
+    "right_pct": 99,
+    "flights": 73,
+    "minutes_in_view": {
+     "p25": 7,
+     "median": 8,
+     "p75": 12
+    },
+    "also_on_the_other_side_pct": 0
+   },
+   "at_the_nearest": {
+    "left_pct": 1,
+    "right_pct": 99,
+    "km": 24,
+    "minutes_after_takeoff": 21,
+    "altitude_m": 10363
+   },
+   "answer": "right"
+  }
+ ]
+}
