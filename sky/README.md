@@ -44,6 +44,16 @@ To make a day yourself: `python3 day.py 2026-12-24 heard` writes `heard/sky/2026
 
 adsb.lol's archive begins in February 2023. The days of 2019, 2020 and 2021 are made by [`month.py`](month.py) from the [flight list of the OpenSky Network](https://doi.org/10.5281/zenodo.5815448). The files look the same, with three differences: there are no paths (`parts` is empty and `size` is 0), no registrations, and `hex` is a made-up name for the aircraft, the same all through the list. A flight in the air at midnight is whole under the day it left, so `on` may be more than 86,400. Of 2022 nothing open is known, and 31 May 2021 is thin: the list stops a day early.
 
+## By flight number
+
+The daily files are laid out by airport. Somebody who knows only a number and a day finds where it went in one small file a month, made anew every morning by [`went.py`](went.py):
+
+```
+https://github.com/billpwchan/flyprint/releases/download/sky/numbers/2024-06.sky
+```
+
+It is laid out like the others, in 500 blocks: block *n* holds the numbers that leave *n* when divided by 500. `{ "870": [["CPA", "HKG", "SFO", 1073479664], …] }` is who flew it, from, to, and the days of the month it did as bits, by the calendar of the airport it left. `null` is an end nobody heard. A flight that was in the air at midnight UTC is one here. Airlines that sell under no two-letter code are left out, and so are callsigns with letters behind the digits.
+
 ## Flights on record
 
 Some countries publish every flight their airlines flew, with what it was planned to do. [`records.py`](records.py) turns them into a small file a month:

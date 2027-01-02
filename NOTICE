@@ -19,6 +19,9 @@ International Airport on DATA.GOV.HK (https://data.gov.hk/en-data/dataset/aahk-t
 whose intellectual property belongs to the Airport Authority Hong Kong and is
 used under the terms of DATA.GOV.HK. ODbL 1.0 as well.
 
+The files by flight number (release sky/numbers) are made from the same daily files: those
+of 2019 to 2021 CC BY 4.0, naming the OpenSky Network's list above, the others ODbL 1.0.
+
 The flights on record (release sky/records) are made by sky/records.py. us-*: Airline On-Time
 Performance, Bureau of Transportation Statistics, US Department of Transportation, in the
 public domain. br-*: Voo Regular Ativo (VRA), Agencia Nacional de Aviacao Civil (ANAC),

@@ -32,6 +32,9 @@ spec.loader.exec_module(month_py)
 spec = importlib.util.spec_from_file_location("records", os.path.join(HERE, "records.py"))
 records_py = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(records_py)
+spec = importlib.util.spec_from_file_location("went", os.path.join(HERE, "went.py"))
+went_py = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(went_py)
 spec = importlib.util.spec_from_file_location("ways", os.path.join(HERE, "ways.py"))
 ways_py = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ways_py)
@@ -421,6 +424,53 @@ class Records(unittest.TestCase):
         self.assertEqual((months[0][3:], len(months), {month[:2] for month in months}), ("2026-11", 470 + 323, {"us", "br"}))
         # All there: the last two of each are made again.
         self.assertEqual(sorted(" ".join(records_py.due(10_000, {month + ".sky" for month in months}, today)).split()), ["br-2026-10", "br-2026-11", "us-2026-10", "us-2026-11"])
+
+
+class Numbers(unittest.TestCase):
+    """Where a number went on each day of a month. The flights are made up."""
+
+    def made(self, **days):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, rows in days.items():
+                by = collections.defaultdict(list)
+                for call, aircraft, origin, off, destination, on in rows:
+                    by[origin or destination].append([call, aircraft, "", "", origin, off, destination, on, 0, 0])
+                blocks, airports, at = [], {}, 0
+                for code, all in by.items():
+                    blocks.append(gzip.compress(json.dumps(all).encode()))
+                    airports[code] = [at, len(blocks[-1])]
+                    at += len(blocks[-1])
+                head = gzip.compress(json.dumps({"airports": airports}).encode())
+                with open(os.path.join(folder, f"2024-{name[1:3]}-{name[3:]}.sky"), "wb") as out:
+                    out.write(len(head).to_bytes(4, "big") + head + b"".join(blocks))
+            days, blocks = went_py.made("2024-03", folder)
+            went_py.write(os.path.join(folder, "month.sky"), "2024-03", days, blocks)
+            with open(os.path.join(folder, "month.sky"), "rb") as file:
+                whole = file.read()
+        begins = 4 + int.from_bytes(whole[:4], "big")
+        head = json.loads(gzip.decompress(whole[4:begins]))
+        self.assertEqual([head["month"], head["days"], len(head["sizes"]), sum(head["sizes"])], ["2024-03", days, 500, len(whole) - begins])
+        def went(digits):
+            at = begins + sum(head["sizes"][:digits % 500])
+            return json.loads(gzip.decompress(whole[at:at + head["sizes"][digits % 500]])).get(str(digits)) if head["sizes"][digits % 500] else None
+        return days, went
+
+    def test_days_are_the_airports_own(self):
+        # 20:00 UTC of the 2nd is the 3rd in Hong Kong, and 02:00 of the 3rd the 2nd in New York.
+        days, went = self.made(d0302=[("CPA0251", "a1", "HKG", 72000, "TPE", 78000)], d0303=[("CPA251", "a1", "HKG", 72000, "TPE", 78000), ("AAL1", "a2", "JFK", 7200, "MIA", 18000)], d0401=[("AAL1", "a2", "JFK", 7200, "MIA", 18000)])
+        self.assertEqual(days, 0b110)
+        self.assertEqual(went(251), [["CPA", "HKG", "TPE", 0b1100]])
+        self.assertEqual(went(1), [["AAL", "JFK", "MIA", 1 << 1 | 1 << 30]])
+
+    def test_one_in_the_air_at_midnight_is_one(self):
+        _, went = self.made(d0303=[("CPA251", "a1", "HKG", 60000, None, None), ("CPA253", "a1", "HKG", 1000, None, None)], d0304=[("CPA251", "a1", None, None, "LHR", 20000), ("CPA253", "a9", None, None, "LHR", 20000)])
+        self.assertEqual(went(251), [["CPA", "HKG", "LHR", 1 << 3]])
+        # Another aircraft landed under the number: two halves, and nobody says they are one.
+        self.assertEqual(went(253), [["CPA", None, "LHR", 1 << 3], ["CPA", "HKG", None, 1 << 2]])
+
+    def test_what_is_no_flight_number(self):
+        _, went = self.made(d0303=[("BAW9FM", "a1", "LHR", 1000, "FRA", 5000), ("ZZZ9", "a2", "LHR", 1000, "FRA", 5000), ("BAW9", "a3", "LHR", 1000, "LHR", 5000)])
+        self.assertIsNone(went(9))
 
 
 class Usual(unittest.TestCase):

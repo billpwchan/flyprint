@@ -1,0 +1,57 @@
+name: By number
+
+# Where each flight number went on each day, a file a month, out of the daily tables of contents (sky/went.py):
+#   https://github.com/billpwchan/flyprint/releases/download/sky/numbers/2024-06.sky
+# After the days of the morning are there, the months they lie in are made again; by hand any span.
+on:
+  workflow_run:
+    workflows: [Sky]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      from: { description: "First month, such as 2019-01", required: true }
+      to: { description: "Last month", required: true }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  months:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          gh release view sky/numbers >/dev/null 2>&1 || gh release create sky/numbers --latest=false --title "By flight number" --notes "Data, not a version of the app: where each flight number went on each day, a file a month, made from [the sky, by day](https://github.com/$GH_REPO/blob/main/sky/README.md). [What is in it](https://github.com/$GH_REPO/blob/main/sky/README.md#by-flight-number). Licence: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)."
+          # A day may come two weeks late, and belongs to the month before as well where the date turned.
+          month=${FROM:-$(date -ud "15 days ago" +%Y-%m)}; to=${TO:-$(date -ud yesterday +%Y-%m)}; failed=0; mkdir -p days
+          while [[ ! "$month" > "$to" ]]; do
+            next=$(date -ud "$month-01 + 1 month" +%Y-%m)
+            # Nobody listened in 2022, nor before 17 February 2023.
+            if [[ "$month" < 2022 || "$month" > 2023-01 ]]; then
+              day=$(date -ud "$month-01 - 1 day" +%F)
+              while [[ ! "$day" > "$next-01" ]]; do
+                # One at a time, and not many a second: they are read by others too. 22: there is no such day.
+                [ -f "days/$day.sky" ] || { code=0; curl -sSfL --retry 5 --retry-delay 20 -o "days/$day.sky" "https://github.com/$GH_REPO/releases/download/sky/${day%%-*}/$day.sky" 2>error || code=$?; [ "$code" = 0 ] || grep -q 404 error || { cat error; failed=1; }; sleep 0.4; }
+                day=$(date -ud "$day + 1 day" +%F)
+              done
+              code=0; python3 -I sky/went.py "$month" days made || code=$?
+              if [ "$code" = 0 ]; then gh release upload sky/numbers "made/$month.sky" --clobber || { sleep 60; gh release upload sky/numbers "made/$month.sky" --clobber || failed=1; }
+              elif [ "$code" != 3 ]; then failed=1; fi
+              find days -name "$month-[01]*.sky" -delete; find days -name "$month-2[0-7].sky" -delete
+            fi
+            month=$next
+          done
+          exit "$failed"
