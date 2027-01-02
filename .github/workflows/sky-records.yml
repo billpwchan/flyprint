@@ -1,6 +1,6 @@
 name: Official records
 
-# Every flight the United States and Brazil publish, a file a month (sky/records.py):
+# Every flight the United States and Brazil publish, and San Francisco's abroad, a file a month (sky/records.py):
 #   https://github.com/billpwchan/flyprint/releases/download/sky/records/us-2016-07.sky
 # What is not there yet is made, and the last two months again, for they are still being put right.
 on:
@@ -12,7 +12,7 @@ on:
         description: How many months at most, the latest first
         default: "1000"
       again:
-        description: A country whose months are all made again, us or br
+        description: A country whose months are all made again, us, br or sf
         default: ""
 
 permissions:
@@ -40,7 +40,7 @@ jobs:
           MOST: ${{ inputs.most || '1000' }}
           AGAIN: ${{ inputs.again || 'none' }}
         run: |
-          gh release view sky/records >/dev/null 2>&1 || gh release create sky/records --latest=false --title "Flights on record" --notes "Data, not a version of the app: every flight that the United States (since 1987) and Brazil (since 2000) publish, a file a month. [What is in it, and from whom](https://github.com/$GH_REPO/blob/main/sky/README.md#flights-on-record)."
+          gh release view sky/records >/dev/null 2>&1 || gh release create sky/records --latest=false --title "Flights on record" --notes "Data, not a version of the app: every flight that the United States (since 1987) and Brazil (since 2000) publish, and San Francisco's abroad (since 2019), a file a month. [What is in it, and from whom](https://github.com/$GH_REPO/blob/main/sky/README.md#flights-on-record)."
           gh release view sky/records --json assets --jq '.assets[].name' | sed "/^$AGAIN-/d" | python3 sky/records.py due "$MOST" >> "$GITHUB_OUTPUT"
 
   months:
@@ -71,6 +71,6 @@ jobs:
             [ "$code" = 3 ] && continue
             [ "$code" = 0 ] || { failed=1; continue; }
             gh release upload sky/records "out/$one.sky" --clobber || { sleep 30; gh release upload sky/records "out/$one.sky" --clobber || failed=1; }
-            rm -f "out/$one.sky" "$RECORDS"/us-*
+            rm -f "out/$one.sky" "$RECORDS"/us-* "$RECORDS"/sf-*
           done
           exit "$failed"

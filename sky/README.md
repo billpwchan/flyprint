@@ -56,7 +56,7 @@ It is laid out like the others, in 500 blocks: block *n* holds the numbers that 
 
 ## Flights on record
 
-Some countries publish every flight their airlines flew, with what it was planned to do. [`records.py`](records.py) turns them into a small file a month:
+Some countries publish every flight their airlines flew, with what it was planned to do, and San Francisco's airport every one on its runways. [`records.py`](records.py) turns them into a small file a month:
 
 ```
 https://github.com/billpwchan/flyprint/releases/download/sky/records/us-2016-07.sky
@@ -66,12 +66,15 @@ https://github.com/billpwchan/flyprint/releases/download/sky/records/us-2016-07.
 |---|---|---|---|
 | `us` | October 1987 | domestic, of the larger airlines; since 2018 under the number on the ticket too | plan, gates, called off, diverted and to where; wheels, registration and type since 1995 |
 | `br` | January 2000 | within, to and from Brazil | plan, gates, called off; until 2009 and in 2016 and 2017 most are without when they really went |
+| `sf` | August 2019 | abroad, from and to San Francisco ([SFO Flight Operations](https://data.sf.gov/d/43zc-xw3x)) | wheels at San Francisco, registration, type; nothing planned |
 
 An airport's flights of one day are one piece of the file, so looking one up costs two small reads. What a row holds stands at the top of the script. The type is looked up by the registration in the airlines' own yearly lists ([`fleet.py`](fleet.py), 2006 to 2025): 98 flights of a hundred have one in July 2016, 75 in January 2003, 51 in July 1995; of aircraft gone before 2006 nobody has an open list.
 
 What an airline reported as a registration is not always one. Until 2017 American wrote the number on the nose: N783AA was an A321 that flew New York to Los Angeles, and is the name of a 777. Where the number leads to one aircraft, that is what you find; else no registration, and the type if the nose tells it. Where an airline put one aircraft in two places at once, as SkyWest did with many in 2003, neither flight keeps it. New months come every Wednesday, as they are published: six to eight weeks after the month is over.
 
 Beside what the receivers heard on 14 October 2026: of 19,713 American flights flown, 18,743 were heard leaving that airport within the hour with the same registration; nine in ten take-offs agree within 0.7 minutes and nine in ten landings within 1.0.
+
+San Francisco writes down the minute on its runway, and not the day a flight is known by. That is worked out from the hour the number left at in that month, and about midnight from the usual times below; where neither tells, the flight is left out. Of the 869 in eight days of June 2025 that receivers heard as well, 858 were the same aircraft, nine in ten within three minutes.
 
 ## The usual times
 

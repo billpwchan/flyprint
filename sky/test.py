@@ -418,12 +418,27 @@ class Records(unittest.TestCase):
                 packed.writestr("T_ONTIME_REPORTING.csv", ",".join(said) + "\n" + ",".join(f'"{one}"' for one in said.values()) + "\n")
             self.assertEqual(list(records_py.states("1995-07", folder)), [(datetime.date(1995, 7, 1), "MIA", ["AA1522", "ORD", 690, 871, 691, 723, 871, 879, "", "", "", "", "B738"])])
 
+    def test_a_runway_tells_the_day_a_flight_is_known_by(self):
+        # As San Francisco writes them: the minute on its own runway, by its own clock.
+        def one(way, at, number, other, tail="BKQN", kind="A35K"):
+            return {"flight_date_time": at + ":00.000", "operation_type": way, "flight_no": number, "tail_number": tail, "aircraft_type": kind, "other_port": other}
+        times = {"CX": "870 SFOHKG 2355 0600+2 A35K 1234567 h;872 HKGSFO 0035 2100-1 A35K 1234567 h", "QR": "738 SFODOH 1710 1845+1 A35K 1234567 h"}
+        rows = [one("D", f"2022-06-{day:02d}T00:{minute:02d}", "CPA870", "HKG") for day, minute in ((11, 14), (12, 21), (13, 9))]
+        rows += [one("A", "2022-06-10T20:41", "CPA872", "HKG"), one("D", "2022-06-10T17:40", "QTR38C", "DOH", "A7ANI"), one("D", "2022-06-10T12:00", "UAL100", "EWR"), one("D", "2022-06-10T12:00", "N123AB", "YVR"), one("A", "2022-06-10T12:00", "UAL7", "??")]
+        said = list(records_py.franciscan(rows, times))
+        self.assertEqual([(str(day), origin, row[0], row[1]) for day, origin, row in said if day], [("2022-06-10", "SFO", "CX870", "HKG"), ("2022-06-11", "SFO", "CX870", "HKG"), ("2022-06-12", "SFO", "CX870", "HKG"), ("2022-06-11", "HKG", "CX872", "SFO"), ("2022-06-10", "SFO", "QR738", "DOH")])
+        # 00:14 in San Francisco is 07:14 in Greenwich, of the day after the one it was to leave on.
+        self.assertEqual(said[1][2] if said[0][0] is None else said[0][2], ["CX870", "HKG", None, None, None, 1440 + 7 * 60 + 14, None, None, "BKQN", "", "", "", "A35K"])
+        self.assertEqual(sum(day is None for day, _, _ in said), 1)
+        # Nobody knows its usual hour, and it is about midnight: it is left out.
+        self.assertEqual([row for day, _, row in records_py.franciscan(rows[:3], {}) if day], [])
+
     def test_due(self):
         today, every = datetime.date(2027, 1, 2), records_py.due(10_000, set(), datetime.date(2027, 1, 2))
         months = " ".join(every).split()
-        self.assertEqual((months[0][3:], len(months), {month[:2] for month in months}), ("2026-11", 470 + 323, {"us", "br"}))
+        self.assertEqual((months[0][3:], len(months), {month[:2] for month in months}), ("2026-11", 470 + 323 + 88, {"us", "br", "sf"}))
         # All there: the last two of each are made again.
-        self.assertEqual(sorted(" ".join(records_py.due(10_000, {month + ".sky" for month in months}, today)).split()), ["br-2026-10", "br-2026-11", "us-2026-10", "us-2026-11"])
+        self.assertEqual(sorted(" ".join(records_py.due(10_000, {month + ".sky" for month in months}, today)).split()), ["br-2026-10", "br-2026-11", "sf-2026-10", "sf-2026-11", "us-2026-10", "us-2026-11"])
 
 
 class Numbers(unittest.TestCase):

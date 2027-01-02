@@ -26,7 +26,8 @@ The flights on record (release sky/records) are made by sky/records.py. us-*: Ai
 Performance, Bureau of Transportation Statistics, US Department of Transportation, in the
 public domain. br-*: Voo Regular Ativo (VRA), Agencia Nacional de Aviacao Civil (ANAC),
 Brazil, open data, free for everyone to use under Decree 8.777/2016, article 4, naming the
-source. sky/codes.json is made from the same tables as sky/airports.json.
+source. sf-*: SFO Flight Operations, San Francisco International Airport, data.sf.gov, Open
+Data Commons Public Domain Dedication and License. sky/codes.json is made from the same tables as sky/airports.json.
 
 sky/fuji/side.json is measured on the tracks of adsb.lol's archive. ODbL 1.0 as well.
 

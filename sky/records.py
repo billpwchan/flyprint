@@ -12,6 +12,9 @@ us   the Bureau of Transportation Statistics, every domestic flight of the large
 br   the civil aviation agency ANAC, every flight of an airline within, to and from Brazil since January 2000
      (Voo Regular Ativo, www.gov.br/anac, open data). When it left its gate and reached the other, no aircraft;
      until some years ago many were written down without when they really went.
+sf   San Francisco's airport, every flight abroad that left it or came to it since August 2019 (SFO Flight Operations,
+     data.sf.gov, public domain). Radar: when the wheels left that runway or met it, and which aircraft it was. Nothing of the
+     other end and nothing planned. It is the only one here that tells of flights between continents in 2022.
 
 A month is one small file, <country>-<month>.sky, in the release `sky/records`:
 
@@ -43,6 +46,7 @@ import gzip
 import http.cookiejar
 import io
 import json
+import math
 import os
 import re
 import struct
@@ -251,10 +255,100 @@ def brazilian(row):
     yield day, origin, [letters + str(int(digits)), destination, plan, due, out, None, None, home, "", "", "C" if called_off else "", "", ""]
 
 
+# ---- San Francisco
+SFO = "https://data.sf.gov/resource/43zc-xw3x.json?"
+TIMES = os.environ.get("SKY_URL", "https://github.com/billpwchan/flyprint/releases/download/sky") + "/times/times.json.gz"
+HOME, PACIFIC = "SFO", "America/Los_Angeles"
+# From leaving the gate to leaving the ground.
+TAXI = 20
+# What is a flight within the United States is the bureau's.
+WITHIN = ("America/New_York", "America/Detroit", "America/Chicago", "America/Denver", "America/Boise", "America/Phoenix", PACIFIC, "America/Anchorage", "America/Juneau", "America/Indiana", "America/Kentucky", "Pacific/Honolulu", "Pacific/Guam", "America/Puerto_Rico")
+
+
+def francisco(month, folder):
+    """They write down when a flight was on their runway; the day it is known by is the one it was to leave on, wherever that was."""
+    first = datetime.date.fromisoformat(month + "-01")
+    path, times = os.path.join(folder, f"sf-{month}.json"), os.path.join(folder, "times.json.gz")
+    fields = "flight_date_time,operation_type,flight_no,tail_number,aircraft_type,other_port"
+    asked = {"$select": fields, "$group": fields, "$order": fields, "$limit": 100000, "$where": f"operation_type in ('A','D') and flight_date_time between '{first - datetime.timedelta(days=1)}' and '{(first + datetime.timedelta(days=32)).replace(day=3)}'"}
+    if not (os.path.exists(path) or fetch(SFO + urllib.parse.urlencode(asked), path)) or not (os.path.exists(times) or fetch(TIMES, times)):
+        return
+    with open(path, encoding="utf8") as file, gzip.open(times) as usual:
+        rows = json.load(file)
+        # They come a month or two at a time: not there before its last day is.
+        if rows and max(row["flight_date_time"] for row in rows) >= str((first + datetime.timedelta(days=32)).replace(day=1) - datetime.timedelta(days=1)):
+            yield from franciscan(rows, json.load(usual)["times"])
+
+
+def franciscan(rows, times):
+    with open(os.path.join(HERE, "airports.json"), encoding="utf8") as file:
+        places = json.load(file)
+    # When a number leaves and how long it is under way these weeks: { ("CX870", "SFOHKG"): (minute of the day, minutes) }, and the numbers of a way.
+    usual, by = {}, collections.defaultdict(set)
+    for airline, legs in times.items():
+        for leg in legs.split(";"):
+            number, ends, leaves, lands = leg.split()[:4]
+            if HOME in (ends[:3], ends[3:]) and ends[:3] in places and ends[3:] in places:
+                at = datetime.datetime(2026, 1, 15, int(leaves[:2]), int(leaves[2:]), tzinfo=ZoneInfo(places[ends[:3]][3]))
+                down = datetime.datetime(2026, 1, 15 + int(lands[4:]), int(lands[:2]), int(lands[2:4]), tzinfo=ZoneInfo(places[ends[3:]][3]))
+                usual[airline + number, ends] = at.hour * 60 + at.minute, (down - at).total_seconds() / 60
+                by[airline, ends].add(number)
+    flown = collections.defaultdict(list)
+    for row in rows:
+        said, other = re.fullmatch(r"([A-Z]{3})(\d{1,4})([A-Z]{0,2})", row.get("flight_no") or ""), row.get("other_port") or ""
+        other = NOW.get(other, other)
+        if not said or other == HOME:
+            continue
+        if other not in places:
+            yield None, other, None
+            continue
+        if places[other][3].startswith(WITHIN):
+            continue
+        ends = HOME + other if row["operation_type"] == "D" else other + HOME
+        airline, digits = AIRLINES.get(said[1]) or said[1], str(int(said[2]))
+        if said[3]:
+            # Called by letters in the air: its number is known only where there is one.
+            only = by[airline, ends]
+            if len(only) != 1:
+                continue
+            digits = next(iter(only))
+        wheels = datetime.datetime.fromisoformat(row["flight_date_time"][:19]).replace(tzinfo=ZoneInfo(PACIFIC))
+        flown[airline + digits, ends].append((wheels, bare(row.get("tail_number") or ""), row.get("aircraft_type") or ""))
+    for (number, ends), all in flown.items():
+        origin, destination = ends[:3], ends[3:]
+        zone, known = ZoneInfo(places[origin][3]), usual.get((number, ends))
+        under = TAXI if origin == HOME else known[1] if known else away(places[origin], places[destination])
+        left = [(wheels.astimezone(UTC) - datetime.timedelta(minutes=under)).astimezone(zone) for wheels, _, _ in all]
+        # The hour it was to leave at: the middle of when it did this month, as an angle, for some leave about midnight.
+        hours = [(at.hour * 60 + at.minute) for at in left]
+        middle = min(hours, key=lambda one: sum(abs((other - one + 720) % 1440 - 720) for other in hours))
+        # So near midnight that the month does not tell which side of it: the timetable of today does, if it is about the same.
+        if min(middle, 1440 - middle) < (30 if origin == HOME else 60):
+            if not known or abs((known[0] - middle + 720) % 1440 - 720) > 90:
+                continue
+            middle = known[0]
+        for at, (wheels, tail, kind) in zip(left, all):
+            day = (at + datetime.timedelta(minutes=720 - middle)).date()
+            on = round((wheels - datetime.datetime.combine(day, datetime.time(), UTC)).total_seconds() / 60)
+            yield day, origin, [number, destination, None, None, None, on if origin == HOME else None, None if origin == HOME else on, None, tail, "", "", "", kind]
+
+
+def bare(tail):
+    return tail if re.fullmatch(r"[A-Z0-9]{4,7}", tail) else ""
+
+
+def away(one, other):
+    """About how many minutes lie between two places."""
+    (a, b), (c, d) = (map(math.radians, place[:2]) for place in (one, other))
+    far = 12742 * math.asin(math.sqrt(math.sin((d - b) / 2) ** 2 + math.cos(b) * math.cos(d) * math.sin((c - a) / 2) ** 2))
+    return (far / 860 + 0.6) * 60
+
+
 BRASILIA = "America/Sao_Paulo"
 COUNTRIES = {
     "us": (states, "1987-10", "US Bureau of Transportation Statistics, Airline On-Time Performance", FEEDERS),
     "br": (brazil, "2000-01", "ANAC (Brazil), Voo Regular Ativo", []),
+    "sf": (francisco, "2019-08", "San Francisco International Airport, SFO Flight Operations", FEEDERS),
 }
 
 
@@ -312,7 +406,7 @@ def write(path, country, month, flights):
             at += len(block)
         return [begins, sizes]
     for code in sorted(flights):
-        days = [sorted(flights[code].get(day + 1, []), key=lambda row: (row[0], row[4] if row[2] is None else row[2])) for day in range(long)]
+        days = [sorted(flights[code].get(day + 1, []), key=lambda row: (row[0], next((row[at] for at in (2, 4, 5, 6) if row[at] is not None), 0))) for day in range(long)]
         for day, rows in enumerate(days):
             for row in rows:
                 for number in filter(None, (row[0], row[9])):
