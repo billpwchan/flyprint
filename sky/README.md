@@ -68,6 +68,8 @@ https://github.com/billpwchan/flyprint/releases/download/sky/ways/ways.json.gz
 
 Gzipped JSON: `{ asOf, from, routes, ways: { "HKGLHR": { days, same, apart, distance, gaps, way } } }`; `routes` is how many there are. `way` is some two dozen points, `[longitude, latitude, share of the flight's time in thousandths]`, with a great circle between each two, and `distance` its length in kilometres. `gaps` are the stretches nobody heard, `[from, to, kilometres]`: there the line is only drawn across. `same` of the `days` went this way, nowhere 500 km from it, and `apart` is how many kilometres the middle one of them was off at its farthest. What else there is to know stands at the top of the script.
 
+An airline that goes another way than most has its own entry: `"PEKFRA"` is over Russia, as Air China flies it, and `"PEKFRA LH"` round it, 1,150 km longer. Where an airline goes another way and too little is known of that, its entry is `null`.
+
 Judged on 33 routes by flights of other days than those it was made from: where somebody heard them, its heading is 9 degrees off theirs on average, a great circle's 20. The difference is made by the routes that go round Russia: 4 degrees against 39 from Hong Kong to London. Where a gap is longer than 1,000 km it knows little more than a great circle does. Routes with a gap over six tenths of their length are left out: most across the Pacific.
 
 ## How far to trust it
@@ -77,7 +79,7 @@ Beside a commercial source, half of the times agree within 0.4 minutes, nine in 
 - Nobody hears an aircraft over an ocean, and few do over mainland China, Africa and parts of South-East Asia. Such a flight has one end, a gap in its path, or is not here. How much is heard where is in [HOW.md](../HOW.md#finding-one-flight-among-all-of-them).
 - A day is UTC's. A flight over midnight is two rows, one in each file; `find.py` puts them together.
 - One day is missing from the archive itself: 6 May 2026.
-- In 2019 to 2021 the wheels are reckoned from where a flight was first and last heard. Beside known times, 11 of 11 departures agree within a minute, and 10 of 12 landings within two.
+- In 2019 to 2021 the wheels are reckoned from where a flight was first and last heard. Beside known times, 11 of 12 departures agree within a minute and one is 34 minutes off; all of 12 landings agree within two.
 
 ## Licence
 

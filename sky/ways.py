@@ -17,7 +17,9 @@ way    [longitude, latitude, share], the first at the airport it leaves and the 
        at the one it reaches. share: how much of its time in the air is over, in
        thousandths. Between two points it flies a great circle, nowhere more than
        some 15 km from where it was heard.
-routes how many there are in ways: fewer, and the file did not come whole.
+       "PEKFRA LH" is how one airline flies it that goes another way than most, and null
+       where it does and too little is known of it: then the others' way is not its own.
+routes how many entries there are in ways: fewer, and the file did not come whole.
 distance  its length in kilometres.
 apart  how far apart the days are, in kilometres: of each other day the greatest
        distance from this way, and of those the middle one.
@@ -44,6 +46,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import find  # noqa: E402
+import times  # noqa: E402
 
 LONG, DAYS, MOST, HOLE, SAME = 3000, 28, 6, 20 * 60, 500
 
@@ -198,46 +201,95 @@ def filled(way, others):
             done.add(hole[0])
 
 
-def usual(flights, parts, rnd):
-    """The way of one route, or why there is none."""
-    by_day = collections.defaultdict(list)
-    for flight in flights:
-        by_day[flight["at"][0][0]].append(flight)
-    days, whole = rnd.sample(sorted(by_day), len(by_day)), []
-    while True:
-        for day in days[:MOST]:
-            try:
-                way = track(rnd.choice(by_day[day]), parts)
-            except (OSError, ValueError, KeyError, EOFError):
-                continue
-            if len(way) > 20:
-                whole.append(way)
-        days = days[MOST:]
-        if len(whole) < 3:
-            if days:
-                continue
-            return "heard on fewer than three days"
-        lines = [line_of(way) for way in whole]
-        apart = [[0.0] * len(lines) for _ in lines]
-        for i, j in itertools.combinations(range(len(lines)), 2):
-            apart[i][j] = apart[j][i] = between(lines[i], lines[j])
-        middle = [statistics.median(row[:i] + row[i + 1:]) for i, row in enumerate(apart)]
-        # Of two as good the one with less unheard.
-        best = min(range(len(whole)), key=lambda i: middle[i] + sum(hole[2] for hole in unheard(whole[i])) / 10)
-        way = filled(whole[best], [other for i, (other, away) in enumerate(zip(whole, apart[best])) if i != best and away < SAME])
-        widest = max((hole[2] for hole in unheard(way)), default=0)
-        # More days are read where these leave much unheard, and only there.
-        if widest < 1000 or not days or len(whole) >= 3 * MOST:
-            break
-    if widest > 0.6 * sum(km(xyz(*a[1]), xyz(*b[1])) for a, b in zip(way, way[1:])):
-        return "mostly unheard"
-    holes, line, way = unheard(way), line_of(way), fewer(way, 15, 24)
+def airline(flight):
+    """The airline a ticket names, or the callsign's letters where none sells tickets under it."""
+    return times.CARRIERS.get(flight["call"][:3], flight["call"][:3])
+
+
+def read(flights, parts, rnd, days):
+    """One flight of each of those days, where its way can be had: whose it was, and the way."""
+    for day in days:
+        flight = rnd.choice([flight for flight in flights if flight["at"][0][0] == day])
+        try:
+            way = track(flight, parts)
+        except (OSError, ValueError, KeyError, EOFError):
+            continue
+        if len(way) > 20:
+            yield airline(flight), way
+
+
+def days_of(flights, rnd):
+    days = sorted({flight["at"][0][0] for flight in flights})
+    return rnd.sample(days, len(days))
+
+
+def shape(ways):
+    """One way for all of them: the one the others are closest to, its holes filled. Three ways at least."""
+    lines = [line_of(way) for way in ways]
+    apart = [[0.0] * len(lines) for _ in lines]
+    for i, j in itertools.combinations(range(len(lines)), 2):
+        apart[i][j] = apart[j][i] = between(lines[i], lines[j])
+    middle = [statistics.median(row[:i] + row[i + 1:]) for i, row in enumerate(apart)]
+    # Of two as good the one with less unheard.
+    best = min(range(len(ways)), key=lambda i: middle[i] + sum(hole[2] for hole in unheard(ways[i])) / 10)
+    return filled(ways[best], [other for i, (other, away) in enumerate(zip(ways, apart[best])) if i != best and away < SAME])
+
+
+def widest(way):
+    return max((hole[2] for hole in unheard(way)), default=0)
+
+
+def told(way, ways):
+    """What the file says of a way, and of how the others lie to it. None: too much of it is guessed."""
+    line, holes, short = line_of(way), unheard(way), fewer(way, 15, 24)
+    long = sum(km(xyz(*a[1]), xyz(*b[1])) for a, b in zip(short, short[1:]))
+    if widest(way) > 0.6 * long:
+        return None
+    away = sorted(between(line, line_of(other)) for other in ways)
     def share(at):
         return round(at / way[-1][0] * 1000)
-    away = [0 if i == best else between(line, other) for i, other in enumerate(lines)]
-    return {"days": len(whole), "same": sum(far < SAME for far in away), "apart": round(statistics.median(away[:best] + away[best + 1:])),
-            "distance": round(sum(km(xyz(*a[1]), xyz(*b[1])) for a, b in zip(way, way[1:]))),
-            "gaps": [[share(a), share(b), round(wide)] for a, b, wide in holes], "way": [[round(lng, 2), round(lat, 2), share(at)] for at, (lng, lat) in way]}
+    # The nearest of them is the one it was made from.
+    return {"days": len(ways), "same": sum(far < SAME for far in away), "apart": round(statistics.median(away[1:])), "distance": round(long),
+            "gaps": [[share(a), share(b), round(wide)] for a, b, wide in holes], "way": [[round(lng, 2), round(lat, 2), share(at)] for at, (lng, lat) in short]}
+
+
+def usual(flights, parts, rnd):
+    """The ways of one route: under "" the one most fly, under an airline's code its own, or None where it flies another
+    and too little is known of that. Empty where there is nothing to tell."""
+    days, ways = days_of(flights, rnd), []
+    while True:
+        ways += read(flights, parts, rnd, days[:MOST])
+        days = days[MOST:]
+        if len(ways) >= 3:
+            way = shape([way for _, way in ways])
+            # More days are read where these leave much unheard, and only there.
+            if widest(way) < 1000 or len(ways) >= 3 * MOST:
+                break
+        if not days:
+            break
+    if len(ways) < 3 or not told(way, [way for _, way in ways]):
+        return {}
+    by = collections.defaultdict(list)
+    for flight in flights:
+        by[airline(flight)].append(flight)
+    line, others = line_of(way), {}
+    for name, own in by.items() if len(by) > 1 else ():
+        mine, days = [way for whose, way in ways if whose == name], days_of(own, rnd)
+        def elsewhere():
+            return 2 * sum(between(line, line_of(way)) >= SAME for way in mine) > len(mine)
+        if len(mine) < 2:
+            mine = [way for _, way in read(own, parts, rnd, days[:2])]
+        if mine and elsewhere():
+            # Another way, as it seems: then by more of its days.
+            if len(mine) < MOST:
+                mine = [way for _, way in read(own, parts, rnd, days[:MOST])] or mine
+            if elsewhere():
+                others[name] = told(shape(mine), mine) if len(mine) >= 3 else None
+    if others:
+        rest = [way for whose, way in ways if whose not in others]
+        if len(rest) >= 3:
+            ways, way = [("", way) for way in rest], shape(rest)
+    return {"": told(way, [way for _, way in ways]), **others}
 
 
 def main():
@@ -249,8 +301,8 @@ def main():
     print(f"{len(parts)} days, {len(long)} long routes, the {len(chosen)} most flown", flush=True)
     with concurrent.futures.ThreadPoolExecutor(12) as pool:
         found = dict(zip(chosen, pool.map(lambda route: usual(long[route], parts, random.Random("".join(route))), chosen)))
-    ways = {"".join(route): way for route, way in sorted(found.items()) if isinstance(way, dict)}
-    print(len(ways), "ways;", collections.Counter(why for why in found.values() if isinstance(why, str)))
+    ways = {"".join(route) + (name and f" {name}"): way for route, told_of in sorted(found.items()) if told_of.get("") for name, way in sorted(told_of.items()) if name in ("", *times.AIRLINES)}
+    print(len(ways), "ways;", sum(bool(told_of.get("")) for told_of in found.values()), "routes,", sum(len(told_of) > 1 for told_of in found.values()), "with an airline that goes another way")
     with open(path, "wb") as out:
         out.write(gzip.compress(json.dumps({"asOf": max(parts), "from": min(parts), "routes": len(ways), "ways": ways}, separators=(",", ":")).encode(), 9, mtime=0))
     # Where the archive could not be read, last week's stay.

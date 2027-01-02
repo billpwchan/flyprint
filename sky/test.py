@@ -4,6 +4,7 @@ import datetime
 import http.server
 import importlib.util
 import io
+import itertools
 import json
 import math
 import os
@@ -201,6 +202,8 @@ class Ways(unittest.TestCase):
     # From Hong Kong to London by way of the Caspian, a fix every two minutes at 250 m/s.
     BY = [(113.9, 22.3), (77.0, 43.7), (51.6, 42.0), (26.0, 44.9), (-0.5, 51.5)]
 
+    POLE = [BY[0], (150.0, 62.0), (-150.0, 72.0), (-20.0, 66.0), BY[-1]]
+
     def flight(self, by, *holes):
         way, at = [(0, by[0])], 0
         for a, b in zip(by, by[1:]):
@@ -213,8 +216,8 @@ class Ways(unittest.TestCase):
                 way.append((at, (math.degrees(math.atan2(p[1], p[0])), math.degrees(math.asin(p[2])))))
         return [fix for fix in way if not any(a * at < fix[0] < b * at for a, b in holes)]
 
-    def told(self, ways):
-        flights, held = [{"at": [(f"2026-03-{day:02}", 0, 1)], "way": way} for day, way in enumerate(ways, 1)], ways_py.track
+    def told(self, ways, calls=()):
+        flights, held = [{"at": [(f"2026-03-{day:02}", 0, 1)], "way": way, "call": call} for day, (way, call) in enumerate(itertools.zip_longest(ways, calls, fillvalue="CCA931"), 1)], ways_py.track
         ways_py.track = lambda flight, parts: flight["way"]
         try:
             return ways_py.usual(flights, {}, random.Random(1))
@@ -223,7 +226,7 @@ class Ways(unittest.TestCase):
 
     def test_holes_are_filled(self):
         # Nobody was heard all the way; between them nothing is missing but what none of them has.
-        told = self.told([self.flight(self.BY, (0.1, 0.5)), self.flight(self.BY, (0.4, 0.8)), self.flight(self.BY, (0.05, 0.2), (0.4, 0.5))])
+        told = self.told([self.flight(self.BY, (0.1, 0.5)), self.flight(self.BY, (0.4, 0.8)), self.flight(self.BY, (0.05, 0.2), (0.4, 0.5))])[""]
         self.assertEqual((told["days"], told["same"]), (3, 3))
         self.assertAlmostEqual(told["distance"], sum(ways_py.km(ways_py.xyz(*a), ways_py.xyz(*b)) for a, b in zip(self.BY, self.BY[1:])), delta=60)
         self.assertEqual([(round(a, -1), round(b, -1)) for a, b, _ in told["gaps"]], [(400, 500)])
@@ -234,14 +237,21 @@ class Ways(unittest.TestCase):
 
     def test_two_ways(self):
         # Two days over the pole are not the same way, and the one most flew is told.
-        pole = [self.BY[0], (150.0, 62.0), (-150.0, 72.0), (-20.0, 66.0), self.BY[-1]]
-        told = self.told([self.flight(self.BY)] * 3 + [self.flight(pole)] * 2)
+        told = self.told([self.flight(self.BY)] * 3 + [self.flight(self.POLE)] * 2)[""]
         self.assertEqual((told["days"], told["same"], told["gaps"]), (5, 3, []))
         self.assertLess(max(lat for _, lat, _ in told["way"]), 55)
 
     def test_nobody_knows(self):
-        self.assertIsInstance(self.told([self.flight(self.BY, (0.1, 0.9))] * 4), str)
-        self.assertIsInstance(self.told([self.flight(self.BY)] * 2), str)
+        self.assertEqual(self.told([self.flight(self.BY, (0.1, 0.9))] * 4), {})
+        self.assertEqual(self.told([self.flight(self.BY)] * 2), {})
+
+    def test_an_airline_of_its_own(self):
+        # Lufthansa's freighters fly as GEC and are its own; one day of another airline is too little to tell its way.
+        ways = [self.flight(self.BY)] * 5 + [self.flight(self.POLE)] * 4
+        told = self.told(ways, ["CCA931"] * 5 + ["DLH723", "GEC8401", "DLH723", "BAW38"])
+        self.assertEqual((sorted(told), told["BA"]), (["", "BA", "LH"], None))
+        self.assertEqual([(told[name]["days"], told[name]["same"]) for name in ("", "LH")], [(5, 5), (3, 3)])
+        self.assertGreater(max(lat for _, lat, _ in told["LH"]["way"]), 65)
 
 
 class Usual(unittest.TestCase):
