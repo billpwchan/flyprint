@@ -244,6 +244,14 @@ class Ways(unittest.TestCase):
         self.assertLess(max(lat for _, lat, _ in told["way"]), 56)
         self.assertEqual(len(told["gaps"]), 1)
 
+    def test_one_that_goes_nearly_straight_is_believed(self):
+        # Of eight over a land where hardly anybody listens one was heard, a little off the straight line.
+        ends = (113.9, 22.3), (44.9, 41.7)
+        quiet, heard = self.flight(ends, (0.1, 0.9)), self.flight([ends[0], (78.0, 43.5), ends[1]], (0.1, 0.45), (0.6, 0.9))
+        told = self.told([quiet] * 7 + [heard])[""]
+        self.assertEqual(len(told["gaps"]), 2)
+        self.assertLess(min(ways_py.km(ways_py.xyz(78.0, 43.5), ways_py.xyz(lng, lat)) for lng, lat, _ in told["way"]), 100)
+
     def test_a_leap_back_is_no_way(self):
         # Over the Gulf the fixes of one that was jammed lie behind it.
         way = [(at * 600, (float(lng), 25.0)) for at, lng in enumerate(range(40, 70))]

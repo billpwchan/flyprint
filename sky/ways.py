@@ -184,15 +184,17 @@ def pieces(a, b, others):
 
 
 def usual_there(piece, a, b, others):
-    """Whether it may stand for all. Over an ocean those are heard who came by a receiver, such as the one that went by
-    way of Iceland: what lies off the straight line has to be where a good part of the others were heard too. And a
-    piece of another way, set into this one, goes there and back: a hole is not crossed by a detour."""
+    """Whether it may stand for all. Where few are heard, as over Kazakhstan, one that goes nearly straight is believed.
+    One that goes round is not, unless a good part of the others were heard there too: over an ocean those are heard
+    who came by a receiver, such as the two of fourteen by way of Iceland. And no hole is crossed by a detour: a piece
+    of another way, set into this one, goes there and back."""
     start, end = xyz(*a[1]), xyz(*b[1])
     line = [start, *(xyz(*point) for _, point in piece), end]
-    if sum(km(p, q) for p, q in zip(line, line[1:])) > 1.15 * km(start, end) + 30:
+    long, wide = sum(km(p, q) for p, q in zip(line, line[1:])), km(start, end)
+    if long > 1.15 * wide + 30:
         return False
     off, far = max((aside(p, start, end), p) for p in line[1:-1])
-    return off < 200 or sum(any(km(far, p) < 150 for p in line) for _, line, _ in others) >= max(2, len(others) / 4)
+    return off < 200 or long < 1.05 * wide or sum(any(km(far, p) < 150 for p in line) for _, line, _ in others) >= max(2, len(others) / 4)
 
 
 def filled(way, others):
@@ -333,8 +335,8 @@ def main():
     long = {route: flights for route, flights in routes.items() if all(code in find.AIRPORTS for code in route) and km(*(xyz(*find.AIRPORTS[code][:2]) for code in route)) >= LONG}
     chosen = sorted(long, key=lambda route: (-len(long[route]), route))[:most]
     print(f"{len(parts)} days, {len(long)} long routes, the {len(chosen)} most flown", flush=True)
-    with concurrent.futures.ThreadPoolExecutor(12) as pool:
-        found = dict(zip(chosen, pool.map(lambda route: usual(long[route], parts, random.Random("".join(route))), chosen)))
+    with concurrent.futures.ProcessPoolExecutor(2 * (os.cpu_count() or 2)) as pool:
+        found = dict(zip(chosen, pool.map(usual, [long[route] for route in chosen], itertools.repeat(parts), [random.Random("".join(route)) for route in chosen], chunksize=8)))
     ways = {"".join(route) + (name and f" {name}"): way for route, told_of in sorted(found.items()) if told_of.get("") for name, way in sorted(told_of.items()) if name in ("", *times.AIRLINES)}
     print(len(ways), "ways;", sum(bool(told_of.get("")) for told_of in found.values()), "routes,", sum(len(told_of) > 1 for told_of in found.values()), "with an airline that goes another way")
     with open(path, "wb") as out:
