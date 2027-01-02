@@ -1,6 +1,6 @@
 # Which side Mount Fuji is on
 
-[`side.json`](side.json): for 87 directions in and out of Tokyo and Osaka, which window has the mountain, for how many minutes, and how near it is. Measured on 5,673 flights that were flown in 2026, not reckoned from a map.
+[`side.json`](side.json): for 87 directions in and out of Tokyo and Osaka, which window has the mountain, for how many minutes, and how near it is. Measured on 5,673 flights that were flown, not reckoned from a map: every tenth day of 2026, up to two flights a day in each direction. 2,849 of them are on the 42 directions between Tokyo and the rest of East Asia, South-East Asia and Japan that were measured first.
 
 - `answer` is `left` or `right` where 90 flights of 100 had it there, `mostly …` from 70, `either` below. `null`: it was seldom within 150 km, and `why_no_side` says so.
 - Clouds, haze and night are not in it: it tells where the mountain stood, not whether it showed.
