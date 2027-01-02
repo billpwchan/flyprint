@@ -7,14 +7,22 @@ words of their own: "B737-823 PASSENGER", "SUPER 80", "CE-208B".
 
     python3 fleet.py inventory.zip [days heard, as day.py writes them]
 
-writes fleet.json: { "B738": "N101AA N102AA:1999 …" }, under the letters the world of aviation uses for a type, with the
-year the aircraft first flew under it where that is after 1995, and both years where the registration stood for more
-than one: "N101AA:2006-2011". Beside what was heard of 15,000 of them since 2023 the words are right 993 times of a
-thousand. The inventory is had by hand, once
+writes fleet.json: { types: { "B738": "N101AA N102AA:1999 …" }, called }, under the letters the world of
+aviation uses for a type, with the year the aircraft first flew under it where that is after 1995, and both years where
+the registration stood for more than one: "N101AA:2006-2011". Beside what was heard of 15,000 of them since 2023 the
+words are right 993 times of a thousand.
+
+Two airlines did not always report a registration. Southwest left the letters off, N683 for N683SW. American gave what
+was painted on the nose with its own letters behind it: N403AA is the MD-80 403, registered N403A, N4XEAA is one of
+TWA's old ones. What looks like a registration there can be another aircraft's: N783AA was an A321, and is a 777's name.
+`called` holds the numbers that stand for one aircraft in the airline's own lists, with the years it was there:
+{ "AA": { "403": "N403A:1982-2017" }, "WN": { "683": "N683SW:1985-2011" } }; for the rest of American's the nose tells
+the type at most (registered). The inventory is had by hand, once
 a year at most, from transtats.bts.gov (Air Carrier Financial, Schedule B-43 Inventory, all years, zipped).
 """
 import collections
 import csv
+import datetime
 import gzip
 import io
 import json
@@ -90,6 +98,63 @@ def aircraft(rows, heard):
     return known
 
 
+# What can be a registration of the United States at all.
+VALID = re.compile(r"N[1-9](\d{0,4}|\d{0,3}[A-Z]|\d{0,2}[A-Z]{2})")
+
+
+# American's noses. Where there are digits only, and the aircraft is of these types, they are the last three of its
+# registration, and every number of a row is taken; the others have two letters, and those tell the type. Counted beside
+# its lists: 77 with a 3 and 77 of the 737-800 in 2006, 20 with 7L and 20 of the 777-300 in 2017.
+DIGITS = {"0": ("A306", "A319"), "2": ("MD80",), "3": ("B762", "B763"), "4": ("MD80",), "5": ("MD80",), "6": ("B752",)}
+LETTERS = [("2", "F100"), ("3R", "B38M"), ("3", "B738"), ("4", "MD80"), ("5", "B752"), ("7L", "B77W"), ("7", "B772"), ("8A", "B788"), ("8L", "B789")]
+# US Airways' aircraft got such numbers too in this month, and some numbers two aircraft; and since this one they are registrations.
+JOINED, TRUE = datetime.date(2016, 10, 1), datetime.date(2018, 1, 1)
+
+
+def nicknames(rows, known):
+    """{ airline: { what it says: "the registration it means:first year-last year …" } }. known: what aircraft() found."""
+    years = {"AA": collections.defaultdict(set), "WN": collections.defaultdict(set)}
+    for row in rows:
+        airline, tail = row["CARRIER"].strip(), bare(row["TAIL_NUMBER"])
+        if airline in years and VALID.fullmatch(tail) and tail[-1].isalpha():
+            years[airline][tail].add(int(row["YEAR"]))
+    called = {}
+    for airline, tails in years.items():
+        meant = collections.defaultdict(list)
+        for tail, seen in sorted(tails.items()):
+            kinds, digits = [kind for kind, _, _ in known.get(tail, [])], re.sub(r"\D", "", tail)
+            if airline == "AA":
+                digits = digits[-3:]
+                # TWA's MD-80s, N9403W and N948TW, came with letters on the nose.
+                if "MD80" in kinds and re.fullmatch(r"N9\d{3}[A-Z]|N\d+TW", tail) or not any(kind in DIGITS.get(digits[:1], ()) for kind in kinds):
+                    continue
+            # Who stands on the first list had been there before; the others came in the year before they were listed.
+            since = min((first for _, first, _ in known.get(tail, [])), default=2006) if min(seen) == 2006 else min(seen) - 1
+            meant[digits].append(f"{tail}:{since}-{max(seen) + 1}")
+        called[airline] = {said: " ".join(all) for said, all in sorted(meant.items())}
+    return called
+
+
+def registered(fleet):
+    """Out of fleet.json, a question: the registration an airline meant by what it reported on a day, and the type; "" for what cannot be known."""
+    kind = typed(fleet["types"])
+    called = {airline: {said: [(tail, *map(int, years.split("-"))) for tail, years in (one.split(":") for one in all.split())] for said, all in names.items()} for airline, names in fleet["called"].items()}
+
+    def meant(airline, said, day):
+        tail = bare(said)
+        tail = tail if tail.startswith("N") or not tail else "N" + tail
+        nose = tail[1:-2] if airline == "AA" and day < TRUE and re.fullmatch(r"N\w{3}AA", tail) else ""
+        if nose and not nose.isdigit():
+            return "", next((its for first, its in LETTERS if nose.startswith(first)), "")
+        if nose or airline == "WN" and tail[1:].isdigit():
+            there = [one for one, since, last in called[airline].get(nose or tail[1:], ()) if since <= day.year <= last]
+            one = there[0] if len(there) == 1 and not (nose and day >= JOINED) else ""
+            # Southwest's own lists had them without letters too, with the type.
+            return one, kind(one or ("" if nose else tail), day.year)
+        return (tail, kind(tail, day.year)) if VALID.fullmatch(tail) else ("", "")
+    return meant
+
+
 def typed(types):
     """Out of fleet.json, a question: which type flew under a registration in a year, "" where nobody knows."""
     spans = collections.defaultdict(list)
@@ -121,7 +186,9 @@ def main():
         for kind, first, last in spans:
             types[kind].append(f"{tail}:{first}-{last}" if len(spans) > 1 else f"{tail}:{first}" if first > 1995 else tail)
     with open(os.path.join(HERE, "fleet.json"), "w", encoding="utf8") as out:
-        out.write("{\n" + ",\n".join(f'"{kind}": "{" ".join(tails)}"' for kind, tails in sorted(types.items())) + "\n}\n")
+        names = ",\n".join(f'"{airline}": {json.dumps(all, separators=(",", ":"))}' for airline, all in nicknames(rows, known).items())
+        kinds = ",\n".join(f'"{kind}": "{" ".join(tails)}"' for kind, tails in sorted(types.items()))
+        out.write(f'{{"called": {{\n{names}\n}},\n"types": {{\n{kinds}\n}}}}\n')
     print(f"{len(known)} registrations, {len(types)} types, {len(heard)} heard")
     return rows, heard
 

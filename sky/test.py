@@ -1,4 +1,5 @@
 """python3 sky/test.py: made-up aircraft, nothing fetched from anywhere but this machine."""
+import collections
 import contextlib
 import datetime
 import gzip
@@ -16,6 +17,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Under its own name, for its workers look what they are given up by it.
@@ -319,7 +321,7 @@ class Records(unittest.TestCase):
         (day, origin, row), = self.told()
         # Ten to midnight in Florida is ten to four in the morning, UTC; the airport is under the code it has now.
         self.assertEqual((day, origin), (datetime.date(2016, 7, 3), "DJT"))
-        self.assertEqual(row, ["UA1741", "DEN", 1670, 1920, 1690, 1702, 1924, 1930, "N76515", "", "", "", records_py.TYPE("N76515", 2016)])
+        self.assertEqual(row, ["UA1741", "DEN", 1670, 1920, 1690, 1702, 1924, 1930, "N76515", "", "", "", "B738"])
         self.assertEqual(self.told(sold=True)[0][2][9], "OO4011")
 
     def test_american_otherwise(self):
@@ -376,6 +378,42 @@ class Records(unittest.TestCase):
         self.assertEqual(known, {"N1AA": [["MD80", 1990, 2010], ["B38M", 2019, 2019]], "N2BB": [["A20N", 2023, 2023]]})
         ask = fleet.typed({"MD80": "N1AA:1990-2010 N3CC", "B38M": "N1AA:2019-2019", "A20N": "N2BB:2023"})
         self.assertEqual([ask("N1AA", 2003), ask("N1AA", 2019), ask("N1AA", 2015), ask("N2BB", 2003), ask("N2BB", 2026), ask("N3CC", 1999), ask("N9", 2000)], ["MD80", "B38M", "", "", "A20N", "MD80", ""])
+
+    def test_what_was_meant(self):
+        fleet = records_py.fleet
+        row = lambda airline, tail, model, *years: [{"CARRIER": airline, "TAIL_NUMBER": tail, "MODEL": model, "SERIAL_NUMBER": tail, "MANUFACTURE_YEAR": str(years[0]), "YEAR": str(year)} for year in years[1:]]
+        rows = [*row("AA", "N403A", "MD-82", 1982, 2006, 2016), *row("AA", "N9403W", "MD-83", 1997, 2006, 2016), *row("AA", "N7519A", "MD-82", 1990, 2006), *row("AA", "N421AA", "MD-82", 1983, 2006, 2010), *row("AA", "N421AN", "A321-253NX", 2019, 2020),
+                *row("AA", "N783AN", "777-223", 2001, 2006, 2025), *row("AA", "N345AN", "767-323", 1992, 2006, 2016), *row("WN", "N683SW", "737-3G7", 1987, 2006, 2011), *row("WN", "N683", "737-3G7", 1987, 2007), *row("DL", "N3752", "737-832", 2001, 2006)]
+        known = fleet.aircraft(rows, {})
+        types = collections.defaultdict(list)
+        for tail, spans in known.items():
+            for kind, first, last in spans:
+                types[kind].append(f"{tail}:{first}-{last}")
+        meant = fleet.registered({"called": fleet.nicknames(rows, known), "types": {kind: " ".join(tails) for kind, tails in types.items()}})
+        early, joined, late = datetime.date(2006, 7, 3), datetime.date(2016, 10, 1), datetime.date(2019, 6, 1)
+        for airline, said, day, it in [
+            ("AA", "N403AA", early, ("N403A", "MD80")), ("AA", "N519AA", early, ("N7519A", "MD80")), ("AA", "N421AA", early, ("N421AA", "MD80")), ("AA", "N345AA", early, ("N345AN", "B763")),
+            # An A321 on the nose, a 777 on paper; two fleets with one number; TWA's old ones and the 737s, with letters.
+            ("AA", "N783AA", datetime.date(2016, 7, 3), ("", "")), ("AA", "N403AA", joined, ("", "")), ("AA", "N4XEAA", early, ("", "MD80")), ("AA", "N3DLAA", joined, ("", "B738")), ("AA", "N7LAAA", joined, ("", "B77W")),
+            ("AA", "N783AN", late, ("N783AN", "B772")), ("AA", "N421AN", datetime.date(2020, 1, 1), ("N421AN", "A21N")),
+            ("WN", "N683", early, ("N683SW", "B733")), ("WN", "N8885", early, ("", "")), ("DL", "N3752", early, ("N3752", "B738")), ("G4", "190NV", late, ("N190NV", "")), ("B6", "NJB", early, ("", "")), ("OO", "", early, ("", "")), ("UA", "N-76515", late, ("N76515", "")),
+        ]:
+            self.assertEqual(meant(airline, said, day), it, (airline, said, day))
+
+    def test_two_places_at_once(self):
+        row = lambda off, on, tail: ["OO1", "DEN", off, on, off, off, on, on, tail, "", "", "", "CRJ2"]
+        flights = {"SLC": {1: [row(600, 690, "N1SW"), row(1430, 1500, "N2SW"), row(None, None, "N1SW")]}, "LAX": {1: [row(650, 720, "N1SW"), row(700, 800, "N1SW"), row(800, 900, "N1SW")], 2: [row(50, 100, "N2SW"), row(200, 300, "N2SW")]}}
+        self.assertEqual(records_py.apart(flights), 5)
+        left = {place: {day: [(one[8], one[12]) for one in rows] for day, rows in days.items()} for place, days in flights.items()}
+        kept, lost = lambda tail: (tail, "CRJ2"), ("", "")
+        self.assertEqual(left, {"SLC": {1: [lost, lost, kept("N1SW")]}, "LAX": {1: [lost, lost, kept("N1SW")], 2: [lost, kept("N2SW")]}})
+
+    def test_the_nineties(self):
+        said = {"FL_DATE": "7/1/1995 12:00:00 AM", "OP_UNIQUE_CARRIER": "AA", "OP_CARRIER": "AA", "TAIL_NUM": "N3AAAA", "OP_CARRIER_FL_NUM": "1522", "ORIGIN": "MIA", "DEST": "ORD", "CRS_DEP_TIME": "0730", "DEP_TIME": "0731", "DEP_DELAY": "1.00", "TAXI_OUT": "32.00", "TAXI_IN": "8.00", "CANCELLED": "0.00", "DIVERTED": "0.00", "CRS_ELAPSED_TIME": "181.00", "ACTUAL_ELAPSED_TIME": "188.00", "AIR_TIME": "148.00"}
+        with tempfile.TemporaryDirectory() as folder:
+            with zipfile.ZipFile(os.path.join(folder, "us-1995-07.zip"), "w") as packed:
+                packed.writestr("T_ONTIME_REPORTING.csv", ",".join(said) + "\n" + ",".join(f'"{one}"' for one in said.values()) + "\n")
+            self.assertEqual(list(records_py.states("1995-07", folder)), [(datetime.date(1995, 7, 1), "MIA", ["AA1522", "ORD", 690, 871, 691, 723, 871, 879, "", "", "", "", "B738"])])
 
     def test_due(self):
         today, every = datetime.date(2027, 1, 2), records_py.due(10_000, set(), datetime.date(2027, 1, 2))

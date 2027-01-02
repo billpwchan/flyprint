@@ -11,6 +11,9 @@ on:
       most:
         description: How many months at most, the latest first
         default: "1000"
+      again:
+        description: A country whose months are all made again, us or br
+        default: ""
 
 permissions:
   contents: read
@@ -35,9 +38,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           MOST: ${{ inputs.most || '1000' }}
+          AGAIN: ${{ inputs.again || 'none' }}
         run: |
           gh release view sky/records >/dev/null 2>&1 || gh release create sky/records --latest=false --title "Flights on record" --notes "Data, not a version of the app: every flight that the United States (since 1987) and Brazil (since 2000) publish, a file a month. [What is in it, and from whom](https://github.com/$GH_REPO/blob/main/sky/README.md#flights-on-record)."
-          gh release view sky/records --json assets --jq '.assets[].name' | python3 sky/records.py due "$MOST" >> "$GITHUB_OUTPUT"
+          gh release view sky/records --json assets --jq '.assets[].name' | sed "/^$AGAIN-/d" | python3 sky/records.py due "$MOST" >> "$GITHUB_OUTPUT"
 
   months:
     needs: due

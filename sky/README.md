@@ -57,7 +57,9 @@ https://github.com/billpwchan/flyprint/releases/download/sky/records/us-2016-07.
 | `us` | October 1987 | domestic, of the larger airlines; since 2018 under the number on the ticket too | plan, gates, called off, diverted and to where; wheels, registration and type since 1995 |
 | `br` | January 2000 | within, to and from Brazil | plan, gates, called off; until 2009 and in 2016 and 2017 most are without when they really went |
 
-An airport's flights of one day are one piece of the file, so looking one up costs two small reads. What a row holds stands at the top of the script. The type is looked up by the registration in the airlines' own yearly lists ([`fleet.py`](fleet.py), 2006 to 2025): 91 flights of a hundred have one in July 2016, 67 in January 2003; of aircraft gone before 2006 nobody has an open list. New months come every Wednesday, as they are published: six to eight weeks after the month is over.
+An airport's flights of one day are one piece of the file, so looking one up costs two small reads. What a row holds stands at the top of the script. The type is looked up by the registration in the airlines' own yearly lists ([`fleet.py`](fleet.py), 2006 to 2025): 98 flights of a hundred have one in July 2016, 75 in January 2003, 51 in July 1995; of aircraft gone before 2006 nobody has an open list.
+
+What an airline reported as a registration is not always one. Until 2017 American wrote the number on the nose: N783AA was an A321 that flew New York to Los Angeles, and is the name of a 777. Where the number leads to one aircraft, that is what you find; else no registration, and the type if the nose tells it. Where an airline put one aircraft in two places at once, as SkyWest did with many in 2003, neither flight keeps it. New months come every Wednesday, as they are published: six to eight weeks after the month is over.
 
 Beside what the receivers heard on 14 October 2026: of 19,713 American flights flown, 18,743 were heard leaving that airport within the hour with the same registration; nine in ten take-offs agree within 0.7 minutes and nine in ten landings within 1.0.
 

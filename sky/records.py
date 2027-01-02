@@ -26,8 +26,9 @@ A block is what left one airport on one day, by its own calendar. Its rows:
 
 number is the airline's two letters and the digits, or its three where it never had two. The six times are minutes after 00:00 UTC of that date, null where nobody wrote them down. out and in are at the
 gate, off and on are the wheels. fate: "" flown, or nobody said otherwise, "C" called off, "D" diverted; then `came down at` is where, unless it
-got where it was going after all. `flown as` is the number of whoever flew it, where that is another airline. type is
-looked up by the registration (fleet.py).
+got where it was going after all. `flown as` is the number of whoever flew it, where that is another airline. tail and
+type are what fleet.py makes of the registration reported: American wrote the number on the nose until 2017, and where
+that does not tell which aircraft it was, tail is "".
 The block of a day under `numbers` tells where a number went: { "UA1741": "ABQDEN DENSFO" }.
 airlines: whose numbers there are in it. feeders: airlines that fly for others, and whose passengers hold a ticket with the same digits under another name.
 Before 2018 nobody wrote down whose.
@@ -39,14 +40,17 @@ import collections
 import csv
 import datetime
 import gzip
+import http.cookiejar
 import io
 import json
 import os
+import re
 import struct
 import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from zoneinfo import ZoneInfo
@@ -61,7 +65,7 @@ with open(os.path.join(HERE, "codes.json"), encoding="utf8") as codes, open(os.p
 ZONES = {code: zone for zone, all in CODES["zones"].items() for code in all.split()}
 ICAO, NOW = CODES["icao"], CODES["now"]
 with open(os.path.join(HERE, "fleet.json"), encoding="utf8") as known:
-    TYPE = fleet.typed(json.load(known))
+    AIRCRAFT = fleet.registered(json.load(known))
 UTC = datetime.timezone.utc
 
 
@@ -105,8 +109,33 @@ def since(day, local, zone):
 
 # ---- The United States
 BTS = "https://transtats.bts.gov/PREZIP/On_Time_{}_{}.zip"
+# The nineties are not among those files: there the form of the same page asks the database, and names the columns otherwise.
+FORM = "https://www.transtats.bts.gov/DL_SelectFields.aspx?gnoyr_VQ=FGJ&QO_fu146_anzr=b0-gvzr"
+COLUMNS = {"FL_DATE": "FlightDate", "OP_UNIQUE_CARRIER": "Reporting_Airline", "OP_CARRIER": "IATA_CODE_Reporting_Airline", "TAIL_NUM": "Tail_Number", "OP_CARRIER_FL_NUM": "Flight_Number_Reporting_Airline", "ORIGIN": "Origin", "DEST": "Dest", "CRS_DEP_TIME": "CRSDepTime", "DEP_TIME": "DepTime", "DEP_DELAY": "DepDelay", "TAXI_OUT": "TaxiOut", "TAXI_IN": "TaxiIn", "CANCELLED": "Cancelled", "DIVERTED": "Diverted", "CRS_ELAPSED_TIME": "CRSElapsedTime", "ACTUAL_ELAPSED_TIME": "ActualElapsedTime", "AIR_TIME": "AirTime"}
 # They fly for the big airlines, under their names and numbers.
 FEEDERS = ["9E", "9L", "AX", "C5", "CP", "DH", "EM", "EV", "G7", "KS", "MQ", "OH", "OO", "PT", "QX", "RP", "RU", "XE", "XJ", "YV", "YX", "ZW"]
+
+
+def asked(year, number, whole):
+    """The month out of the bureau's database, by the form on its page."""
+    for pause in (30, 120, 600, None):
+        try:
+            browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            browser.addheaders = list(AGENT.items())
+            page = browser.open(FORM, timeout=90).read().decode("latin-1")
+            fields = {name: re.search(f'name="{name}"[^>]*value="([^"]*)"', page)[1] for name in ("__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION")}
+            fields |= {"cboGeography": "All", "cboYear": year, "cboPeriod": number, "btnDownload": "Download"} | dict.fromkeys(COLUMNS, "on")
+            answer = browser.open(FORM, urllib.parse.urlencode(fields).encode(), timeout=600).read()
+            if not zipfile.is_zipfile(io.BytesIO(answer)):
+                raise OSError("no zip came")
+            with open(whole + ".part", "wb") as out:
+                out.write(answer)
+            os.replace(whole + ".part", whole)
+            return True
+        except (OSError, TypeError):
+            if pause is None:
+                raise
+        time.sleep(pause)
 
 
 def states(month, folder):
@@ -115,11 +144,14 @@ def states(month, folder):
     # Since 2018 they tell the ticket's airline as well as who flew it.
     sold = year >= 2018
     path = os.path.join(folder, f"us-{month}.zip")
-    if not os.path.exists(path) and not fetch(BTS.format("Marketing_Carrier_On_Time_Performance_Beginning_January_2018" if sold else "Reporting_Carrier_On_Time_Performance_1987_present", f"{year}_{number}"), path):
+    if not os.path.exists(path) and not (asked(year, number, path) if 1990 <= year <= 1999 else fetch(BTS.format("Marketing_Carrier_On_Time_Performance_Beginning_January_2018" if sold else "Reporting_Carrier_On_Time_Performance_1987_present", f"{year}_{number}"), path)):
         return
     with zipfile.ZipFile(path) as packed:
         name = next(name for name in packed.namelist() if name.endswith(".csv"))
         for row in csv.DictReader(io.TextIOWrapper(packed.open(name), encoding="latin-1")):
+            if "FL_DATE" in row:
+                row = {COLUMNS.get(name, name): said for name, said in row.items()}
+                row["FlightDate"] = datetime.datetime.strptime(row["FlightDate"].split()[0], "%m/%d/%Y").date().isoformat()
             yield from state(row, sold)
 
 
@@ -151,8 +183,8 @@ def state(row, sold):
         else:
             stops = [tell(f"Div{index}Airport") for index in range(1, 6)]
             down = next((NOW.get(stop, stop) for stop in reversed(stops) if stop), "")
-    tail = tell("Tail_Number").replace("-", "").upper()
-    yield day, origin, [number, destination, plan, due, out, off, on, home, tail, operated if operated != number else "", "C" if called_off else "D" if diverted else "", down, TYPE(tail, day.year)]
+    tail, kind = AIRCRAFT(flew[0][:2], tell("Tail_Number"), day)
+    yield day, origin, [number, destination, plan, due, out, off, on, home, tail, operated if operated != number else "", "C" if called_off else "D" if diverted else "", down, kind]
 
 
 # ---- Brazil
@@ -244,6 +276,27 @@ def pack(value):
     return gzip.compress(json.dumps(value, separators=(",", ":")).encode(), 9, mtime=0)
 
 
+def apart(flights):
+    """No aircraft is in two places at once: where one is said to be, nobody knows which flight was really its, and neither keeps it. Returns how many lost theirs."""
+    flew = collections.defaultdict(list)
+    for days in flights.values():
+        for day, rows in days.items():
+            for row in rows:
+                if row[8] and row[5] is not None and row[6] is not None:
+                    flew[row[8]].append((day * 1440 + row[5], day * 1440 + row[6], row))
+    wrong = {}
+    for all in flew.values():
+        all.sort(key=lambda one: one[:2])
+        up = all[0]
+        for one in all[1:]:
+            if one[0] < up[1]:
+                wrong[id(one[2])], wrong[id(up[2])] = one[2], up[2]
+            up = max(up, one, key=lambda it: it[1])
+    for row in wrong.values():
+        row[8] = row[12] = ""
+    return len(wrong)
+
+
 def write(path, country, month, flights):
     """The file of a month, out of what left each airport on each day. Returns its size."""
     year, number = (int(part) for part in month.split("-"))
@@ -298,8 +351,9 @@ def main():
     if not count:
         print(f"{country} {month}: not there yet")
         return 3
+    wrong = apart(flights)
     size = write(os.path.join(folder, f"{country}-{month}.sky"), country, month, flights)
-    print(f"{country} {month}: {count} flights, {dict(fates)}, wheels of {wheels}, {len(flights)} airports, {size / 1e6:.1f} MB" + (f"; not known here: {dict(unknown.most_common(12))}" if unknown else ""))
+    print(f"{country} {month}: {count} flights, {dict(fates)}, wheels of {wheels}, {len(flights)} airports, {size / 1e6:.1f} MB" + (f"; in two places at once: {wrong}" if wrong else "") + (f"; not known here: {dict(unknown.most_common(12))}" if unknown else ""))
     return 0
 
 
