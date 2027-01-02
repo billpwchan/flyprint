@@ -143,6 +143,11 @@ class Month(unittest.TestCase):
         self.assertEqual(self.said(destination="")[0][4:], (None, None))
         self.assertEqual(self.said(altitude_1="9000")[0][2:4], (None, None))
 
+    def test_beside_another(self):
+        # Coming into Changi over Paya Lebar; and an airfield beside Denver that no airline flies to.
+        self.assertEqual(self.said(destination="WSSS", latitude_2="1.36", longitude_2="103.91", altitude_2="400")[0][4], "SIN")
+        self.assertEqual(self.said(destination="60CO", latitude_2="39.85", longitude_2="-104.7", altitude_2="1900")[0][4], "DEN")
+
     def test_no_flight(self):
         self.assertEqual(self.said(callsign="N123AB"), [])
         self.assertEqual(self.said(destination="VHHH", latitude_2="22.31", longitude_2="113.92"), [])

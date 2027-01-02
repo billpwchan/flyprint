@@ -44,13 +44,20 @@ def ask(url):
             time.sleep(pause)
 
 
-def end_at(lat, lng, metres, at, step):
-    """The airport beside where a flight was first or last heard, and when its wheels left it or met it."""
+with open(os.path.join(daily.HERE, "icao.json"), encoding="utf8") as codes:
+    ICAO = json.load(codes)
+
+
+def end_at(said, lat, lng, metres, at, step):
+    """The airport beside where a flight was first or last heard, and when its wheels left it or met it. said: the one
+    the list names, which it knows from the way down to it: over Paya Lebar on the way into Changi the nearest is not
+    the one. Many it names are airfields beside an airport that no airline flies to: then it is the nearest here."""
     try:
         lat, lng, metres = float(lat), float(lng), float(metres)
     except ValueError:
         return None
-    code, away = daily.near(lng, lat, 60)
+    code = ICAO.get(said)
+    code, away = (code, daily.km(lng, lat, *daily.AIRPORTS[code][:2])) if code else daily.near(lng, lat, 60)
     if not code:
         return None
     above = max(0.0, metres - daily.AIRPORTS[code][2] * daily.FEET)
@@ -66,8 +73,8 @@ def flights_in(rows):
             continue
         first, last = (datetime.datetime.fromisoformat(row[name]).timestamp() for name in ("firstseen", "lastseen"))
         # Where they found no airport at an end, the way did not go up from there or down to it.
-        start = end_at(row["latitude_1"], row["longitude_1"], row["altitude_1"], first, 1) if row["origin"] else None
-        stop = end_at(row["latitude_2"], row["longitude_2"], row["altitude_2"], last, -1) if row["destination"] else None
+        start = end_at(row["origin"], row["latitude_1"], row["longitude_1"], row["altitude_1"], first, 1) if row["origin"] else None
+        stop = end_at(row["destination"], row["latitude_2"], row["longitude_2"], row["altitude_2"], last, -1) if row["destination"] else None
         if start and stop and (start[0] == stop[0] or stop[1] - start[1] < 600):
             continue
         if start or stop:
