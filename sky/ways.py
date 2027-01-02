@@ -183,6 +183,18 @@ def pieces(a, b, others):
             yield piece
 
 
+def usual_there(piece, a, b, others):
+    """Whether it may stand for all. Over an ocean those are heard who came by a receiver, such as the one that went by
+    way of Iceland: what lies off the straight line has to be where a good part of the others were heard too. And a
+    piece of another way, set into this one, goes there and back: a hole is not crossed by a detour."""
+    start, end = xyz(*a[1]), xyz(*b[1])
+    line = [start, *(xyz(*point) for _, point in piece), end]
+    if sum(km(p, q) for p, q in zip(line, line[1:])) > 1.15 * km(start, end) + 30:
+        return False
+    off, far = max((aside(p, start, end), p) for p in line[1:-1])
+    return off < 200 or sum(any(km(far, p) < 150 for p in line) for _, line, _ in others) >= max(2, len(others) / 4)
+
+
 def filled(way, others):
     """`way`, and in its holes what was heard of the others: each time the one that leaves the least unheard."""
     others, done = [(other, [xyz(*point) for _, point in other], [at for at, _ in other]) for other in others], set()
@@ -194,7 +206,7 @@ def filled(way, others):
 
         def left(piece):
             return max((wide for *_, wide in unheard([way[i], *piece, way[i + 1]])), default=0)
-        piece = min(pieces(way[i], way[i + 1], others), key=left, default=None)
+        piece = min((piece for piece in pieces(way[i], way[i + 1], others) if usual_there(piece, way[i], way[i + 1], others)), key=left, default=None)
         if piece and left(piece) < hole[2] - 200:
             way = way[:i + 1] + piece + way[i + 1:]
         else:

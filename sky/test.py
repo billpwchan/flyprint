@@ -235,6 +235,15 @@ class Ways(unittest.TestCase):
             self.assertLess(min(ways_py.aside(ways_py.xyz(lng, lat), a, b) for a, b in zip(line, line[1:])), 20)
         self.assertEqual([share for *_, share in told["way"]], sorted(share for *_, share in told["way"]))
 
+    def test_the_odd_one_is_not_all(self):
+        # Of eight over an ocean nobody hears, one went far to the north, where somebody did.
+        ends = (-8.9, 52.7), (-73.8, 40.6)
+        north = [ends[0], (-25.0, 61.0), (-50.0, 48.0), ends[1]]
+        plain = self.flight([ends[0], (-50.0, 48.0), ends[1]], (0.1, 0.6))
+        told = self.told([plain] * 7 + [self.flight(north, (0.1, 0.25), (0.35, 0.6))])[""]
+        self.assertLess(max(lat for _, lat, _ in told["way"]), 56)
+        self.assertEqual(len(told["gaps"]), 1)
+
     def test_two_ways(self):
         # Two days over the pole are not the same way, and the one most flew is told.
         told = self.told([self.flight(self.BY)] * 3 + [self.flight(self.POLE)] * 2)[""]
