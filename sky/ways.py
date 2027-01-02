@@ -84,20 +84,22 @@ def aside(p, a, b):
 def flown(days, legs):
     """Every flight of those days heard at both ends, by route, and those heard at one. One over midnight is put
     together of its two halves. Where nobody listens at an airport, as at most of China's, the timetable says by the
-    flight's number which it was: `legs`, number → its (from, to)."""
-    parts, routes, lone, halves = {}, collections.defaultdict(list), collections.defaultdict(list), {}
+    flight's number which it was: `legs`, number → its (from, to). The rest of it may be in the next day's archive, or
+    the day's before, where that aircraft was heard on any flight."""
+    parts, routes, lone, halves, before = {}, collections.defaultdict(list), collections.defaultdict(list), {}, {}
 
-    def other_end(row):
+    def other_end(row, at):
         could = [leg for leg in legs.get(times.number(row["call"]), ()) if leg[0] == row["from"] or leg[1] == row["to"]]
         if len(could) == 1:
-            lone[could[0]].append({**row, "from": could[0][0], "to": could[0][1]})
+            lone[could[0]].append({**row, "from": could[0][0], "to": could[0][1], "at": at})
 
     for day in days:
         found = find.contents(day)
         if not found:
-            halves = {}
+            halves, before = {}, {}
             continue
         parts[day], rows = found
+        heard = {row["hex"]: row["at"] for row in rows}
         for row in rows:
             if row["off"] is None and (row["hex"], row["call"]) in halves:
                 first = halves.pop((row["hex"], row["call"]))
@@ -106,11 +108,11 @@ def flown(days, legs):
             elif row["off"] and row["on"]:
                 routes[row["from"], row["to"]].append(row)
             elif row["on"] and len(parts) > 1:
-                other_end(row)
+                other_end(row, row["at"] + before.get(row["hex"], []))
         # Those of the day before that came down nowhere.
         for row in halves.values():
-            other_end(row)
-        halves = {(row["hex"], row["call"]): row for row in rows if row["off"] and not row["on"]}
+            other_end(row, row["at"] + heard.get(row["hex"], []))
+        before, halves = heard, {(row["hex"], row["call"]): row for row in rows if row["off"] and not row["on"]}
     return parts, routes, lone
 
 
@@ -282,15 +284,17 @@ def airline(flight):
     return times.CARRIERS.get(flight["call"][:3], flight["call"][:3])
 
 
-def read(flights, parts, rnd, days):
+def read(flights, parts, rnd, days, least=20):
     """One flight of each of those days, where its way can be had: whose it was, and the way."""
     for day in days:
         flight = rnd.choice([flight for flight in flights if flight["at"][0][0] == day])
-        try:
-            way = track(flight, parts)
-        except (OSError, ValueError, KeyError, EOFError):
-            continue
-        if len(way) > 20:
+        for _ in range(2):
+            try:
+                way = track(flight, parts)
+                break
+            except (OSError, ValueError, KeyError, EOFError):
+                way = []
+        if len(way) > least:
             yield airline(flight), way
 
 
@@ -363,11 +367,12 @@ def usual(flights, lone, parts, rnd):
         def elsewhere():
             return 2 * sum(between(line, line_of(way)) >= SAME for way in mine) > len(mine)
         if len(mine) < 2:
-            mine = [way for _, way in read(own, parts, rnd, days[:2])]
+            # Ten fixes, an hour or so, are enough to see where it turns to.
+            mine = [way for _, way in itertools.islice(read(own, parts, rnd, days, 10), 2)]
         if mine and elsewhere():
             # Another way, as it seems: then by more of its days.
             if len(mine) < MOST:
-                mine = [way for _, way in read(own, parts, rnd, days[:MOST])] or mine
+                mine = [way for _, way in itertools.islice(read(own, parts, rnd, days, 10), MOST)]
             if elsewhere():
                 others[name] = told(shape(mine), mine) if len(mine) >= 3 else None
     if others:
@@ -384,7 +389,7 @@ def main():
     long = {route: [*routes[route], *lone[route]] for route in {*routes, *lone} if all(code in find.AIRPORTS for code in route) and km(*(xyz(*find.AIRPORTS[code][:2]) for code in route)) >= LONG}
     chosen = sorted((route for route in long if len(days_of(long[route])) >= 3), key=lambda route: (-len(long[route]), route))[:most]
     print(f"{len(parts)} days, {len(long)} long routes, the {len(chosen)} most flown", flush=True)
-    with concurrent.futures.ProcessPoolExecutor(2 * (os.cpu_count() or 2)) as pool:
+    with concurrent.futures.ProcessPoolExecutor(6 * (os.cpu_count() or 2)) as pool:
         found = dict(zip(chosen, pool.map(usual, [routes[route] for route in chosen], [lone[route] for route in chosen], itertools.repeat(parts), [random.Random("".join(route)) for route in chosen], chunksize=8)))
     ways = {"".join(route) + (name and f" {name}"): way for route, told_of in sorted(found.items()) if told_of.get("") for name, way in sorted(told_of.items()) if name in ("", *times.AIRLINES)}
     print(len(ways), "ways;", sum(bool(told_of.get("")) for told_of in found.values()), "routes,", sum(len(told_of) > 1 for told_of in found.values()), "with an airline that goes another way")

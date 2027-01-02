@@ -257,6 +257,8 @@ class Ways(unittest.TestCase):
         try:
             _, whole, lone = ways_py.flown([f"2026-03-0{day}" for day in range(1, 5)], {"CA938": {("LHR", "PVG"), ("PVG", "LHR")}, "CA1": {("LHR", "PEK"), ("LHR", "PVG")}})
             self.assertEqual((dict(whole), {route: len(flights) for route, flights in lone.items()}), ({}, {("LHR", "PVG"): 3}))
+            # What is left of it lies in the next day's archive.
+            self.assertEqual([[day for day, *_ in flight["at"]] for flight in lone["LHR", "PVG"]][0], ["2026-03-01", "2026-03-02"])
             told = ways_py.usual([], lone["LHR", "PVG"], {}, random.Random(1))[""]
         finally:
             ways_py.find.contents, ways_py.find.way = held
