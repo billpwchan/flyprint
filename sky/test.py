@@ -319,7 +319,7 @@ class Records(unittest.TestCase):
         (day, origin, row), = self.told()
         # Ten to midnight in Florida is ten to four in the morning, UTC; the airport is under the code it has now.
         self.assertEqual((day, origin), (datetime.date(2016, 7, 3), "DJT"))
-        self.assertEqual(row, ["UA1741", "DEN", 1670, 1920, 1690, 1702, 1924, 1930, "N76515", "", "", ""])
+        self.assertEqual(row, ["UA1741", "DEN", 1670, 1920, 1690, 1702, 1924, 1930, "N76515", "", "", "", records_py.TYPE("N76515", 2016)])
         self.assertEqual(self.told(sold=True)[0][2][9], "OO4011")
 
     def test_american_otherwise(self):
@@ -341,7 +341,7 @@ class Records(unittest.TestCase):
         (day, origin, row), = self.brazilian()
         # Brasília's clocks: half past nine there is half past one the next day in Lisbon, half past midnight UTC.
         self.assertEqual((day, origin), (datetime.date(2026, 10, 1), "LIS"))
-        self.assertEqual(row, ["LA8085", "GRU", 30, 630, 42, None, None, 625, "", "", "", ""])
+        self.assertEqual(row, ["LA8085", "GRU", 30, 630, 42, None, None, 625, "", "", "", "", ""])
         self.assertEqual(self.brazilian(who="VRG", plan="01/07/2016 22:39", due="", out="", home="")[0][2][:5], ["RG8085", "GRU", 99, None, None])
         self.assertEqual(self.brazilian(who="TTL")[0][2][0], "TTL8085")
         self.assertEqual(self.brazilian(fate="CANCELADO")[0][2][4:11], [None, None, None, None, "", "", "C"])
@@ -365,6 +365,16 @@ class Records(unittest.TestCase):
         self.assertEqual(block(head["airports"]["ATL"], 31), flights["ATL"][31])
         self.assertEqual(block(head["numbers"], 1), {"DL1": "ATLJFK", "DL2": "ATLJFK JFKBOS"})
         self.assertEqual((len(head["airports"]["JFK"][1]), sum(head["airports"]["JFK"][1][1:])), (31, 0))
+
+    def test_fleet(self):
+        fleet = records_py.fleet
+        self.assertEqual([fleet.worded(said) for said in ("B737-823 PASSENGER", "SUPER 80", "CE-208B", "ATR42-320", "757-27B", "B767-322ER PAX", "THE BOEING 777-222", "0")], ["B738", "MD80", "C208", "AT43", "B752", "B763", "B772", ""])
+        self.assertEqual([fleet.worded("737-8", made) for made in (2006, 2018)], ["B738", "B38M"])
+        row = lambda tail, serial, year, model, made: {"TAIL_NUMBER": tail, "SERIAL_NUMBER": serial, "YEAR": str(year), "MODEL": model, "MANUFACTURE_YEAR": str(made)}
+        known = fleet.aircraft([row("N1AA", "500", 2006, "MD-80", 1990), row("N1AA", "0500", 2010, "SUPER 80", 1990), row("N1AA", "900", 2019, "737-8", 2018), row("2BB", "7", 2023, "A-320-PSGR", 2022)], {"N2BB": "A20N"})
+        self.assertEqual(known, {"N1AA": [["MD80", 1990, 2010], ["B38M", 2019, 2019]], "N2BB": [["A20N", 2023, 2023]]})
+        ask = fleet.typed({"MD80": "N1AA:1990-2010 N3CC", "B38M": "N1AA:2019-2019", "A20N": "N2BB:2023"})
+        self.assertEqual([ask("N1AA", 2003), ask("N1AA", 2019), ask("N1AA", 2015), ask("N2BB", 2003), ask("N2BB", 2026), ask("N3CC", 1999), ask("N9", 2000)], ["MD80", "B38M", "", "", "A20N", "MD80", ""])
 
     def test_due(self):
         today, every = datetime.date(2027, 1, 2), records_py.due(10_000, set(), datetime.date(2027, 1, 2))

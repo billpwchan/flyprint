@@ -22,11 +22,12 @@ A month is one small file, <country>-<month>.sky, in the release `sky/records`:
 
 A block is what left one airport on one day, by its own calendar. Its rows:
 
-    [number, to, plan out, plan in, out, off, on, in, tail, flown as, fate, came down at]
+    [number, to, plan out, plan in, out, off, on, in, tail, flown as, fate, came down at, type]
 
 number is the airline's two letters and the digits, or its three where it never had two. The six times are minutes after 00:00 UTC of that date, null where nobody wrote them down. out and in are at the
 gate, off and on are the wheels. fate: "" flown, or nobody said otherwise, "C" called off, "D" diverted; then `came down at` is where, unless it
-got where it was going after all. `flown as` is the number of whoever flew it, where that is another airline.
+got where it was going after all. `flown as` is the number of whoever flew it, where that is another airline. type is
+looked up by the registration (fleet.py).
 The block of a day under `numbers` tells where a number went: { "UA1741": "ABQDEN DENSFO" }.
 feeders: airlines that fly for others, and whose passengers hold a ticket with the same digits under another name.
 Before 2018 nobody wrote down whose.
@@ -50,12 +51,17 @@ import urllib.request
 import zipfile
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fleet  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 AGENT = {"User-Agent": "flyprint-sky/1.0 (+https://github.com/billpwchan/flyprint; hello@flyprint.org)"}
 with open(os.path.join(HERE, "codes.json"), encoding="utf8") as codes, open(os.path.join(HERE, "airlines.json"), encoding="utf8") as airlines:
     CODES, AIRLINES = json.load(codes), {letters: two for two, threes in json.load(airlines).items() for letters in threes}
 ZONES = {code: zone for zone, all in CODES["zones"].items() for code in all.split()}
 ICAO, NOW = CODES["icao"], CODES["now"]
+with open(os.path.join(HERE, "fleet.json"), encoding="utf8") as known:
+    TYPE = fleet.typed(json.load(known))
 UTC = datetime.timezone.utc
 
 
@@ -145,7 +151,8 @@ def state(row, sold):
         else:
             stops = [tell(f"Div{index}Airport") for index in range(1, 6)]
             down = next((NOW.get(stop, stop) for stop in reversed(stops) if stop), "")
-    yield day, origin, [number, destination, plan, due, out, off, on, home, tell("Tail_Number").replace("-", "").upper(), operated if operated != number else "", "C" if called_off else "D" if diverted else "", down]
+    tail = tell("Tail_Number").replace("-", "").upper()
+    yield day, origin, [number, destination, plan, due, out, off, on, home, tail, operated if operated != number else "", "C" if called_off else "D" if diverted else "", down, TYPE(tail, day.year)]
 
 
 # ---- Brazil
@@ -209,7 +216,7 @@ def brazilian(row):
         out = home = None
     if plan is None and out is None:
         return
-    yield day, origin, [letters + str(int(digits)), destination, plan, due, out, None, None, home, "", "", "C" if called_off else "", ""]
+    yield day, origin, [letters + str(int(digits)), destination, plan, due, out, None, None, home, "", "", "C" if called_off else "", "", ""]
 
 
 BRASILIA = "America/Sao_Paulo"
