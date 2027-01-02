@@ -72,12 +72,13 @@ def aircraft(rows, heard):
     for tail, serials in one.items():
         spans = []
         for said in serials.values():
-            years, types, made = [year for year, _, _ in said], collections.Counter(kind for _, kind, _ in said if kind), max((built for _, _, built in said), default=0)
+            years, types, made = [year for year, _, _ in said], collections.Counter(kind for _, kind, _ in said if kind), min((built for _, _, built in said if built > 1940), default=0)
             last = max(years)
             kind = heard.get(tail) if last >= 2022 and tail in heard else types.most_common(1)[0][0] if types else ""
             if kind:
-                # On the first list there is, it had flown since it was made, or for who knows how long.
-                spans.append([SAME.get(kind, kind), made if min(years) == 2006 and made <= 2006 else min(years), last])
+                # On one of the first lists, it had flown since it was made, or for who knows how long. The year of make
+                # is put up by some when they take an aircraft over: the earliest holds.
+                spans.append([SAME.get(kind, kind), min(made, min(years)) if min(years) < 2010 else min(years), last])
         joined = []
         for span in sorted(spans, key=lambda span: span[1]):
             if joined and joined[-1][0] == span[0]:
