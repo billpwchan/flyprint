@@ -2,7 +2,7 @@
   <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>Flyprint</h1>
   <p><strong>Every flight you’ve taken, on one globe</strong><br />Replay any flight along its actual route, save it as a video, and follow gates and delays for the next one.</p>
-  <p><a href="https://flyprint.org/?ref=gh-readme"><strong>Open flyprint.org</strong></a> · <a href="#open-flight-data">Open flight data</a> · <a href="HOW.md">How it works</a> · <a href="README.zh-CN.md">简体中文</a></p>
+  <p><a href="https://flyprint.org/?ref=gh-readme"><strong>Open flyprint.org</strong></a> · <a href="https://apps.apple.com/app/id6853458448?ct=gh-readme&amp;mt=8"><strong>App Store</strong></a> · <a href="#open-flight-data">Open flight data</a> · <a href="HOW.md">How it works</a> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
 <p align="center"><a href="https://flyprint.org/?ref=gh-readme"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/overview-en.webp" /><img src="docs/assets/hero-en.webp" width="960" alt="The front page of flyprint.org: dusk falls on a photographed globe and ten years of flights draw themselves over the city lights, 203 of them. Hong Kong is typed and every way out of it lights up; Tokyo, and one line is left; 4 December 2019, and the sun and the clouds of that day come out over it" /></picture></a></p>
@@ -47,7 +47,7 @@ DLH454 FRA-SFO   D-AIXE   A359
 - **The flight data**, and the tools that build and search it: in this repository, updated every morning.
 - **Flyprint 1.5.1**, the last open-source version: [source code](https://github.com/billpwchan/flyprint/tree/v1.5.1) under the MIT licence, with a Docker image you can [host yourself](https://github.com/billpwchan/flyprint/tree/v1.5.1#self-host).
 
-Newer versions are available at [flyprint.org](https://flyprint.org/?ref=gh-readme). An iPhone app is in development.
+Newer versions are available at [flyprint.org](https://flyprint.org/?ref=gh-readme). The app for iPhone, iPad and Apple Watch is on the [App Store](https://apps.apple.com/app/id6853458448?ct=gh-readme&mt=8).
 
 ## Feedback
 

@@ -2,7 +2,7 @@
   <img src="docs/assets/mark.svg" width="76" alt="" />
   <h1>航迹</h1>
   <p><strong>把每一次飞行画在地球上</strong><br />沿当天的航路回放飞行，保存为视频，并关注下个航班的登机口和延误。</p>
-  <p><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><strong>打开 flyprint.org</strong></a> · <a href="#公开的航班数据">公开的航班数据</a> · <a href="HOW.zh-CN.md">工作原理</a> · <a href="README.md">English</a></p>
+  <p><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><strong>打开 flyprint.org</strong></a> · <a href="https://apps.apple.com/app/id6853458448?ct=gh-readme-zh&amp;mt=8"><strong>App Store</strong></a> · <a href="#公开的航班数据">公开的航班数据</a> · <a href="HOW.zh-CN.md">工作原理</a> · <a href="README.md">English</a></p>
 </div>
 
 <p align="center"><a href="https://flyprint.org/?hl=zh-Hans&amp;ref=gh-readme-zh"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/overview.webp" /><img src="docs/assets/hero-zh.webp" width="960" alt="flyprint.org 首页：夜间的地球上，城市灯光亮起，十年间的 203 次飞行依次画出。输入“香港”，显示从香港出发的所有航线；再输入“东京”，只保留这一条；选择 2019 年 12 月 4 日后，地球显示当天的日照和云图" /></picture></a></p>
@@ -47,7 +47,7 @@ DLH454 FRA-SFO   D-AIXE   A359
 - **航班数据**，以及生成和查询数据的工具：在本仓库中，每天早上更新。
 - **航迹 1.5.1**，最后一个开源版本：[源码](https://github.com/billpwchan/flyprint/tree/v1.5.1)采用 MIT 许可，并提供 Docker 镜像，可以[自行部署](https://github.com/billpwchan/flyprint/blob/v1.5.1/README.zh-CN.md)。
 
-更新的版本请访问 [flyprint.org](https://flyprint.org/?hl=zh-Hans&ref=gh-readme-zh)。iPhone App 正在开发。
+更新的版本请访问 [flyprint.org](https://flyprint.org/?hl=zh-Hans&ref=gh-readme-zh)。iPhone、iPad 和 Apple Watch 版已在 [App Store](https://apps.apple.com/app/id6853458448?ct=gh-readme-zh&mt=8) 上架（暂不含中国大陆）。
 
 ## 反馈
 
