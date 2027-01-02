@@ -217,10 +217,10 @@ class Ways(unittest.TestCase):
         return [fix for fix in way if not any(a * at < fix[0] < b * at for a, b in holes)]
 
     def told(self, ways, calls=()):
-        flights, held = [{"at": [(f"2026-03-{day:02}", 0, 1)], "way": way, "call": call} for day, (way, call) in enumerate(itertools.zip_longest(ways, calls, fillvalue="CCA931"), 1)], ways_py.track
+        flights, held = [{"at": [(f"2026-03-{day:02}", 0, 1)], "way": way, "call": call, "off": 1, "on": 2} for day, (way, call) in enumerate(itertools.zip_longest(ways, calls, fillvalue="CCA931"), 1)], ways_py.track
         ways_py.track = lambda flight, parts: flight["way"]
         try:
-            return ways_py.usual(flights, {}, random.Random(1))
+            return ways_py.usual(flights, [], {}, random.Random(1))
         finally:
             ways_py.track = held
 
@@ -243,6 +243,25 @@ class Ways(unittest.TestCase):
         told = self.told([plain] * 7 + [self.flight(north, (0.1, 0.25), (0.35, 0.6))])[""]
         self.assertLess(max(lat for _, lat, _ in told["way"]), 56)
         self.assertEqual(len(told["gaps"]), 1)
+
+    def test_an_end_nobody_hears(self):
+        # Flights to Shanghai: heard from London to the Caspian and never again; their number says where they went.
+        midnight, rows, way = 1772323200, [], self.flight([(-0.5, 51.5), (51.6, 42.0), (77.0, 43.7), (121.8, 31.1)], (0.55, 1.1))
+        for day in range(4):
+            off = midnight + day * 86400 + 30000
+            rows.append([{"hex": "4ca1", "call": "CCA938", "from": "LHR", "to": None, "off": off, "on": None, "at": [(f"2026-03-{day + 1:02}", 0, 1)]},
+                         {"hex": "4ca2", "call": "CCA1", "from": "LHR", "to": None, "off": off, "on": None, "at": [(f"2026-03-{day + 1:02}", 0, 1)]}])
+        held = ways_py.find.contents, ways_py.find.way
+        ways_py.find.contents = lambda day: ({}, rows[int(day[-2:]) - 1])
+        ways_py.find.way = lambda flight, parts: [(flight["off"] + at, *point, 0, 0) for at, point in way[1:]]
+        try:
+            _, whole, lone = ways_py.flown([f"2026-03-0{day}" for day in range(1, 5)], {"CA938": {("LHR", "PVG"), ("PVG", "LHR")}, "CA1": {("LHR", "PEK"), ("LHR", "PVG")}})
+            self.assertEqual((dict(whole), {route: len(flights) for route, flights in lone.items()}), ({}, {("LHR", "PVG"): 3}))
+            told = ways_py.usual([], lone["LHR", "PVG"], {}, random.Random(1))[""]
+        finally:
+            ways_py.find.contents, ways_py.find.way = held
+        self.assertEqual((told["days"], told["same"], told["gaps"][-1][1]), (3, 3, 1000))
+        self.assertAlmostEqual(told["way"][-1][0], 121.8, 1)
 
     def test_one_that_goes_nearly_straight_is_believed(self):
         # Of eight over a land where hardly anybody listens one was heard, a little off the straight line.

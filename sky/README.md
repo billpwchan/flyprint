@@ -72,6 +72,8 @@ An airline that goes another way than most has its own entry: `"PEKFRA"` is over
 
 Judged on 33 routes by flights of other days than those it was made from: where somebody heard them, its heading is 9 degrees off theirs on average, a great circle's 20. The difference is made by the routes that go round Russia: 4 degrees against 39 from Hong Kong to London. Where a gap is longer than 1,000 km it knows little more than a great circle does. Routes with a gap over six tenths of their length are left out: most across the Pacific.
 
+At many airports nobody listens: in four weeks not one landing was heard at Shanghai Pudong, Chengdu or Hangzhou. Flights heard at one end only are taken where the [usual times](#the-usual-times) know by their number where they went. The last gap then reaches 1000, or the first begins at 0. Judged on 149 routes heard at both ends, with everything within 1,500 km of one of them hidden: 101 would have been told as the way most fly, and at their farthest they were 92 km from the true way in the middle case, over 300 km in eight, over 500 in two.
+
 ## How far to trust it
 
 Beside a commercial source, half of the times agree within 0.4 minutes, nine in ten within one, and the aircraft was the same every time (17 flights of 17).
