@@ -5,7 +5,9 @@ import http.server
 import importlib.util
 import io
 import json
+import math
 import os
+import random
 import runpy
 import sys
 import tarfile
@@ -23,6 +25,9 @@ DAY["load_airports"]()
 spec = importlib.util.spec_from_file_location("month", os.path.join(HERE, "month.py"))
 month_py = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(month_py)
+spec = importlib.util.spec_from_file_location("ways", os.path.join(HERE, "ways.py"))
+ways_py = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ways_py)
 MARCH = 1773100800  # 2026-03-10T00:00Z
 
 
@@ -188,6 +193,54 @@ class Find(unittest.TestCase):
 
     def test_nobody_heard(self):
         self.assertEqual(self.ends("LH455"), [])
+
+
+class Ways(unittest.TestCase):
+    """The usual way of a long route, out of flights that were not heard everywhere."""
+
+    # From Hong Kong to London by way of the Caspian, a fix every two minutes at 250 m/s.
+    BY = [(113.9, 22.3), (77.0, 43.7), (51.6, 42.0), (26.0, 44.9), (-0.5, 51.5)]
+
+    def flight(self, by, *holes):
+        way, at = [(0, by[0])], 0
+        for a, b in zip(by, by[1:]):
+            x, y = ways_py.xyz(*a), ways_py.xyz(*b)
+            steps = round(ways_py.km(x, y) / 30)
+            angle = ways_py.km(x, y) / 6371
+            for k in range(1, steps + 1):
+                p = [(math.sin((1 - k / steps) * angle) * x[i] + math.sin(k / steps * angle) * y[i]) / math.sin(angle) for i in range(3)]
+                at += 120
+                way.append((at, (math.degrees(math.atan2(p[1], p[0])), math.degrees(math.asin(p[2])))))
+        return [fix for fix in way if not any(a * at < fix[0] < b * at for a, b in holes)]
+
+    def told(self, ways):
+        flights, held = [{"at": [(f"2026-03-{day:02}", 0, 1)], "way": way} for day, way in enumerate(ways, 1)], ways_py.track
+        ways_py.track = lambda flight, parts: flight["way"]
+        try:
+            return ways_py.usual(flights, {}, random.Random(1))
+        finally:
+            ways_py.track = held
+
+    def test_holes_are_filled(self):
+        # Nobody was heard all the way; between them nothing is missing but what none of them has.
+        told = self.told([self.flight(self.BY, (0.1, 0.5)), self.flight(self.BY, (0.4, 0.8)), self.flight(self.BY, (0.05, 0.2), (0.4, 0.5))])
+        self.assertEqual((told["days"], told["same"]), (3, 3))
+        self.assertEqual([(round(a, -1), round(b, -1)) for a, b, _ in told["gaps"]], [(400, 500)])
+        line = [ways_py.xyz(lng, lat) for lng, lat, _ in told["way"]]
+        for lng, lat in self.BY[2:]:
+            self.assertLess(min(ways_py.aside(ways_py.xyz(lng, lat), a, b) for a, b in zip(line, line[1:])), 20)
+        self.assertEqual([share for *_, share in told["way"]], sorted(share for *_, share in told["way"]))
+
+    def test_two_ways(self):
+        # Two days over the pole are not the same way, and the one most flew is told.
+        pole = [self.BY[0], (150.0, 62.0), (-150.0, 72.0), (-20.0, 66.0), self.BY[-1]]
+        told = self.told([self.flight(self.BY)] * 3 + [self.flight(pole)] * 2)
+        self.assertEqual((told["days"], told["same"], told["gaps"]), (5, 3, []))
+        self.assertLess(max(lat for _, lat, _ in told["way"]), 55)
+
+    def test_nobody_knows(self):
+        self.assertIsInstance(self.told([self.flight(self.BY, (0.1, 0.9))] * 4), str)
+        self.assertIsInstance(self.told([self.flight(self.BY)] * 2), str)
 
 
 class Usual(unittest.TestCase):

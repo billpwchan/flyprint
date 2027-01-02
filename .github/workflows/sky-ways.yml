@@ -1,0 +1,36 @@
+name: Usual ways
+
+# The way every long route is usually flown, worked out anew each week from the last four (sky/ways.py):
+#   https://github.com/billpwchan/flyprint/releases/download/sky/ways/ways.json.gz
+on:
+  schedule:
+    - cron: "50 10 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  ways:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 sky/ways.py ways.json.gz
+          gh release view sky/ways >/dev/null 2>&1 || gh release create sky/ways --latest=false --title "The usual ways" --notes "Data, not a version of the app: the way each route of 3000 km or more is flown these weeks, worked out every Monday from adsb.lol's archive. [What is in it](https://github.com/$GH_REPO/blob/main/sky/README.md#the-usual-ways). Licence: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)."
+          for wait in 20 120 0; do
+            gh release upload sky/ways ways.json.gz --clobber && exit 0
+            sleep "$wait"
+          done
+          exit 1

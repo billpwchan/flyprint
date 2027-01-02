@@ -58,6 +58,18 @@ Gzipped JSON: `{ asOf, from, airlines, times: { "CX": "657 HKGSIN 0900 1310+0 A3
 
 It is what a number does these weeks, not a promise for a day. The minute on a ticket is worked out from the wheels: beside the times Hong Kong's airport prints, half of the departures are within 5 minutes and nine in ten within 15, half of the landings within 9 and nine in ten within 24.
 
+## The usual ways
+
+The way each route of 3,000 km or more is flown these weeks, worked out anew every Monday by [`ways.py`](ways.py) from flights of up to 18 different days:
+
+```
+https://github.com/billpwchan/flyprint/releases/download/sky/ways/ways.json.gz
+```
+
+Gzipped JSON: `{ asOf, from, ways: { "HKGLHR": { days, same, apart, gaps, way } } }`. `way` is some two dozen points, `[longitude, latitude, share of the flight's time in thousandths]`, with a great circle between each two. `gaps` are the stretches nobody heard, `[from, to, kilometres]`: there the line is only drawn across. `same` of the `days` went this way, nowhere 500 km from it, and `apart` is how many kilometres the middle one of them was off at its farthest. What else there is to know stands at the top of the script.
+
+Judged on 33 routes by flights of other days than those it was made from: where somebody heard them, its heading is 9 degrees off theirs on average, a great circle's 20. The difference is made by the routes that go round Russia: 4 degrees against 39 from Hong Kong to London. Where a gap is longer than 1,000 km it knows little more than a great circle does. Routes with a gap over six tenths of their length are left out: most across the Pacific.
+
 ## How far to trust it
 
 Beside a commercial source, half of the times agree within 0.4 minutes, nine in ten within one, and the aircraft was the same every time (17 flights of 17).
