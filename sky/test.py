@@ -350,7 +350,7 @@ class Records(unittest.TestCase):
         self.assertEqual(self.brazilian(origin="SBUY"), [(None, "SBUY", None)])
 
     def test_file(self):
-        flights = {"ATL": {1: [["DL2", "JFK", 700, 820, 701, 712, 801, 809, "N1", "", "", ""], ["DL1", "JFK", None, None, 90, None, None, 200, "", "", "", ""]], 31: [["DL2", "JFK", 700, 820, None, None, None, None, "", "", "C", ""]]}, "JFK": {1: [["DL2", "BOS", 900, 960, 900, 910, 950, 955, "N1", "", "", ""]]}}
+        flights = {"ATL": {1: [["DL2", "JFK", 700, 820, 701, 712, 801, 809, "N1", "", "", ""], ["DL1", "JFK", None, None, 90, None, None, 200, "", "", "", ""]], 31: [["DL2", "JFK", 700, 820, None, None, None, None, "", "", "C", ""]]}, "JFK": {1: [["DL2", "BOS", 900, 960, 900, 910, 950, 955, "N1", "9E2", "", ""], ["TTL5", "BOS", 900, 960, 900, 910, 950, 955, "N1", "", "", ""]]}}
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "us-2016-07.sky")
             self.assertEqual(records_py.write(path, "us", "2016-07", flights), os.path.getsize(path))
@@ -363,7 +363,8 @@ class Records(unittest.TestCase):
             return json.loads(gzip.decompress(rest[at:at + place[1][day - 1]]))
         self.assertEqual([row[0] for row in block(head["airports"]["ATL"], 1)], ["DL1", "DL2"])
         self.assertEqual(block(head["airports"]["ATL"], 31), flights["ATL"][31])
-        self.assertEqual(block(head["numbers"], 1), {"DL1": "ATLJFK", "DL2": "ATLJFK JFKBOS"})
+        self.assertEqual(block(head["numbers"], 1), {"9E2": "JFKBOS", "DL1": "ATLJFK", "DL2": "ATLJFK JFKBOS", "TTL5": "JFKBOS"})
+        self.assertEqual(head["airlines"], ["9E", "DL", "TTL"])
         self.assertEqual((len(head["airports"]["JFK"][1]), sum(head["airports"]["JFK"][1][1:])), (31, 0))
 
     def test_fleet(self):

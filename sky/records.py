@@ -17,7 +17,7 @@ A month is one small file, <country>-<month>.sky, in the release `sky/records`:
 
     4 bytes   how long the head is, big-endian
     head      gzipped JSON: { country, month, from, airports: { "ATL": [at, [size of day 1, of day 2, …]] },
-              numbers: [at, [size of day 1, …]], feeders }
+              numbers: [at, [size of day 1, …]], airlines, feeders }
     blocks    gzipped JSON, one after another
 
 A block is what left one airport on one day, by its own calendar. Its rows:
@@ -29,7 +29,7 @@ gate, off and on are the wheels. fate: "" flown, or nobody said otherwise, "C" c
 got where it was going after all. `flown as` is the number of whoever flew it, where that is another airline. type is
 looked up by the registration (fleet.py).
 The block of a day under `numbers` tells where a number went: { "UA1741": "ABQDEN DENSFO" }.
-feeders: airlines that fly for others, and whose passengers hold a ticket with the same digits under another name.
+airlines: whose numbers there are in it. feeders: airlines that fly for others, and whose passengers hold a ticket with the same digits under another name.
 Before 2018 nobody wrote down whose.
 
 An airport is under the code it has now, whatever it was called then (codes.json). Where it begins, `at` is counted from the end of the head; its days follow each other, and a day with nothing
@@ -262,12 +262,14 @@ def write(path, country, month, flights):
         days = [sorted(flights[code].get(day + 1, []), key=lambda row: (row[0], row[4] if row[2] is None else row[2])) for day in range(long)]
         for day, rows in enumerate(days):
             for row in rows:
-                if code + row[1] not in went[day][row[0]]:
-                    went[day][row[0]].append(code + row[1])
+                for number in filter(None, (row[0], row[9])):
+                    if code + row[1] not in went[day][number]:
+                        went[day][number].append(code + row[1])
         airports[code] = add(days)
     numbers = add([{number: " ".join(ends) for number, ends in sorted(day.items())} for day in went])
     _, _, source, feeders = COUNTRIES[country]
-    head = pack({"country": country, "month": month, "from": source, "airports": airports, "numbers": numbers, "feeders": feeders})
+    lines = sorted({number.rstrip("0123456789") if len(number.rstrip("0123456789")) == 3 else number[:2] for day in went for number in day})
+    head = pack({"country": country, "month": month, "from": source, "airports": airports, "numbers": numbers, "airlines": lines, "feeders": feeders})
     with open(path + ".new", "wb") as out:
         out.write(struct.pack(">I", len(head)) + head)
         out.writelines(blocks)
