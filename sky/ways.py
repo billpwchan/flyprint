@@ -213,6 +213,28 @@ def filled(way, others):
             done.add(hole[0])
 
 
+def turned(a, b, c):
+    """By how many degrees the way turns at b."""
+    u, v, w = km(a, b), km(b, c), km(a, c)
+    return 180 - math.degrees(math.acos(max(-1, min(1, (u * u + v * v - w * w) / (2 * u * v))))) if u and v else 0
+
+
+def straight(way):
+    """Without the corners no airliner flies far from an airport. Where GPS is jammed one seems to stand still or to
+    leap back, and two flights put together do not quite meet: the shorter side of such a corner goes."""
+    ends = xyz(*way[0][1]), xyz(*way[-1][1])
+    while True:
+        short = fewer(way, 15, 24)
+        line = [xyz(*point) for _, point in short]
+        corners = [(turned(*line[i - 1:i + 2]), i) for i in range(1, len(line) - 1) if min(km(line[i], end) for end in ends) > 300]
+        sharp, i = max(corners, default=(0, 0))
+        if sharp < 75:
+            return way
+        (before, _), (at, _), (after, _) = short[i - 1:i + 2]
+        left = km(line[i - 1], line[i]) < km(line[i], line[i + 1])
+        way = [fix for fix in way if not (before < fix[0] <= at if left else at <= fix[0] < after)]
+
+
 def airline(flight):
     """The airline a ticket names, or the callsign's letters where none sells tickets under it."""
     return times.CARRIERS.get(flight["call"][:3], flight["call"][:3])
@@ -244,7 +266,7 @@ def shape(ways):
     middle = [statistics.median(row[:i] + row[i + 1:]) for i, row in enumerate(apart)]
     # Of two as good the one with less unheard.
     best = min(range(len(ways)), key=lambda i: middle[i] + sum(hole[2] for hole in unheard(ways[i])) / 10)
-    return filled(ways[best], [other for i, (other, away) in enumerate(zip(ways, apart[best])) if i != best and away < SAME])
+    return straight(filled(ways[best], [other for i, (other, away) in enumerate(zip(ways, apart[best])) if i != best and away < SAME]))
 
 
 def widest(way):

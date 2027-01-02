@@ -244,6 +244,17 @@ class Ways(unittest.TestCase):
         self.assertLess(max(lat for _, lat, _ in told["way"]), 56)
         self.assertEqual(len(told["gaps"]), 1)
 
+    def test_a_leap_back_is_no_way(self):
+        # Over the Gulf the fixes of one that was jammed lie behind it.
+        way = [(at * 600, (float(lng), 25.0)) for at, lng in enumerate(range(40, 70))]
+        jammed = way[:15] + [(way[14][0] + 300, (53.2, 25.6))] + way[15:]
+        def sharpest(way):
+            line = [ways_py.xyz(*point) for _, point in ways_py.fewer(way, 15, 24)]
+            return max((ways_py.turned(*line[i - 1:i + 2]) for i in range(1, len(line) - 1)), default=0)
+        self.assertGreater(sharpest(jammed), 90)
+        self.assertLess(sharpest(ways_py.straight(jammed)), 75)
+        self.assertEqual(ways_py.straight(way), way)
+
     def test_two_ways(self):
         # Two days over the pole are not the same way, and the one most flew is told.
         told = self.told([self.flight(self.BY)] * 3 + [self.flight(self.POLE)] * 2)[""]
