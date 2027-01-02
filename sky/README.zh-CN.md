@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-2023 年 2 月 17 日以来的任何一天，天上飞过哪些客机：每一班几点离地、几点着地，是哪架飞机，走的哪条路。范围是全世界，只要 [adsb.lol](https://adsb.lol) 的志愿者听得到。每天早上添上前一天。
+2023 年 2 月 17 日以来的任何一天，还有 2019 到 2021 年，天上飞过哪些客机：每一班几点离地、几点着地，是哪架飞机，走的哪条路。范围是全世界，只要 [adsb.lol](https://adsb.lol) 的志愿者听得到。每天早上添上前一天。
 
 ![一天里全世界的航班](../docs/assets/sky-day.webp)
 
@@ -33,5 +33,7 @@ https://github.com/billpwchan/flyprint/releases/download/sky/2026/2026-12-24.sky
 目录写着每座机场当天起降了哪些航班、几点，以及每架飞机那天的记录在档案的哪个位置。所以任何一班的航迹，只要按位置取几 KB，不必下载一整天。
 
 同一批文件每天早上还会算出每个航班号这几周通常几点飞、几点到、星期几飞、用什么飞机：[`times.py`](times.py)，结果在 `https://github.com/billpwchan/flyprint/releases/download/sky/times/times.json.gz`。
+
+2019 到 2021 年的由 [`month.py`](month.py) 从 [OpenSky Network 的航班清单](https://doi.org/10.5281/zenodo.5815448)整理而成（CC BY 4.0），只有时刻和机型，没有航迹和注册号。2022 年没有公开的来源。
 
 文件格式、误差和许可见[英文说明](README.md#how-it-works)。用到这些数据时，请写明来自 adsb.lol（ODbL 1.0）；通常的时刻里还有香港国际机场公布的航班时刻（[DATA.GOV.HK](https://data.gov.hk/tc-data/dataset/aahk-team1-flight-info)）。

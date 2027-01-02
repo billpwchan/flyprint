@@ -9,7 +9,8 @@ again, which aircraft it was, and the way it took.
 The date is the one at the airport it left from. A callsign (DLH454) will do as
 well as a flight number, and is needed where an airline flies under letters. Nothing to install, no key: it reads this repository's
 daily files, two megabytes each, and one aircraft's day out of adsb.lol's open
-archive. Data: adsb.lol and its volunteers, ODbL 1.0.
+archive. Data: adsb.lol and its volunteers, ODbL 1.0; for 2019 to 2021 the OpenSky
+Network, CC BY 4.0, which tells the times and not the way.
 """
 import argparse
 import datetime
@@ -159,17 +160,19 @@ def main():
     said = asks.parse_args()
     found, parts, missing = flights(said.flight, said.date)
     if missing:
-        print(f"No file for {', '.join(missing)}: from 2023-02-17 on, a day is here from the morning after it.")
+        print(f"No file for {', '.join(missing)}: there are 2019-01-01 to 2021-12-31, and from 2023-02-17 on each day from the morning after it.")
     if not found and missing:
         sys.exit(1)
     if not found:
         sys.exit("Nobody heard it, or it flew under another callsign: ask for its route, such as FRA-SFO. Few receivers stand in mainland China and in parts of Africa and South-East Asia.")
     for index, flight in enumerate(found):
         name = f"{flight['call']} {flight['from'] or '?'}-{flight['to'] or '?'}"
-        print(f"\n{name}   {flight['tail'] or flight['hex']}   {flight['type']}")
+        print(f"\n{name}   {flight['tail'] or (flight['hex'] if flight['at'][0][2] else '')}   {flight['type']}")
         for word, code, at in (("left", flight["from"], flight["off"]), ("landed", flight["to"], flight["on"])):
             print(f"  {word:7}" + (f"{clock(at, code):%Y-%m-%d %H:%M}  {AIRPORTS[code][4]}" if at else "not heard"))
-        if said.path:
+        if said.path and not flight["at"][0][2]:
+            print("  way    not kept: for 2019 to 2021 there are only the times")
+        elif said.path:
             points, (stem, ending) = way(flight, parts), os.path.splitext(said.path)
             path = said.path if len(found) == 1 else f"{stem}-{index + 1}{ending}"
             write(path, name, points)

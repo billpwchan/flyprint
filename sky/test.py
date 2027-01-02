@@ -20,6 +20,9 @@ day_py = sys.modules["day"] = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(day_py)
 DAY = vars(day_py)
 DAY["load_airports"]()
+spec = importlib.util.spec_from_file_location("month", os.path.join(HERE, "month.py"))
+month_py = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(month_py)
 MARCH = 1773100800  # 2026-03-10T00:00Z
 
 
@@ -121,6 +124,29 @@ class Copies(unittest.TestCase):
     def test_no_whole_copy_is_no_day(self):
         with self.assertRaisesRegex(SystemExit, "no copy of it is whole"):
             self.make(prod=["seam.tar.aa", "seam.tar.ab"])
+
+
+class Month(unittest.TestCase):
+    """A line of the OpenSky Network's list."""
+
+    def said(self, **more):
+        line = {"callsign": "CRK238  ", "aircraft_uid": "5c32489e-3adb-40e4-a071-c951e80af1de", "typecode": "A333", "origin": "VHHH", "destination": "ZSSS",
+                "firstseen": "2026-03-10 01:00:00+00:00", "lastseen": "2026-03-10 03:10:00+00:00", "latitude_1": "22.31", "longitude_1": "113.92", "altitude_1": "-305",
+                "latitude_2": "31.2", "longitude_2": "121.3", "altitude_2": "243"}
+        return [tuple(row[at] for at in (0, 3, 4, 5, 8, 9)) for row in month_py.flights_in([{**line, **more}])]
+
+    def test_wheels(self):
+        # Two hundred and forty metres up, a minute before it is down.
+        self.assertEqual(self.said(), [("5c32489e3a", "CRK238", "HKG", MARCH + 3600, "SHA", MARCH + 3 * 3600 + 600 + 60)])
+
+    def test_one_end(self):
+        self.assertEqual(self.said(destination="")[0][4:], (None, None))
+        self.assertEqual(self.said(altitude_1="9000")[0][2:4], (None, None))
+
+    def test_no_flight(self):
+        self.assertEqual(self.said(callsign="N123AB"), [])
+        self.assertEqual(self.said(destination="VHHH", latitude_2="22.31", longitude_2="113.92"), [])
+        self.assertEqual(self.said(origin="", destination=""), [])
 
 
 class Find(unittest.TestCase):

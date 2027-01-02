@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-Which airline flights flew on any day since 17 February 2023: when the wheels of each left the ground and met it again, which aircraft it was, and the way it took. For the whole world, as far as [adsb.lol](https://adsb.lol)'s volunteers could hear it. Yesterday is added every morning.
+Which airline flights flew on any day since 17 February 2023, and from 2019 to 2021: when the wheels of each left the ground and met it again, which aircraft it was, and the way it took. For the whole world, as far as [adsb.lol](https://adsb.lol)'s volunteers could hear it. Yesterday is added every morning.
 
 ![One day of the world's airline flights](../docs/assets/sky-day.webp)
 
@@ -40,6 +40,10 @@ A block is a list of flights: `[callsign, hex, registration, type, from, off, to
 
 To make a day yourself: `python3 day.py 2026-12-24 heard` writes `heard/sky/2026/2026-12-24.sky`.
 
+### 2019 to 2021
+
+adsb.lol's archive begins in February 2023. The days of 2019, 2020 and 2021 are made by [`month.py`](month.py) from the [flight list of the OpenSky Network](https://doi.org/10.5281/zenodo.5815448). The files look the same, with three differences: there are no paths (`parts` is empty and `size` is 0), no registrations, and `hex` is a made-up name for the aircraft, the same all through the list. A flight in the air at midnight is whole under the day it left, so `on` may be more than 86,400. Of 2022 nothing open is known, and 31 May 2021 is thin: the list stops a day early.
+
 ## The usual times
 
 When each flight number leaves and lands these weeks, worked out anew every morning by [`times.py`](times.py) from the last three weeks:
@@ -61,7 +65,8 @@ Beside a commercial source, half of the times agree within 0.4 minutes, nine in 
 - Nobody hears an aircraft over an ocean, and few do over mainland China, Africa and parts of South-East Asia. Such a flight has one end, a gap in its path, or is not here. How much is heard where is in [HOW.md](../HOW.md#finding-one-flight-among-all-of-them).
 - A day is UTC's. A flight over midnight is two rows, one in each file; `find.py` puts them together.
 - One day is missing from the archive itself: 6 May 2026.
+- In 2019 to 2021 the wheels are reckoned from where a flight was first and last heard. Beside known times, 11 of 11 departures agree within a minute, and 10 of 12 landings within two.
 
 ## Licence
 
-The files are a derivative database of adsb.lol's archive, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) like it. If you use them, say that they come from adsb.lol. The usual times also hold the times printed by Hong Kong International Airport, from [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info). The code is MIT. Where the airports and airlines come from is in [NOTICE](../NOTICE).
+The files are a derivative database of adsb.lol's archive, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) like it. If you use them, say that they come from adsb.lol. Those of 2019 to 2021 are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) like the list they are made from: Xavier Olive, Martin Strohmeier and Jannis Lübbe, *Crowdsourced air traffic data from The OpenSky Network 2020*, v21.12. The usual times also hold the times printed by Hong Kong International Airport, from [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info). The code is MIT. Where the airports and airlines come from is in [NOTICE](../NOTICE).

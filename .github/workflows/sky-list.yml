@@ -1,0 +1,63 @@
+name: Sky 2019 to 2021
+
+# The days before adsb.lol's archive begins, from the OpenSky Network's finished list of flights (sky/month.py). Nothing is
+# added to that list any more, so this is run by hand, once; again only if the files are to be made differently.
+on:
+  workflow_dispatch:
+    inputs:
+      months: { description: "Which, such as 2020-04 2020-05; all 36 when left empty", required: false }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  months:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      months: ${{ steps.list.outputs.months }}
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MONTHS: ${{ inputs.months }}
+        run: |
+          [ -n "$MONTHS" ] || MONTHS=$(for year in 2019 2020 2021; do for month in $(seq -w 1 12); do echo "$year-$month"; done; done)
+          for year in $(printf '%s\n' $MONTHS | cut -d- -f1 | sort -u); do
+            gh release view "sky/$year" >/dev/null 2>&1 || gh release create "sky/$year" --latest=false --title "The sky in $year" --notes "Data, not a version of the app: which airline flights were heard on each day of $year, a small file a day, made from the [OpenSky Network's list of flights](https://doi.org/10.5281/zenodo.5815448) (Xavier Olive, Martin Strohmeier and Jannis Lübbe, v21.12). [What is in a file](https://github.com/$GH_REPO/blob/main/sky/README.md). Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)."
+          done
+          printf '%s\n' $MONTHS | jq -Rnc '[inputs]' | sed 's/^/months=/' | tee -a "$GITHUB_OUTPUT"
+  month:
+    name: ${{ matrix.month }}
+    needs: months
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # Zenodo gives its files away: two at a time.
+      max-parallel: 2
+      matrix:
+        month: ${{ fromJSON(needs.months.outputs.months) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MONTH: ${{ matrix.month }}
+        run: |
+          python3 sky/month.py "$MONTH" heard
+          for wait in 20 120 600 0; do
+            gh release upload "sky/${MONTH%%-*}" heard/sky/"${MONTH%%-*}"/*.sky --clobber && exit 0
+            sleep "$wait"
+          done
+          exit 1

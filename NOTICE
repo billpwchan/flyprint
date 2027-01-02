@@ -8,6 +8,11 @@ Open Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/).
 Anyone may use and share them, saying that they come from adsb.lol, and sharing
 databases made from them in the same way.
 
+Those in sky/2019, sky/2020 and sky/2021 are made instead from "Crowdsourced air
+traffic data from The OpenSky Network 2020 [CC-BY]", v21.12, by Xavier Olive, Martin
+Strohmeier and Jannis Lübbe (https://doi.org/10.5281/zenodo.5815448), changed into
+the same form by sky/month.py. Creative Commons Attribution 4.0, as they are.
+
 The usual times (release sky/times) are made from those files, from the routes of
 vradarserver/standing-data (CC0) and from the flight information of Hong Kong
 International Airport on DATA.GOV.HK (https://data.gov.hk/en-data/dataset/aahk-team1-flight-info),
