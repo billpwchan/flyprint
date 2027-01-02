@@ -11,12 +11,14 @@ heard it, others that went the same way fill in what was heard of them.
 
 What it writes is gzipped JSON:
 
-    { asOf, from, ways: { "HKGLHR": { days, same, apart, gaps, way } } }
+    { asOf, from, routes, ways: { "HKGLHR": { days, same, apart, distance, gaps, way } } }
 
 way    [longitude, latitude, share], the first at the airport it leaves and the last
        at the one it reaches. share: how much of its time in the air is over, in
        thousandths. Between two points it flies a great circle, nowhere more than
        some 15 km from where it was heard.
+routes how many there are in ways: fewer, and the file did not come whole.
+distance  its length in kilometres.
 apart  how far apart the days are, in kilometres: of each other day the greatest
        distance from this way, and of those the middle one.
 days   how many days that was told from, this one among them.
@@ -234,6 +236,7 @@ def usual(flights, parts, rnd):
         return round(at / way[-1][0] * 1000)
     away = [0 if i == best else between(line, other) for i, other in enumerate(lines)]
     return {"days": len(whole), "same": sum(far < SAME for far in away), "apart": round(statistics.median(away[:best] + away[best + 1:])),
+            "distance": round(sum(km(xyz(*a[1]), xyz(*b[1])) for a, b in zip(way, way[1:]))),
             "gaps": [[share(a), share(b), round(wide)] for a, b, wide in holes], "way": [[round(lng, 2), round(lat, 2), share(at)] for at, (lng, lat) in way]}
 
 
@@ -249,7 +252,7 @@ def main():
     ways = {"".join(route): way for route, way in sorted(found.items()) if isinstance(way, dict)}
     print(len(ways), "ways;", collections.Counter(why for why in found.values() if isinstance(why, str)))
     with open(path, "wb") as out:
-        out.write(gzip.compress(json.dumps({"asOf": max(parts), "from": min(parts), "ways": ways}, separators=(",", ":")).encode(), 9, mtime=0))
+        out.write(gzip.compress(json.dumps({"asOf": max(parts), "from": min(parts), "routes": len(ways), "ways": ways}, separators=(",", ":")).encode(), 9, mtime=0))
     # Where the archive could not be read, last week's stay.
     return 0 if len(ways) > len(chosen) / 2 else 1
 

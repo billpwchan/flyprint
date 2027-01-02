@@ -225,6 +225,7 @@ class Ways(unittest.TestCase):
         # Nobody was heard all the way; between them nothing is missing but what none of them has.
         told = self.told([self.flight(self.BY, (0.1, 0.5)), self.flight(self.BY, (0.4, 0.8)), self.flight(self.BY, (0.05, 0.2), (0.4, 0.5))])
         self.assertEqual((told["days"], told["same"]), (3, 3))
+        self.assertAlmostEqual(told["distance"], sum(ways_py.km(ways_py.xyz(*a), ways_py.xyz(*b)) for a, b in zip(self.BY, self.BY[1:])), delta=60)
         self.assertEqual([(round(a, -1), round(b, -1)) for a, b, _ in told["gaps"]], [(400, 500)])
         line = [ways_py.xyz(lng, lat) for lng, lat, _ in told["way"]]
         for lng, lat in self.BY[2:]:

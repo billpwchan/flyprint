@@ -66,7 +66,7 @@ The way each route of 3,000 km or more is flown these weeks, worked out anew eve
 https://github.com/billpwchan/flyprint/releases/download/sky/ways/ways.json.gz
 ```
 
-Gzipped JSON: `{ asOf, from, ways: { "HKGLHR": { days, same, apart, gaps, way } } }`. `way` is some two dozen points, `[longitude, latitude, share of the flight's time in thousandths]`, with a great circle between each two. `gaps` are the stretches nobody heard, `[from, to, kilometres]`: there the line is only drawn across. `same` of the `days` went this way, nowhere 500 km from it, and `apart` is how many kilometres the middle one of them was off at its farthest. What else there is to know stands at the top of the script.
+Gzipped JSON: `{ asOf, from, routes, ways: { "HKGLHR": { days, same, apart, distance, gaps, way } } }`; `routes` is how many there are. `way` is some two dozen points, `[longitude, latitude, share of the flight's time in thousandths]`, with a great circle between each two, and `distance` its length in kilometres. `gaps` are the stretches nobody heard, `[from, to, kilometres]`: there the line is only drawn across. `same` of the `days` went this way, nowhere 500 km from it, and `apart` is how many kilometres the middle one of them was off at its farthest. What else there is to know stands at the top of the script.
 
 Judged on 33 routes by flights of other days than those it was made from: where somebody heard them, its heading is 9 degrees off theirs on average, a great circle's 20. The difference is made by the routes that go round Russia: 4 degrees against 39 from Hong Kong to London. Where a gap is longer than 1,000 km it knows little more than a great circle does. Routes with a gap over six tenths of their length are left out: most across the Pacific.
 
